@@ -331,3 +331,32 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .kb-key.ok { max-width: 12rem; background: var(--accent); color: #fff; font-size: 1.1rem; }
 .add-toast { position: absolute; left: 50%; top: 24px; transform: translateX(-50%) translateY(20px); background: var(--text); color: #fff; padding: 12px 24px; border-radius: 999px; font-weight: 600; opacity: 0; transition: all .2s; pointer-events: none; }
 .add-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Smarthome-fane */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 10px; flex: none; }
+.stat { display: flex; gap: 12px; align-items: flex-start; background: var(--card-2); border-radius: 14px; padding: 12px 14px; position: relative; }
+.stat-icon { font-size: 1.8rem; line-height: 1; }
+.stat-label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.stat-value { font-size: 1.5rem; font-weight: 750; }
+.stat-sub { font-size: 0.85rem; color: var(--muted); }
+.stat.warm { background: #fff3d1; }
+.stat.warn { background: #ffe9e4; }
+.stat.warn .stat-value { color: var(--red); }
+.stat.ok .stat-value { color: var(--green); }
+.stat.alert { background: var(--red); color: #fff; }
+.stat.alert .stat-label { color: #fff; }
+.stat-btn { margin-left: auto; align-self: center; background: var(--card); }
+.zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(30rem, 1fr)); gap: 12px; align-content: start; }
+.zone { background: var(--card-2); border-radius: 14px; padding: 12px; }
+.zone-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.zone-name { font-weight: 750; font-size: 1.2rem; }
+.zone-info { color: var(--muted); font-size: 0.95rem; }
+.zone-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 8px; }
+.zone .device { background: var(--card); min-height: 5.5rem; }
+.zone .device.on { background: #fff3d1; }
+.device-top { display: flex; justify-content: space-between; width: 100%; align-items: center; }
+.bat-low { font-size: 0.8rem; color: var(--red); font-weight: 700; }
+.device.alert { outline: 2px solid var(--red); }
+.device.alert .device-state { color: var(--red); font-weight: 600; }
+.device.motion { outline: 2px solid var(--accent); }
+.device.motion .device-state { color: var(--accent); font-weight: 600; }

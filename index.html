@@ -74,10 +74,11 @@
 
     <section class="card card-home" aria-labelledby="h-home">
       <div class="card-head">
-        <h2 id="h-home">🏠 Smart home</h2>
+        <h2 id="h-home">💡 Smarthome</h2>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
       </div>
-      <div class="card-body home-grid" id="home"></div>
+      <div class="stats" id="homeOverview"></div>
+      <div class="card-body zones" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
   </main>
@@ -150,7 +151,7 @@
       <div class="settings-status" id="homeyMsg"></div>
       <div id="devicePickerWrap" hidden>
         <h3>Vis på dashboardet</h3>
-        <p class="hint">Vælg de enheder, der skal vises. Vælger du ingen, vises alle lys og stikkontakter.</p>
+        <p class="hint">Fjern fluebenet ved enheder, der ikke skal vises under Smarthome.</p>
         <div class="device-picker" id="devicePicker"></div>
       </div>
     </form>
