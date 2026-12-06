@@ -627,3 +627,30 @@ button:focus:not(:focus-visible) { outline: none; }
 .dv-controls label.dv-slider { flex-direction: row; display: flex; margin: 0; }
 .dv-controls label.dv-slider input { width: auto; min-width: 16rem; padding: 0; background: none; border: 0; }
 .dv-chart .axis { font-size: 22px; }
+
+/* Strømpris-popup */
+.pd-tabs { align-self: flex-start; }
+.pd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 10px; }
+.pd-card { background: var(--card-2); border-radius: var(--radius-sm); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.pd-card span { font-size: .85rem; color: var(--muted); font-weight: 600; }
+.pd-card b { font-size: 1.6rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pd-card small { color: var(--muted); font-size: .9rem; }
+.pd-chart { background: var(--card-2); border-radius: var(--radius-sm); padding: 6px 12px 0; }
+.pd-grid-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.pd-legend { display: flex; align-items: center; gap: 6px; }
+.pd-legend .lg { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-left: 8px; }
+.pd-legend .lg.best { background: #dff3e6; border: 2px solid #2f9e6b; }
+.pd-legend .lg.now { border: 2px solid var(--accent); }
+.pd-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
+.pd-hour { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; gap: 2px 8px; align-items: end;
+  background: var(--card-2); border-radius: 12px; padding: 8px 10px 8px 14px; overflow: hidden; }
+.pd-hour::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c); }
+.pd-h { font-weight: 700; font-size: 1.05rem; grid-column: 1; }
+.pd-h small { color: var(--muted); font-weight: 500; font-size: .8rem; }
+.pd-hour b { grid-column: 1; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.pd-q { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: flex-end; justify-content: flex-end; gap: 3px; height: 2.6rem; }
+.pd-q i { width: 7px; border-radius: 3px 3px 1px 1px; opacity: .85; }
+.pd-hour.best { background: #e8f6ee; box-shadow: inset 0 0 0 2px #2f9e6b55; }
+.pd-hour.now { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.pd-hour.past { opacity: .45; }
+@media (max-width: 1400px) { .pd-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

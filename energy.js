@@ -306,28 +306,57 @@
 
   window.Energy = { recordPower, render, loadPrices };
   // Tryk på prisgrafen: alle priser i en tabel
-  function pricesDetail() {
-    if (!prices || !prices.length) return;
+  // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
+  let detailDay = 0;
+  function pricesDetail(dayIdx = detailDay) {
+    if (!prices || !prices.length || !raw || !raw.length) return;
     const nowT = new Date();
-    const cur = prices.find((p) => p.t <= nowT && nowT < endOf(p));
-    const vals = prices.map((p) => priceOf(p.dkk));
-    const sorted = [...vals].sort((a, b) => a - b);
-    const lo = sorted[Math.floor(sorted.length * 0.25)]; const hi = sorted[Math.floor(sorted.length * 0.75)];
-    const max = sorted[sorted.length - 1] || 1;
-    const days = new Map();
-    prices.forEach((p, i) => { const k = p.t.toDateString(); (days.get(k) || days.set(k, []).get(k)).push({ ...p, v: vals[i] }); });
-    const html = [...days.values()].map((list) => {
-      const d = list[0].t;
-      const name = d.toDateString() === new Date().toDateString() ? 'I dag' : 'I morgen';
-      const avg = list.reduce((s, p) => s + p.v, 0) / list.length;
-      return `<div class="pt-day"><div class="dt-day-name">${name} · gennemsnit ${kr(avg)} kr/kWh</div>${list.map((p) => {
-        const cls = cur && p.t.getTime() === cur.t.getTime() ? 'now' : p.v <= lo ? 'low' : p.v >= hi ? 'high' : '';
-        return `<div class="pt-row ${cls}${p.mins < 60 ? ' q' : ''}"><span>${hm(p.t)}–${hm(endOf(p))}</span><i style="width:${Math.max(2, (p.v / max) * 100)}%"></i><b>${kr(p.v)} kr</b></div>`;
-      }).join('')}</div>`;
+    const days = [];
+    raw.forEach((p) => { const k = p.t.toDateString(); let d = days.find((x) => x.k === k); if (!d) days.push(d = { k, list: [] }); d.list.push(p); });
+    detailDay = Math.min(dayIdx, days.length - 1);
+    const day = days[detailDay];
+    const quarters = day.list.map((p) => ({ ...p, v: priceOf(p.dkk) }));
+    const hours = toHours(day.list).map((h) => ({ ...h, v: priceOf(h.dkk), q: quarters.filter((q) => q.t >= h.t && q.t < endOf(h)) }));
+    const all = raw.map((p) => priceOf(p.dkk)).sort((a, b) => a - b); // farveskala som i grafen (begge dage)
+    const lo = all[Math.floor(all.length * 0.1)]; const hi = all[Math.floor(all.length * 0.9)];
+    const avg = quarters.reduce((s, p) => s + p.v, 0) / quarters.length;
+    const minH = hours.reduce((a, b) => (b.v < a.v ? b : a)); const maxH = hours.reduce((a, b) => (b.v > a.v ? b : a));
+    const isToday = day.k === nowT.toDateString();
+    const midnight = new Date(day.list[0].t); midnight.setHours(0, 0, 0, 0);
+    const best = cheapest(cfg.res === 'hour' ? hours : quarters, 3, isToday ? new Date(Math.floor(nowT / 900000) * 900000) : midnight, addDays(midnight, 1));
+    const curQ = quarters.find((p) => p.t <= nowT && nowT < endOf(p));
+    const pts = (cfg.res === 'hour' ? hours : quarters).map((p) => ({ v: p.v, t: p.t, mins: p.mins, label: `kl. ${hm(p.t)}–${hm(endOf(p))}` }));
+    const hh = (d) => String(d.getHours()).padStart(2, '0');
+    const dayName = (k) => (k === nowT.toDateString() ? 'I dag' : 'I morgen');
+    const tabs = days.length > 1 ? `<div class="seg pd-tabs">${days.map((d, i) => `<button type="button" class="seg-btn${i === detailDay ? ' active' : ''}" data-pday="${i}">${dayName(d.k)} · ${esc(new Date(d.list[0].t).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }))}</button>`).join('')}</div>` : '';
+    const card = (label, value, sub, color) => `<div class="pd-card"><span>${label}</span><b${color ? ` style="color:${color}"` : ''}>${value}</b><small>${sub}</small></div>`;
+    const span = (b) => `${hm(b.from)}–${hm(b.to)}`;
+    const cards = `<div class="pd-cards">
+      ${isToday && curQ ? card('Nu', `${kr(curQ.v)} kr`, `${hm(curQ.t)}–${hm(endOf(curQ))}`, textColorAt(curQ.v, lo, hi)) : ''}
+      ${card('Gennemsnit', `${kr(avg)} kr`, 'hele døgnet')}
+      ${card('Billigste time', `${kr(minH.v)} kr`, `kl. ${hh(minH.t)}–${hh(endOf(minH))}`, TEXT_COLORS[0])}
+      ${card('Dyreste time', `${kr(maxH.v)} kr`, `kl. ${hh(maxH.t)}–${hh(endOf(maxH))}`, TEXT_COLORS[4])}
+      ${best ? card(isToday ? 'Billigste 3 timer herfra' : 'Billigste 3 timer', span(best), `gns. ${kr(best.avg)} kr`, TEXT_COLORS[0]) : ''}
+    </div>`;
+    const inBest = (h) => best && h.t < best.to && endOf(h) > best.from;
+    const tiles = hours.map((h) => {
+      const past = isToday && endOf(h) <= nowT;
+      const now = isToday && h.t <= nowT && nowT < endOf(h);
+      const qmax = Math.max(...hours.flatMap((x) => x.q.map((q) => q.v)), 0.01);
+      const qbars = h.q.length > 1 ? `<span class="pd-q">${h.q.map((q) => `<i title="${hm(q.t)}: ${kr(q.v)} kr" style="height:${Math.max(12, (q.v / qmax) * 100)}%;background:${colorAt(q.v, lo, hi)}"></i>`).join('')}</span>` : '';
+      return `<div class="pd-hour${past ? ' past' : ''}${now ? ' now' : ''}${inBest(h) ? ' best' : ''}" style="--c:${colorAt(h.v, lo, hi)}">
+        <span class="pd-h">${hh(h.t)}<small>–${hh(endOf(h))}</small></span><b>${kr(h.v)}</b>${qbars}</div>`;
     }).join('');
-    window.Dash.detail(`⚡ Strømpris · ${esc(cfg.area)}`, `<div class="dt-sub">Grøn = billig, rød = dyr, blå = nu. Pris = (spot${cfg.vat ? ' × 1,25' : ''}) + ${fmt(cfg.fee1, 3)} + ${fmt(cfg.fee2, 3)} kr/kWh. ${cfg.res === 'hour' ? 'Timepriserne er gennemsnittet af timens 4 kvarterspriser. ' : ''}Kvarter/time vælges under ⚙️.</div><div class="pt-days">${html}</div>`);
+    const body = `${tabs}${cards}
+      <div class="pd-chart">${priceChart(pts, { cur: isToday && curQ ? (cfg.res === 'hour' ? { ...hours.find((h) => h.t <= nowT && nowT < endOf(h)) } : curQ) : null, bests: best ? [best] : [], lo, hi })}</div>
+      <div class="pd-grid-head"><span>Time for time · kr/kWh${hours[0] && hours[0].q.length > 1 ? ' · gns. af timens 4 kvarterer, søjlerne viser kvartererne' : ''}</span>
+        <span class="pd-legend"><i class="lg best"></i> billigste 3 timer <i class="lg now"></i> nu</span></div>
+      <div class="pd-grid">${tiles}</div>
+      <div class="dt-sub">Pris = (spot${cfg.vat ? ' × 1,25' : ''}) + ${fmt(cfg.fee1, 3)} + ${fmt(cfg.fee2, 3)} kr/kWh · ${esc(cfg.area)} · kvarter/time vælges under ⚙️</div>`;
+    window.Dash.detail('⚡ Strømpris', body);
   }
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-more="prices"]') && !e.target.closest('#priceRetry')) pricesDetail(); });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-pday]'); if (b) pricesDetail(Number(b.dataset.pday)); });
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-more="prices"]') && !e.target.closest('#priceRetry')) pricesDetail(0); });
   document.addEventListener('click', (e) => { if (e.target.closest('#priceRetry')) { prices = []; render(); loadPrices(true).then(render); } });
   loadPrices().then(render);
   // Hvert kvarter, og hvert 2. minut så længe der ikke er priser
