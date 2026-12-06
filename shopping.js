@@ -7,6 +7,11 @@
   let items = [];
   let cats = [];
   let listId = localStorage.getItem(LIST_KEY);
+  // Lister, der er fravalgt under ⚙️ (gemmes lokalt på skærmen; nye lister vises automatisk)
+  const HIDDEN_KEY = 'bronimo.shop.hiddenLists';
+  let hiddenLists = new Set((() => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []; } catch { return []; } })());
+  const shownLists = () => { const v = lists.filter((l) => !hiddenLists.has(l.id)); return v.length ? v : lists; };
+  const fixListId = () => { const v = shownLists(); if (!v.some((x) => x.id === listId)) listId = v[0] && v[0].id; };
   let me = null;
   let status = 'Henter indkøbsliste…';
   const recent = new Map(); // egne ændringer, der ignoreres når de kommer retur via Realtime
@@ -20,8 +25,16 @@
     return items.filter((it) => it.list_id === listId && (!it.checked || (it.checked_at && sameDay(new Date(it.checked_at), today))));
   }
 
+  function renderListPick() {
+    const el = document.getElementById('shopListPick');
+    if (!el) return;
+    el.innerHTML = lists.map((l) => `<button type="button" class="chip${hiddenLists.has(l.id) ? '' : ' active'}" data-id="${esc(l.id)}">${hiddenLists.has(l.id) ? '' : '✓ '}${esc(l.icon || '🛒')} ${esc(l.name)}</button>`).join('') || '<span class="hint">Ingen lister endnu.</span>';
+  }
+
   function renderTabs() {
-    $('#shopLists').innerHTML = lists.map((l) => {
+    fixListId();
+    renderListPick();
+    $('#shopLists').innerHTML = shownLists().map((l) => {
       const n = items.filter((it) => it.list_id === l.id && !it.checked).length;
       return `<button class="chip${l.id === listId ? ' active' : ''}" data-id="${esc(l.id)}">${esc(l.icon || '🛒')} ${esc(l.name)}${n ? ` <b>${n}</b>` : ''}</button>`;
     }).join('');
@@ -87,7 +100,7 @@
     lists = l.data || [];
     items = i.data || [];
     cats = c.data || [];
-    if (!lists.some((x) => x.id === listId)) listId = lists[0] && lists[0].id;
+    fixListId();
     status = lists.length ? '' : 'Ingen lister endnu.';
     render();
   }
@@ -109,6 +122,17 @@
     }
     render();
   }
+
+  const pickEl = document.getElementById('shopListPick');
+  if (pickEl) pickEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.chip');
+    if (!b) return;
+    const id = b.dataset.id;
+    if (hiddenLists.has(id)) hiddenLists.delete(id);
+    else if (lists.filter((l) => !hiddenLists.has(l.id)).length > 1) hiddenLists.add(id); // mindst én liste skal vises
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hiddenLists]));
+    render();
+  });
 
   $('#shopLists').addEventListener('click', (e) => {
     const b = e.target.closest('.chip');
