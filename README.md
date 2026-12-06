@@ -16,7 +16,7 @@ python3 -m http.server 8000
 
 ## Opsætning
 - `config.js` – Supabase URL/nøgle (tom indtil videre). Ingen hemmeligheder her: repoet er offentligt.
-- Homey Pro sættes op på skærmen under ⚙️: IP-adresse og API-nøgle (my.homey.app → Indstillinger → API-nøgler, med adgang til at se og styre enheder). Gemmes kun i browserens localStorage og kaldes via `https://<ip-med-bindestreger>.homey.homeylocal.com`.
+- Homey Pro sættes op på skærmen under ⚙️: IP-adresse og API-nøgle (my.homey.app → Indstillinger → API-nøgler, med adgang til at se og styre enheder). Gemmes krypteret i Supabase Vault (rpc homey_get_config/homey_set_config, kun allowed_users) med en lokal kopi i localStorage og kaldes via `https://<ip-med-bindestreger>.homey.homeylocal.com`.
 - GitHub Pages: Settings → Pages → deploy fra `main` / root. Domænet er `home.bronimo.dk` (se `CNAME`).
 
 ## Touch

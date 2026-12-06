@@ -1,4 +1,4 @@
-// Homey Pro lokal API. Adresse og API-nøgle gemmes KUN i denne browsers localStorage,
+// Homey Pro lokal API. Adresse og API-nøgle gemmes i Supabase Vault (se app.js) med en lokal kopi i localStorage,
 // aldrig i repoet. Se https://support.homey.app/hc/en-us/articles/8178797067292
 (() => {
   'use strict';
