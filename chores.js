@@ -241,6 +241,20 @@
     }).join('');
   }
 
+  // Dagens opgaver på Hjem: indholdets naturlige højde + ca. 1 cm, så personkortene kan strække sig og fylde kortet ud
+  function fitMini() {
+    const el = $('#choresMini'); if (!el) return;
+    const scale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1;
+    el.style.minHeight = '0px';
+    el.querySelectorAll('.cm-kid').forEach((k) => { k.style.flexGrow = '0'; });
+    const gap = parseFloat(getComputedStyle(el).rowGap) || 0;
+    const kidsH = [...el.children].reduce((a, c) => a + c.getBoundingClientRect().height, 0) + gap * Math.max(0, el.children.length - 1);
+    el.querySelectorAll('.cm-kid').forEach((k) => { k.style.flexGrow = ''; });
+    el.style.minHeight = `${Math.ceil(kidsH + 43 * scale)}px`;
+  }
+  let fitTimer = null;
+  window.addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitMini, 150); });
+
   // Flammen vokser med antal dage i træk
   function flame(n, cls) {
     if (!n) return '';
@@ -307,7 +321,7 @@
     }).join('');
   }
 
-  function render() { renderMini(); renderTab(); }
+  function render() { renderMini(); renderTab(); requestAnimationFrame(fitMini); }
 
   /* ---------- Handlinger ---------- */
   const busy = new Set();

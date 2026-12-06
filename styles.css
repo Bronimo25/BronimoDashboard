@@ -780,9 +780,10 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .cm-fam-head { flex: 1; min-width: 0; margin-left: 14px; }
 .cm-fam-head .cm-family { margin: 0; }
 
-/* Hjem: Dagens opgaver og strømkortet er ca. 1 cm (≈ 43 px) højere end indholdet (Runes ønske); kalender og indkøb giver pladsen.
-   Rækken følger indholdet (auto), og et usynligt 1 cm-element lægges til nederst i kortet. */
+/* Hjem: Dagens opgaver og strømkortet er ca. 1 cm højere end indholdet (Runes ønske); kalender og indkøb giver pladsen.
+   chores.js sætter min-height på #choresMini = indhold + 1 cm, og personkortene strækker sig, så de fylder kortet ud. */
 .card-chores-mini { display: flex; flex-direction: column; }
 .card-chores-mini .chores-mini { flex: 1 1 auto; min-height: 0; }
-.card-chores-mini::after { content: ''; display: block; height: calc(35px * var(--scale, 1)); flex: none; /* + kortets gap ≈ 1 cm */ }
-.chores-mini .cm-kid { flex: none; }
+.chores-mini .cm-kid { flex: 1 0 auto; display: flex; flex-direction: column; }
+.chores-mini .cm-tasks { flex: 1; grid-auto-rows: 1fr; align-content: stretch; }
+.chores-mini .cm-task { min-height: calc(36px * var(--scale)); height: 100%; }
