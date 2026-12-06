@@ -18,7 +18,25 @@
   setInterval(tick, 1000);
 
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today };
+  // Diskret indlæsning/fejl i kortenes overskrift. state: 'loading' | 'error' | 'ok'
+  const retries = {};
+  function cardStatus(key, state, text = '', retry = null) {
+    retries[key] = retry;
+    document.querySelectorAll(`.card-status[data-status="${key}"]`).forEach((el) => {
+      el.className = `card-status ${state}`;
+      el.title = text;
+      if (state === 'loading') el.innerHTML = '<i class="spin" aria-label="Henter"></i>';
+      else if (state === 'error') el.innerHTML = `<span class="cs-msg">⚠️ ${esc(text || 'Ingen forbindelse')}</span>${retry ? '<button type="button" class="cs-retry" aria-label="Prøv igen">↻</button>' : ''}`;
+      else el.innerHTML = '';
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.cs-retry'); if (!b) return;
+    const key = b.closest('.card-status').dataset.status;
+    if (retries[key]) retries[key]();
+  });
+
+  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus };
 
   /* ---------- Smart home (Homey Pro) ---------- */
   // Eksempeldata indtil Homey er sat op, så layoutet kan ses.
@@ -67,22 +85,27 @@
     return ICONS[d.class] || '⚙️';
   };
 
+  // Tilstand som små ikon-mærker (tekst i title til skærmlæsere/hover)
   function deviceState(d) {
-    if (d.available === false) return 'Ikke tilgængelig';
+    const st = (icon, text, title, cls = '') => `<span class="st ${cls}" title="${esc(title)}">${icon}${text ? `<b>${esc(text)}</b>` : ''}</span>`;
+    if (d.available === false) return st('⚠️', '', 'Ikke tilgængelig', 'warn');
     const parts = [];
     const on = capOf(d, 'onoff');
-    if (on) parts.push(on.value ? (val(d, 'dim') != null ? `Tændt · ${Math.round(val(d, 'dim') * 100)}%` : 'Tændt') : 'Slukket');
-    if (val(d, 'alarm_contact') != null) parts.push(val(d, 'alarm_contact') ? 'Åben' : 'Lukket');
-    if (val(d, 'alarm_motion') != null) parts.push(val(d, 'alarm_motion') ? 'Bevægelse' : 'Ingen bevægelse');
-    if (val(d, 'alarm_smoke')) parts.push('RØG!');
-    if (val(d, 'alarm_water')) parts.push('VAND!');
-    if (val(d, 'locked') != null) parts.push(val(d, 'locked') ? 'Låst' : 'Ulåst');
-    if (val(d, 'target_temperature') != null) parts.push(`Mål ${fmt(val(d, 'target_temperature'))}°`);
-    if (val(d, 'measure_temperature') != null) parts.push(`${fmt(val(d, 'measure_temperature'))}°`);
-    if (val(d, 'measure_humidity') != null) parts.push(`${fmt(val(d, 'measure_humidity'), 0)}%`);
-    if (val(d, 'measure_co2') != null) parts.push(`${fmt(val(d, 'measure_co2'), 0)} ppm`);
-    if (val(d, 'measure_power') != null && (!on || on.value)) parts.push(`${fmt(val(d, 'measure_power'), 0)} W`);
-    return parts.join(' · ');
+    if (on) {
+      const dim = val(d, 'dim');
+      parts.push(on.value ? st('<i class="pw on"></i>', dim != null ? `${Math.round(dim * 100)}%` : '', 'Tændt', 'on') : st('<i class="pw"></i>', '', 'Slukket'));
+    }
+    if (val(d, 'alarm_contact') != null) parts.push(val(d, 'alarm_contact') ? st('🔓', 'Åben', 'Åben', 'warn') : st('🔒', '', 'Lukket'));
+    if (val(d, 'alarm_motion') != null) parts.push(val(d, 'alarm_motion') ? st('🏃', '', 'Bevægelse', 'info') : st('<i class="dot"></i>', '', 'Ingen bevægelse'));
+    if (val(d, 'alarm_smoke')) parts.push(st('🔥', 'RØG', 'Røgalarm', 'warn'));
+    if (val(d, 'alarm_water')) parts.push(st('💦', 'VAND', 'Vandalarm', 'warn'));
+    if (val(d, 'locked') != null) parts.push(val(d, 'locked') ? st('🔒', '', 'Låst') : st('🔓', '', 'Ulåst', 'warn'));
+    if (val(d, 'target_temperature') != null) parts.push(st('🎯', `${fmt(val(d, 'target_temperature'))}°`, 'Måltemperatur'));
+    if (val(d, 'measure_temperature') != null) parts.push(st('🌡️', `${fmt(val(d, 'measure_temperature'))}°`, 'Temperatur'));
+    if (val(d, 'measure_humidity') != null) parts.push(st('💧', `${fmt(val(d, 'measure_humidity'), 0)}%`, 'Luftfugtighed'));
+    if (val(d, 'measure_co2') != null) parts.push(st('🫧', `${fmt(val(d, 'measure_co2'), 0)}`, 'CO₂ (ppm)'));
+    if (val(d, 'measure_power') != null && (!on || on.value)) parts.push(st('⚡', `${fmt(val(d, 'measure_power'), 0)} W`, 'Strøm'));
+    return parts.join('');
   }
 
   function shownDevices() {
@@ -154,7 +177,7 @@
     const bat = val(d, 'measure_battery');
     return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}">
       <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : ''}</span>
-      <span><div class="device-name">${esc(d.name)}</div><div class="device-state">${esc(deviceState(d))}</div></span></button>`;
+      <span><div class="device-name">${esc(d.name)}</div><div class="device-state">${deviceState(d)}</div></span></button>`;
   }
 
   function renderHome() {
@@ -165,7 +188,7 @@
     const order = zoneOrder().filter((z) => byZone[z]);
     Object.keys(byZone).forEach((z) => { if (!order.includes(z)) order.push(z); });
     const rank = (d) => (isToggle(d) ? 0 : 1);
-    let html = homeyError ? `<div class="home-error">${esc(homeyError)}</div>` : '';
+    let html = '';
     html += order.map((z) => {
       const list = byZone[z].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, LOCALE));
       const t = list.find((d) => val(d, 'measure_temperature') != null && d.class !== 'thermostat');
@@ -188,7 +211,8 @@
   }
 
   async function refreshHomey() {
-    if (!homeyCfg.address || !homeyCfg.token) { homeyDevices = null; homeyError = ''; renderHome(); return; }
+    if (!homeyCfg.address || !homeyCfg.token) { homeyDevices = null; homeyError = ''; cardStatus('homey', 'ok'); renderHome(); return; }
+    if (!homeyDevices) cardStatus('homey', 'loading');
     try {
       const [devices, zones] = await Promise.all([Homey.getDevices(homeyCfg), homeyDevices ? Promise.resolve(homeyZones) : Homey.getZones(homeyCfg)]);
       homeyDevices = devices || {};
@@ -198,8 +222,10 @@
       if (window.Energy && devs.some((d) => val(d, 'measure_power') != null)) {
         window.Energy.recordPower(devs.reduce((s, d) => s + (val(d, 'measure_power') != null && val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0), 0));
       }
+      cardStatus('homey', 'ok');
     } catch (e) {
       homeyError = e.message;
+      cardStatus('homey', 'error', 'Homey svarer ikke', refreshHomey); $('#homeyStatus').title = e.message;
     }
     if (!$('#settings').open) { renderHome(); if (window.Energy) window.Energy.render(); }
   }
@@ -216,6 +242,7 @@
     } catch (err) {
       capOf(d, 'onoff').value = prev;
       homeyError = err.message;
+      cardStatus('homey', 'error', `Kunne ikke skifte ${d.name}`, refreshHomey);
     }
     busy.delete(d.id);
   }
@@ -363,7 +390,33 @@
     if (name !== 'hjem') tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); // tilbage til Hjem efter 5 min
     if (name === 'smarthome') { refreshHomey(); if (window.Energy) window.Energy.render(); }
   }
-  $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) showTab(t.dataset.tab); });
+  $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) { $('main.grid').classList.remove('from-left', 'from-right'); showTab(t.dataset.tab); } });
+
+  // Swipe til venstre/højre mellem fanerne
+  const TAB_ORDER = [...document.querySelectorAll('.tab')].map((t) => t.dataset.tab);
+  let swipe = null;
+  $('main.grid').addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.chips, .chart, input, .seg, .ed-list')) { swipe = null; return; }
+    swipe = { x: e.clientX, y: e.clientY, t: Date.now() };
+  });
+  $('main.grid').addEventListener('pointerup', (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x; const dy = e.clientY - swipe.y; const dt = Date.now() - swipe.t;
+    swipe = null;
+    if (Math.abs(dx) < 120 || Math.abs(dx) < Math.abs(dy) * 2 || dt > 700) return;
+    const i = TAB_ORDER.indexOf($('main.grid').dataset.tab);
+    const next = TAB_ORDER[i + (dx < 0 ? 1 : -1)];
+    if (!next) return;
+    const g = $('main.grid');
+    g.classList.remove('from-left', 'from-right'); void g.offsetWidth;
+    g.classList.add(dx < 0 ? 'from-right' : 'from-left');
+    showTab(next);
+    // Undgå at swipe også tæller som et tryk på det kort, fingeren startede på
+    const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    document.addEventListener('click', stop, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 300);
+  });
+  $('main.grid').addEventListener('pointercancel', () => { swipe = null; });
   document.addEventListener('pointerdown', () => {
     if ($('main.grid').dataset.tab !== 'hjem') { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
   });

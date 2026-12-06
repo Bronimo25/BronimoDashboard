@@ -54,12 +54,17 @@
       ${it.qty ? `<span class="shop-qty">${esc(it.qty)}</span>` : ''}</li>`;
 
   async function loadAll() {
+    window.Dash.cardStatus('shop', 'loading');
     const [l, i, c] = await Promise.all([
       sb().from('shopping_lists').select('id,name,icon,position').order('position'),
       sb().from('shopping_items').select('*'),
       sb().from('shopping_categories').select('name,emoji,position').order('position'),
     ]);
-    if (l.error || i.error) { status = 'Kunne ikke hente indkøbslisten.'; render(); return; }
+    if (l.error || i.error) {
+      if (!items.length) status = 'Kunne ikke hente indkøbslisten.';
+      window.Dash.cardStatus('shop', 'error', 'Indkøbslisten svarer ikke', loadAll); render(); return;
+    }
+    window.Dash.cardStatus('shop', 'ok');
     lists = l.data || [];
     items = i.data || [];
     cats = c.data || [];
