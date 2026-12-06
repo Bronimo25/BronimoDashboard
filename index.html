@@ -12,7 +12,17 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="locked">
+  <div class="login" id="login" hidden>
+    <form class="login-card" id="loginForm" autocomplete="on">
+      <div class="login-logo">🏠</div>
+      <h1>Bronimo Home</h1>
+      <input id="loginEmail" type="email" placeholder="E-mail" autocomplete="username" required>
+      <input id="loginPassword" type="password" placeholder="Adgangskode" autocomplete="current-password" required>
+      <button type="submit" class="add-btn wide">Log ind</button>
+      <div class="login-msg" id="loginMsg"></div>
+    </form>
+  </div>
   <header class="topbar">
     <div class="clock">
       <div id="time" class="time">--:--</div>
@@ -22,6 +32,7 @@
       <div class="weather" id="weather" title="Vejr (kommer senere)">
         <span class="weather-icon">⛅</span><span class="weather-temp">--°</span>
       </div>
+      <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
       <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
     </div>
   </header>
@@ -36,7 +47,7 @@
         </div>
       </div>
       <div class="card-body" id="calendar"></div>
-      <div class="placeholder-note">Pladsholder · kobles på familiens kalender senere</div>
+      <div class="placeholder-note" id="calNote"></div>
     </section>
 
     <section class="card card-meals" aria-labelledby="h-meals">
@@ -48,14 +59,14 @@
     <section class="card card-shopping" aria-labelledby="h-shop">
       <div class="card-head">
         <h2 id="h-shop">🛒 Indkøb</h2>
-        <button class="pill-btn" id="clearDone">Ryd købte</button>
       </div>
+      <div class="chips" id="shopLists"></div>
       <form class="add-row" id="addForm" autocomplete="off">
         <input id="addInput" type="text" placeholder="Tilføj vare…" enterkeyhint="done">
         <button type="submit" class="add-btn" aria-label="Tilføj">＋</button>
       </form>
       <ul class="card-body shop-list" id="shopping"></ul>
-      <div class="placeholder-note">Gemmes lokalt på skærmen indtil Supabase er koblet på</div>
+      <div class="placeholder-note" id="shopNote">Synkroniseres med indkøbsappen</div>
     </section>
 
     <section class="card card-home" aria-labelledby="h-home">
@@ -64,11 +75,65 @@
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
       </div>
       <div class="card-body home-grid" id="home"></div>
-      <div class="placeholder-note">Pladsholder · kobles på Homey Pro senere</div>
+      <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
   </main>
 
+  <dialog id="settings" class="settings">
+    <form method="dialog" class="settings-inner" id="settingsForm" autocomplete="off">
+      <div class="card-head">
+        <h2>⚙️ Indstillinger</h2>
+        <button class="pill-btn" value="close" formnovalidate>Luk</button>
+      </div>
+      <h3>Konto</h3>
+      <div class="settings-actions">
+        <span class="hint" id="accountInfo"></span>
+        <button type="button" class="pill-btn" id="logoutBtn">Log ud</button>
+      </div>
+      <h3>Apple-kalender</h3>
+      <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
+      <label>Apple-ID
+        <input id="calUser" type="text" inputmode="email" placeholder="navn@icloud.com" spellcheck="false" autocomplete="off">
+      </label>
+      <label>App-specifik adgangskode
+        <input id="calPass" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" spellcheck="false" autocomplete="new-password">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="calSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="calClear">Fjern</button>
+      </div>
+      <div class="settings-status" id="calMsg"></div>
+      <div id="calPickerWrap" hidden>
+        <p class="hint">Vælg hvilke kalendere der vises på skærmen.</p>
+        <div class="device-picker" id="calPicker"></div>
+      </div>
+      <h3>Homey Pro</h3>
+      <p class="hint">Oplysningerne gemmes kun i denne skærms browser og sendes kun til din Homey.</p>
+      <label>IP-adresse på Homey
+        <input id="homeyAddress" type="text" inputmode="decimal" placeholder="fx 192.168.1.50" spellcheck="false">
+      </label>
+      <label>API-nøgle
+        <input id="homeyToken" type="password" placeholder="Indsæt nøglen fra my.homey.app" spellcheck="false">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="homeyConnect">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="homeyForget">Glem Homey</button>
+      </div>
+      <div class="settings-status" id="homeyMsg"></div>
+      <div id="devicePickerWrap" hidden>
+        <h3>Vis på dashboardet</h3>
+        <p class="hint">Vælg de enheder, der skal vises. Vælger du ingen, vises alle lys og stikkontakter.</p>
+        <div class="device-picker" id="devicePicker"></div>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script src="config.js"></script>
+  <script src="homey.js"></script>
   <script src="app.js"></script>
+  <script src="auth.js"></script>
+  <script src="calendar.js"></script>
+  <script src="shopping.js"></script>
 </body>
 </html>
