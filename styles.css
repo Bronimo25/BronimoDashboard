@@ -419,7 +419,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 /* Opgaver på Hjem: fylder sin halvdel af højre kolonne */
 .card-chores-mini { min-height: 0; }
 .chores-mini { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; scrollbar-width: none; }
-.cm-kid { border-left: 6px solid var(--c); padding: 8px 10px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--card-2); }
+.cm-kid { padding: 8px 10px 8px 18px; border-radius: var(--radius); background: var(--card-2); box-shadow: inset 7px 0 0 var(--c); overflow: hidden; }
 .cm-name { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 1.3rem; }
 .cm-stars { color: var(--amber); font-size: 1.3rem; padding: 0 .3em; }
 .cm-stars b { color: var(--text); }
