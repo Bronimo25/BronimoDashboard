@@ -177,11 +177,26 @@
       const off = Math.min(1, Math.max(0, (y(v) - padT) / (H - padT - padB)));
       return { off, c };
     }).sort((a, b) => a.off - b.off).map((st) => `<stop offset="${st.off.toFixed(3)}" stop-color="${st.c}"/>`).join('');
-    let d = '';
-    pts.forEach((p, i) => {
-      const xa = x(p.t.getTime()), xb = x(endOf(p).getTime()), yy = y(p.v);
-      d += `${i ? 'L' : 'M'}${xa.toFixed(1)},${yy.toFixed(1)}L${xb.toFixed(1)},${yy.toFixed(1)}`;
-    });
+    // Blød kurve gennem midten af hvert kvarter/time (monoton kubisk, Fritsch–Carlson), så den ikke
+    // svinger over toppe eller under bunde. Kurven starter og slutter ved grafens kanter.
+    const P = pts.map((p) => [x((p.t.getTime() + endOf(p).getTime()) / 2), y(p.v)]);
+    P.unshift([x(t0), P[0][1]]); P.push([x(t1), P[P.length - 1][1]]);
+    const smooth = (Q) => {
+      const n = Q.length;
+      const dx = [], m = [], t = new Array(n).fill(0);
+      for (let i = 0; i < n - 1; i++) { dx[i] = Q[i + 1][0] - Q[i][0]; m[i] = dx[i] ? (Q[i + 1][1] - Q[i][1]) / dx[i] : 0; }
+      t[0] = m[0]; t[n - 1] = m[n - 2];
+      for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+      let out = `M${Q[0][0].toFixed(1)},${Q[0][1].toFixed(1)}`;
+      for (let i = 0; i < n - 1; i++) {
+        const h = dx[i] / 3;
+        out += `C${(Q[i][0] + h).toFixed(1)},${(Q[i][1] + t[i] * h).toFixed(1)} ${(Q[i + 1][0] - h).toFixed(1)},${(Q[i + 1][1] - t[i + 1] * h).toFixed(1)} ${Q[i + 1][0].toFixed(1)},${Q[i + 1][1].toFixed(1)}`;
+      }
+      return out;
+    };
+    const d = smooth(P);
+    // Kurvens højde til "nu"-prikken: lineært mellem nabopunkterne
+    const curveY = (px) => { for (let i = 0; i < P.length - 1; i++) if (px >= P[i][0] && px <= P[i + 1][0]) { const f = (px - P[i][0]) / ((P[i + 1][0] - P[i][0]) || 1); return P[i][1] + f * (P[i + 1][1] - P[i][1]); } return P[P.length - 1][1]; };
     const base = y(Math.max(0, bot));
     const area = `${d}L${x(t1).toFixed(1)},${base}L${x(t0).toFixed(1)},${base}Z`;
     let s = `<svg viewBox="0 0 ${W} ${H}" class="chart price-chart" role="img" aria-label="Strømpris ${cfg.res === 'hour' ? 'pr. time' : 'pr. kvarter'}">
@@ -190,7 +205,7 @@
       <mask id="${id}m"><rect x="0" y="0" width="${W}" height="${H}" fill="url(#${id}f)"/></mask></defs>`;
     for (let v = bot; v <= top + 1e-9; v += step) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padL - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${fmt(v, step < 0.1 ? 2 : step < 1 ? 1 : 0)}</text>`;
     bests.forEach((b) => { s += `<rect x="${x(b.from.getTime())}" y="${padT}" width="${x(b.to.getTime()) - x(b.from.getTime())}" height="${H - padT - padB}" class="cheap-band"/><rect x="${x(b.from.getTime())}" y="${H - padB - 4}" width="${x(b.to.getTime()) - x(b.from.getTime())}" height="4" rx="2" class="cheap-bar"/>`; });
-    s += `<path d="${area}" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${d}" fill="none" stroke="url(#${id}c)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    s += `<path d="${area}" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${d}" fill="none" stroke="url(#${id}c)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
     // Tidsakse 0:00 / 6:00 / 12:00 / 18:00
     for (let t = new Date(t0); t.getTime() <= t1; t = new Date(t.getTime() + 6 * 3600000)) {
       const lbl = t.getHours() === 0 && t.getTime() !== t0 && t.getTime() !== t1 ? t.toLocaleDateString(LOCALE, { weekday: 'short' }) : `${t.getHours()}:00`;
@@ -198,7 +213,7 @@
       s += `<line x1="${x(t.getTime())}" x2="${x(t.getTime())}" y1="${H - padB}" y2="${H - padB + 4}" class="grid"/><text x="${x(t.getTime())}" y="${H - 8}" class="axis" text-anchor="${anchor}">${esc(lbl)}</text>`;
     }
     if (cur) {
-      const nx = x(Date.now()); const ny = y(cur.v);
+      const nx = x(Date.now()); const ny = curveY(nx);
       s += `<line x1="${nx}" x2="${nx}" y1="${padT}" y2="${H - padB}" class="now-line"/><circle cx="${nx}" cy="${ny}" r="9" fill="${colorAt(cur.v, lo, hi)}" opacity=".25"/><circle cx="${nx}" cy="${ny}" r="5" fill="${colorAt(cur.v, lo, hi)}" stroke="#fff" stroke-width="2"/>`;
     }
     // Usynlige felter med pris ved berøring/hover
