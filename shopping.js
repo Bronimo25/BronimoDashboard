@@ -77,7 +77,7 @@
     const [l, i, c] = await Promise.all([
       sb().from('shopping_lists').select('id,name,icon,position').order('position'),
       sb().from('shopping_items').select('*'),
-      sb().from('shopping_categories').select('name,emoji,position,domain').order('position'),
+      sb().from('shopping_categories').select('name,emoji,position').order('position'),
     ]);
     if (l.error || i.error) {
       if (!items.length) status = 'Kunne ikke hente indkøbslisten.';
@@ -263,7 +263,7 @@
   async function loadCatalog() {
     const [c, s] = await Promise.all([
       sb().from('shopping_catalog').select('name_key,name,category,use_count,favorite,last_store,default_qty,store_counts'),
-      sb().from('shopping_stores').select('name,emoji,position').order('position'),
+      sb().from('shopping_stores').select('name,emoji,position,domain').order('position'),
     ]);
     if (!c.error) catalog = c.data || [];
     if (!s.error) { stores = s.data || []; render(); }
