@@ -52,14 +52,7 @@
       <span class="check">${it.checked ? '✓' : ''}</span>
       <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${esc(it.name)}</span>
       ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${esc(storeEmoji(it.store))} ${esc(it.store)}</span>` : ''}
-      ${offerBadge(it)}
       ${it.qty ? `<span class="shop-qty">${esc(it.qty)}</span>` : ''}</li>`;
-  // Tilbudsmærke fra prej.dk (tilbud.js). Tryk viser alle tilbud på varen.
-  function offerBadge(it) {
-    if (it.checked || !window.Tilbud) return '';
-    const o = window.Tilbud.match(it.name, it.store, 1)[0];
-    return o ? `<button type="button" class="shop-offer" data-name="${esc(it.name)}" data-store="${esc(it.store || '')}" title="${esc(o.name)}">🏷️ ${esc(window.Tilbud.label(o))}</button>` : '';
-  }
   const storeEmoji = (name) => { const st = stores.find((x) => x.name === name); return (st && st.emoji) || '🏪'; };
 
   async function loadAll() {
@@ -109,8 +102,6 @@
   });
 
   $('#shopping').addEventListener('click', async (e) => {
-    const ob = e.target.closest('.shop-offer');
-    if (ob) { window.Tilbud.detail(ob.dataset.name, ob.dataset.store || null); return; }
     const li = e.target.closest('.shop-item');
     if (!li) return;
     const it = items.find((x) => x.id === li.dataset.id);
@@ -162,9 +153,7 @@
       stores.map((st) => `<button class="chip${pickStore === st.name ? ' active' : ''}" data-store="${esc(st.name)}">${esc(st.emoji || '🏪')} ${esc(st.name)}</button>`).join('');
   }
   function renderCats() {
-    const base = [['ofte', '⭐ Ofte købt']];
-    if (window.Tilbud && window.Tilbud.offers.length) base.push(['tilbud', '🏷️ Tilbud']);
-    base.push(['alle', 'Alle']);
+    const base = [['ofte', '⭐ Ofte købt'], ['alle', 'Alle']];
     $('#addCats').innerHTML = base.concat(cats.map((c) => [c.name, `${c.emoji} ${c.name}`]))
       .map(([k, label]) => `<button class="chip${pickCat === k ? ' active' : ''}" data-cat="${esc(k)}">${esc(label)}</button>`).join('');
   }
@@ -173,7 +162,6 @@
     $('#addQuery').textContent = query;
     $('#addPh').hidden = !!query;
     const onList = new Set(items.filter((x) => x.list_id === listId && !x.checked).map((x) => x.name.toLowerCase()));
-    if (pickCat === 'tilbud' && window.Tilbud) { $('#addGrid').innerHTML = offerGrid(q, onList); return; }
     let list = catalog;
     if (q) list = list.filter((c) => c.name_key.includes(q));
     else if (pickCat === 'ofte') list = list.filter((c) => c.favorite || (c.use_count || 0) > 0);
@@ -188,35 +176,13 @@
     html += list.map((c) => {
       const cat = catOf(c.category);
       const has = onList.has(c.name_key);
-      const o = !has && window.Tilbud ? window.Tilbud.match(c.name, pickStore, 1)[0] : null;
       return `<button class="prod${has ? ' has' : ''}" data-key="${esc(c.name_key)}">
         <span class="prod-name">${esc(c.name)}</span>
-        <span class="prod-cat">${has ? '✓ På listen' : `${esc(cat ? cat.emoji : '📦')} ${esc(c.category || 'Andet')}`}</span>
-        ${o ? `<span class="prod-offer">🏷️ ${esc(window.Tilbud.kr(o.price))} · ${esc(o.chain_name)}</span>` : ''}</button>`;
+        <span class="prod-cat">${has ? '✓ På listen' : `${esc(cat ? cat.emoji : '📦')} ${esc(c.category || 'Andet')}`}</span></button>`;
     }).join('');
     if (!html) html = '<div class="cal-empty">Ingen varer her endnu.</div>';
     $('#addGrid').innerHTML = html;
   }
-  // Fanen "🏷️ Tilbud": dagens tilbud, filtreret på søgning og valgt butik. Tryk lægger varen på listen.
-  const storeForChain = (o) => { const st = stores.find((x) => window.Tilbud.chainFor(x.name) === o.chain_slug); return st ? st.name : null; };
-  function offerGrid(q, onList) {
-    const T = window.Tilbud;
-    const chain = T.chainFor(pickStore);
-    let list = T.offers;
-    if (chain) list = list.filter((o) => o.chain_slug === chain);
-    if (q) list = list.filter((o) => `${o.name} ${o.brand || ''}`.toLowerCase().includes(q));
-    list = [...list].sort((a, b) => ((b.discount_pct || 0) - (a.discount_pct || 0)) || a.name.localeCompare(b.name, LOCALE)).slice(0, 120);
-    const note = pickStore && !chain ? `<div class="cal-empty offer-note">prej.dk har ingen tilbud fra ${esc(pickStore)}. Viser alle kæder.</div>` : '';
-    if (!list.length) return note + '<div class="cal-empty">Ingen tilbud her.</div>';
-    return note + list.map((o) => {
-      const has = onList.has(o.name.toLowerCase());
-      return `<button class="prod offer${has ? ' has' : ''}" data-offer="${esc(o.id)}">
-        <span class="prod-name">${esc(o.name)}</span>
-        <span class="prod-cat">${has ? '✓ På listen' : `${esc(o.chain_name)}${o.unit_price_label ? ` · ${esc(o.unit_price_label)}` : ''}`}</span>
-        <span class="prod-offer">🏷️ ${esc(T.kr(o.price))}${o.discount_pct ? ` · −${esc(o.discount_pct)}%` : ''}${o.offer_ends ? ` · til ${esc(T.until(o.offer_ends))}` : ''}</span></button>`;
-    }).join('');
-  }
-
   function toast(t, undo = null) {
     const el = $('#addToast');
     el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button" class="toast-undo">Fortryd</button>' : ''}`;
@@ -275,15 +241,6 @@
   });
   $('#addGrid').addEventListener('click', async (e) => {
     const b = e.target.closest('.prod'); if (!b) return;
-    if (b.dataset.offer) {
-      const o = window.Tilbud.offers.find((x) => String(x.id) === b.dataset.offer); if (!o) return;
-      const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === o.name.toLowerCase());
-      if (existing) { removeItem(existing); return; }
-      const store = pickStore || storeForChain(o);
-      const r = await addItem(o.name, { store });
-      if (r) toast(r.dup ? `${r.item.name} står allerede på listen` : `Tilføjet: ${r.item.name}${store ? ` (${store})` : ''}`);
-      renderGrid(); return;
-    }
     const name = b.dataset.new ? query : (catalog.find((c) => c.name_key === b.dataset.key) || {}).name;
     if (!name) return;
     if (!b.dataset.new) {
@@ -329,7 +286,6 @@
   function alertRow(t) { $('#shopNote').textContent = t; setTimeout(() => { $('#shopNote').textContent = ''; }, 5000); }
 
   render();
-  if (window.Tilbud) window.Tilbud.onUpdate(() => { render(); if (dlg.open) { renderCats(); renderGrid(); } });
   window.Auth.onReady((user) => {
     me = user;
     loadAll();

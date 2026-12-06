@@ -198,30 +198,19 @@
         <div class="seg" id="priceAreaSeg"><button type="button" class="seg-btn" data-area="DK1">Vestdanmark (DK1)</button><button type="button" class="seg-btn" data-area="DK2">Østdanmark (DK2)</button></div>
       </div>
       <div class="settings-actions">
-        <span class="hint">Tillæg (nettarif og afgifter)</span>
-        <button type="button" class="pill-btn" id="priceMinus">−0,10</button><b id="priceAddVal">0,00 kr</b><button type="button" class="pill-btn" id="pricePlus">+0,10</button>
-        <label class="pick" style="margin-left:auto"><input type="checkbox" id="priceVat"><span>Med moms</span></label>
+        <label class="fee">Tillæg 1 (kr/kWh)<input id="priceFee1" type="text" inputmode="decimal" spellcheck="false"></label>
+        <label class="fee">Tillæg 2 (kr/kWh)<input id="priceFee2" type="text" inputmode="decimal" spellcheck="false"></label>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="priceVat"><span>Moms (× 1,25) på spotprisen</span></label>
+      </div>
+      <p class="hint" id="priceFormula"></p>
+      <div class="settings-actions">
+        <span class="hint">Vis priser pr.</span>
+        <div class="seg" id="priceResSeg"><button type="button" class="seg-btn" data-res="quarter">Kvarter</button><button type="button" class="seg-btn" data-res="hour">Time</button></div>
       </div>
       <h3>Kalender</h3>
       <div class="settings-actions">
         <span class="hint">Standardvisning</span>
         <div class="seg" id="calDefaultSeg"><button type="button" class="seg-btn" data-view="today">I dag</button><button type="button" class="seg-btn" data-view="three">3 dage</button><button type="button" class="seg-btn" data-view="week">Uge</button></div>
-      </div>
-      <h3>Tilbud (prej.dk)</h3>
-      <p class="hint">Tilbud vises ved varerne på indkøbslisten og under "🏷️ Tilbud" i Tilføj vare. Hentes én gang i døgnet. Nøglen gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
-      <label>API-nøgle
-        <input id="prejKey" type="password" placeholder="prej_…" spellcheck="false" autocomplete="new-password">
-      </label>
-      <div class="settings-actions">
-        <button type="button" class="add-btn wide" id="prejSave">Gem nøgle</button>
-        <button type="button" class="pill-btn" id="prejFetch">Hent nu</button>
-        <button type="button" class="pill-btn" id="prejClear">Fjern nøgle</button>
-      </div>
-      <div class="settings-status" id="prejMsg"></div>
-      <div id="prejChainsWrap" hidden>
-        <p class="hint">Vælg butikskæder (højst 6). Rema 1000, Netto, Lidl, Føtex og Bilka har endnu ingen tilbud hos prej.dk.</p>
-        <div class="device-picker" id="prejChains"></div>
-        <div class="settings-actions"><button type="button" class="pill-btn" id="prejChainsSave">Gem kæder og hent</button></div>
       </div>
       <h3>Apple-kalender</h3>
       <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
@@ -267,7 +256,6 @@
   <script src="app.js"></script>
   <script src="auth.js"></script>
   <script src="calendar.js"></script>
-  <script src="tilbud.js"></script>
   <script src="shopping.js"></script>
   <script src="energy.js"></script>
   <script src="weather.js"></script>
