@@ -198,9 +198,14 @@
         <div class="seg" id="priceAreaSeg"><button type="button" class="seg-btn" data-area="DK1">Vestdanmark (DK1)</button><button type="button" class="seg-btn" data-area="DK2">Østdanmark (DK2)</button></div>
       </div>
       <div class="settings-actions">
-        <span class="hint">Tillæg (nettarif og afgifter)</span>
-        <button type="button" class="pill-btn" id="priceMinus">−0,10</button><b id="priceAddVal">0,00 kr</b><button type="button" class="pill-btn" id="pricePlus">+0,10</button>
-        <label class="pick" style="margin-left:auto"><input type="checkbox" id="priceVat"><span>Med moms</span></label>
+        <label class="fee">Tillæg 1 (kr/kWh)<input id="priceFee1" type="text" inputmode="decimal" spellcheck="false"></label>
+        <label class="fee">Tillæg 2 (kr/kWh)<input id="priceFee2" type="text" inputmode="decimal" spellcheck="false"></label>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="priceVat"><span>Moms (× 1,25) på spotprisen</span></label>
+      </div>
+      <p class="hint" id="priceFormula"></p>
+      <div class="settings-actions">
+        <span class="hint">Vis priser pr.</span>
+        <div class="seg" id="priceResSeg"><button type="button" class="seg-btn" data-res="quarter">Kvarter</button><button type="button" class="seg-btn" data-res="hour">Time</button></div>
       </div>
       <h3>Kalender</h3>
       <div class="settings-actions">

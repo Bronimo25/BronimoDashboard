@@ -593,3 +593,9 @@ button:focus:not(:focus-visible) { outline: none; }
 .add-store-note { font-weight: 500; color: var(--muted); font-size: 1.1rem; }
 .add-store-note b { color: var(--text); }
 .shop-store { font-size: .85rem; color: var(--muted); background: var(--card-2); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+
+/* Strømpris: tillæg i indstillinger og kvarterer i tabellen */
+.settings-actions .fee { display: flex; flex-direction: column; gap: 4px; font-size: .95rem; color: var(--muted); }
+.settings-actions .fee input { width: 9rem; }
+.pt-row.q { padding: 1px 0; font-size: .92rem; }
+.pt-row.q i { height: 10px; }
