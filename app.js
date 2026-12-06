@@ -20,20 +20,6 @@
   const today = new Date(); today.setHours(0, 0, 0, 0);
   window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today };
 
-  /* ---------- Madplan (pladsholderdata) ---------- */
-  const sampleMeals = ['Lasagne', 'Fiskefrikadeller', 'Tacos', 'Kylling i karry', 'Pizza', 'Frikadeller', 'Suppe'];
-  function renderMeals() {
-    // Mandag til søndag i indeværende uge
-    const monday = addDays(today, -((today.getDay() + 6) % 7));
-    $('#meals').innerHTML = sampleMeals.map((dish, i) => {
-      const d = addDays(monday, i);
-      const day = cap(d.toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', ''));
-      return `<div class="meal${sameDay(d, today) ? ' today' : ''}">
-        <span class="meal-day">${esc(day)}</span><span class="meal-dish">${esc(dish)}</span></div>`;
-    }).join('');
-    $('#meals .meal.today')?.scrollIntoView({ block: 'nearest' });
-  }
-
   /* ---------- Smart home (Homey Pro) ---------- */
   const demoDevices = [
     { id: 'demo1', name: 'Stue', class: 'light', capabilitiesObj: { onoff: { value: true, setable: true } } },
@@ -220,7 +206,6 @@
   const msToMidnight = addDays(today, 1) - new Date() + 1000;
   setTimeout(() => location.reload(), msToMidnight);
 
-  renderMeals();
   renderHome();
   refreshHomey();
 
