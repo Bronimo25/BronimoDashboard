@@ -604,3 +604,26 @@ button:focus:not(:focus-visible) { outline: none; }
 .price-chart .cheap-bar { fill: #2f9e6b; }
 .energy-facts .price-now { font-size: 1.9rem; line-height: 1.1; }
 .energy-facts .price-now small { font-size: .9rem; font-weight: 600; }
+
+/* Smarthome: detaljer pr. enhed */
+.dev-info { margin-left: auto; width: 1.9em; height: 1.9em; display: grid; place-items: center; border-radius: 50%; color: var(--muted); font-size: 1rem; background: var(--card-2); }
+.dev-info:active { transform: scale(.9); }
+.device-top .bat-low + .dev-info { margin-left: 8px; }
+.device.sensor { cursor: pointer; }
+.dv-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; background: var(--card-2); border-radius: var(--radius-sm); padding: 12px 16px; }
+.dv-controls .add-btn { min-width: 9rem; }
+.dv-slider { display: flex; align-items: center; gap: 12px; flex: 1 1 22rem; font-weight: 600; }
+.dv-slider b { min-width: 3.5rem; }
+.dv-slider input { flex: 1; accent-color: var(--accent); height: 36px; }
+.dv-temp { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.dv-temp b { font-size: 1.4rem; min-width: 4rem; text-align: center; }
+.dv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px; align-items: start; }
+.dv-rows { display: flex; flex-direction: column; gap: 6px; }
+.dv-row { display: grid; grid-template-columns: 2rem 1fr auto 8rem; align-items: center; gap: 10px; background: var(--card-2); border-radius: var(--radius-sm); padding: 8px 14px; }
+.dv-row small { color: var(--muted); text-align: right; font-size: .85rem; }
+.dv-row b { font-variant-numeric: tabular-nums; }
+.dv-graph { background: var(--card-2); border-radius: var(--radius-sm); padding: 10px 14px; }
+@media (max-width: 1400px) { .dv-grid { grid-template-columns: 1fr; } }
+.dv-controls label.dv-slider { flex-direction: row; display: flex; margin: 0; }
+.dv-controls label.dv-slider input { width: auto; min-width: 16rem; padding: 0; background: none; border: 0; }
+.dv-chart .axis { font-size: 22px; }

@@ -84,6 +84,18 @@
   let homeyError = '';
   const busy = new Set();
 
+  // "Temperatur inde": den valgte sensor (⚙️), ellers bevægelsessensoren med temperatur, ellers gennemsnit af indendørs sensorer.
+  const isOutside = (d) => /ude|udendørs|outdoor|udenfor/i.test(d.name + ' ' + zoneName(d));
+  const tempSensors = (devs) => devs.filter((d) => val(d, 'measure_temperature') != null && d.class !== 'thermostat');
+  function insideTempSource(devs) {
+    const temps = tempSensors(devs);
+    const chosen = homeyCfg.insideTemp && temps.find((d) => d.id === homeyCfg.insideTemp);
+    if (chosen) return { list: [chosen], label: chosen.name };
+    const motion = homeyCfg.insideTemp !== '__avg' && temps.find((d) => val(d, 'alarm_motion') != null && !isOutside(d));
+    if (motion) return { list: [motion], label: motion.name };
+    const inside = temps.filter((d) => !isOutside(d));
+    return { list: inside, label: inside.length > 1 ? `gns. af ${inside.length} sensorer` : (inside[0] && inside[0].name) || '' };
+  }
   const devicesNow = () => homeyDevices || demoDevices;
   const zonesNow = () => (homeyDevices ? homeyZones : demoZones);
   const zoneName = (d) => (zonesNow()[d.zone] && zonesNow()[d.zone].name) || '';
@@ -116,6 +128,11 @@
     if (val(d, 'measure_humidity') != null) parts.push(st('💧', `${fmt(val(d, 'measure_humidity'), 0)}%`, 'Luftfugtighed'));
     if (val(d, 'measure_co2') != null) parts.push(st('🫧', `${fmt(val(d, 'measure_co2'), 0)}`, 'CO₂ (ppm)'));
     if (val(d, 'measure_power') != null && (!on || on.value)) parts.push(st('⚡', `${fmt(val(d, 'measure_power'), 0)} W`, 'Strøm'));
+    if (val(d, 'measure_luminance') != null) parts.push(st('🔆', `${fmt(val(d, 'measure_luminance'), 0)} lx`, 'Lysstyrke'));
+    if (val(d, 'windowcoverings_set') != null) parts.push(st('🪟', `${Math.round(val(d, 'windowcoverings_set') * 100)}%`, 'Gardin/persienne åben'));
+    if (val(d, 'measure_pm25') != null) parts.push(st('🌫️', `${fmt(val(d, 'measure_pm25'), 0)}`, 'Partikler PM2.5 (µg/m³)'));
+    if (val(d, 'alarm_tamper') === true) parts.push(st('⚠️', '', 'Sabotage', 'warn'));
+    if (val(d, 'alarm_generic') === true) parts.push(st('⚠️', '', 'Alarm', 'warn'));
     return parts.join('');
   }
 
@@ -136,31 +153,53 @@
     return out;
   }
 
-  // Energi i dag: meter_power (kWh) er en tæller, så vi gemmer målerstanden ved første aflæsning hver dag.
+  // Hovedmåler (fx P1/HAN-måler, som Homey markerer energy.cumulative). Findes den, bruges kun den,
+  // så stik med egen måling ikke tælles med to gange.
+  const METER_KEYS = ['meter_power.imported', 'meter_power.consumed', 'meter_power.delivered', 'meter_power'];
+  const meterOf = (d) => { for (const k of METER_KEYS) { const v = val(d, k); if (v != null && isFinite(v)) return Number(v); } return null; };
+  const mainMeters = (devs) => devs.filter((d) => d.energy && d.energy.cumulative === true && (meterOf(d) != null || val(d, 'measure_power') != null));
+  function powerNow(devs) {
+    const main = mainMeters(devs).filter((d) => val(d, 'measure_power') != null);
+    const list = main.length ? main : devs.filter((d) => val(d, 'measure_power') != null && val(d, 'onoff') !== false);
+    return list.reduce((s, d) => s + Number(val(d, 'measure_power')), 0);
+  }
+
+  // Energi i dag: meter_power (kWh) er en tæller for hele enhedens levetid. Vi gemmer derfor hver
+  // enheds målerstand første gang, den ses i dag, og lægger kun forbruget siden da sammen.
+  // (Før blev summen af alle målere gemt én gang; kom en enhed med senere, talte hele dens levetid med.)
   function energyToday(devs) {
-    const meters = devs.filter((d) => val(d, 'meter_power') != null);
+    const main = mainMeters(devs).filter((d) => meterOf(d) != null);
+    const meters = main.length ? main : devs.filter((d) => meterOf(d) != null);
     if (!meters.length) return null;
-    const total = meters.reduce((s, d) => s + Number(val(d, 'meter_power')), 0);
-    const key = 'bronimo.energy.base';
+    const key = 'bronimo.energy.base2';
     const day = new Date().toDateString();
     let base = null;
     try { base = JSON.parse(localStorage.getItem(key)); } catch { /* ignorer */ }
-    if (!base || base.day !== day || total < base.kwh) { base = { day, kwh: total }; localStorage.setItem(key, JSON.stringify(base)); }
-    return total - base.kwh;
+    if (!base || base.day !== day || !base.dev) base = { day, dev: {} };
+    let total = 0;
+    for (const d of meters) {
+      const now = meterOf(d);
+      const b = base.dev[d.id];
+      // Ny enhed i dag, nulstillet måler eller et urealistisk spring: start forfra for den enhed
+      if (b == null || now < b || now - b > 200) { base.dev[d.id] = now; continue; }
+      total += now - b;
+    }
+    localStorage.setItem(key, JSON.stringify(base));
+    localStorage.removeItem('bronimo.energy.base');
+    return total;
   }
 
   function renderOverview(devs) {
     const lightsOn = devs.filter((d) => d.class === 'light' && val(d, 'onoff') === true);
-    const power = devs.reduce((s, d) => s + (val(d, 'measure_power') != null && val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0), 0);
+    const power = powerNow(devs);
     const kwh = energyToday(devs);
     const open = devs.filter((d) => val(d, 'alarm_contact') === true);
     const motion = devs.filter((d) => val(d, 'alarm_motion') === true);
     const lowBat = devs.filter((d) => (val(d, 'measure_battery') != null && val(d, 'measure_battery') <= LOW_BATTERY) || val(d, 'alarm_battery') === true);
     const alarms = devs.filter((d) => val(d, 'alarm_smoke') === true || val(d, 'alarm_water') === true || val(d, 'alarm_co') === true);
-    const temps = devs.filter((d) => val(d, 'measure_temperature') != null && d.class !== 'thermostat');
-    const outside = temps.find((d) => /ude|udendørs|outdoor|udenfor/i.test(d.name + ' ' + zoneName(d)));
-    const inside = temps.filter((d) => d !== outside);
-    const avgIn = inside.length ? inside.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / inside.length : null;
+    const outside = tempSensors(devs).find(isOutside);
+    const src = insideTempSource(devs);
+    const avgIn = src.list.length ? src.list.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / src.list.length : null;
     const names = (list) => list.map((d) => d.name).slice(0, 3).join(', ') + (list.length > 3 ? ` +${list.length - 3}` : '');
     const tile = (icon, label, value, sub, cls = '') => `<div class="stat ${cls}"><div class="stat-icon">${icon}</div>
       <div><div class="stat-label">${esc(label)}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ''}</div></div>`;
@@ -168,8 +207,8 @@
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
     html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm' : '')
       .replace('</div></div>', `</div>${lightsOn.length ? '<button class="pill-btn stat-btn" id="allLightsOff">Sluk alt lys</button>' : ''}</div>`);
-    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag` : '');
-    if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '');
+    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag${mainMeters(devs).length ? '' : ' (målte enheder)'}` : '');
+    if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', [outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '', src.label ? `inde: ${src.label}` : ''].filter(Boolean).join(' · '));
     html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn' : 'ok');
     if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '');
     html += tile('🔋', 'Batterier', lowBat.length ? `${lowBat.length} lavt` : 'Alle OK', lowBat.length ? lowBat.map((d) => `${d.name} ${val(d, 'measure_battery') ?? ''}%`).slice(0, 3).join(', ') : '', lowBat.length ? 'warn' : 'ok');
@@ -187,7 +226,7 @@
     if (val(d, 'alarm_motion') === true) cls.push('motion');
     const bat = val(d, 'measure_battery');
     return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}">
-      <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : ''}</span>
+      <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : ''}<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">ⓘ</span></span>
       <span><div class="device-name">${esc(d.name)}</div><div class="device-state">${deviceState(d)}</div></span></button>`;
   }
 
@@ -231,7 +270,7 @@
       homeyError = '';
       const devs = Object.values(homeyDevices);
       if (window.Energy && devs.some((d) => val(d, 'measure_power') != null)) {
-        window.Energy.recordPower(devs.reduce((s, d) => s + (val(d, 'measure_power') != null && val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0), 0));
+        window.Energy.recordPower(powerNow(devs));
       }
       cardStatus('homey', 'ok');
     } catch (e) {
@@ -239,6 +278,7 @@
       cardStatus('homey', 'error', 'Homey svarer ikke', refreshHomey); $('#homeyStatus').title = e.message;
     }
     if (!$('#settings').open) { renderHome(); if (window.Energy) window.Energy.render(); }
+    if (openDevId) renderDevice();
   }
 
   async function setOnOff(d, next) {
@@ -258,11 +298,23 @@
     busy.delete(d.id);
   }
 
+  // Tryk på en lampe/kontakt tænder og slukker. ⓘ, et langt tryk eller tryk på en sensor åbner detaljer.
+  let pressTimer = null; let longPressed = false;
+  $('#home').addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('.device'); if (!btn) return;
+    longPressed = false;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => { longPressed = true; openDevice(btn.dataset.id); }, 650);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#home').addEventListener(ev, () => clearTimeout(pressTimer)));
   $('#home').addEventListener('click', async (e) => {
     const btn = e.target.closest('.device');
     if (!btn) return;
+    if (longPressed) { longPressed = false; return; }
     const d = devicesNow()[btn.dataset.id];
-    if (!d || !isToggle(d) || busy.has(d.id)) return;
+    if (!d) return;
+    if (e.target.closest('.dev-info') || !isToggle(d)) { openDevice(d.id); return; }
+    if (busy.has(d.id)) return;
     await setOnOff(d, !val(d, 'onoff'));
     renderHome();
   });
@@ -274,6 +326,157 @@
     renderHome();
   });
 
+  /* ---------- Detaljer for en enhed ---------- */
+  const CAP_NAMES = {
+    onoff: ['⏻', 'Tændt'], dim: ['🔅', 'Lysstyrke'], light_hue: ['🎨', 'Farvetone'], light_saturation: ['🎨', 'Farvemætning'], light_temperature: ['🌗', 'Farvetemperatur'], light_mode: ['🎨', 'Lystilstand'],
+    measure_temperature: ['🌡️', 'Temperatur'], target_temperature: ['🎯', 'Måltemperatur'], thermostat_mode: ['♨️', 'Termostattilstand'],
+    measure_humidity: ['💧', 'Luftfugtighed'], measure_pressure: ['🧭', 'Lufttryk'], measure_co2: ['🫧', 'CO₂'], measure_co: ['☠️', 'CO'], measure_pm25: ['🌫️', 'Partikler PM2.5'],
+    measure_noise: ['🔊', 'Støj'], measure_luminance: ['🔆', 'Lysstyrke (lux)'], measure_ultraviolet: ['☀️', 'UV'], measure_rain: ['🌧️', 'Regn'], measure_wind_strength: ['💨', 'Vind'], measure_gust_strength: ['💨', 'Vindstød'], measure_wind_angle: ['🧭', 'Vindretning'],
+    measure_power: ['⚡', 'Effekt'], meter_power: ['🔢', 'Forbrug i alt'], measure_voltage: ['🔌', 'Spænding'], measure_current: ['🔌', 'Strøm (ampere)'], meter_gas: ['🔥', 'Gas i alt'], meter_water: ['🚰', 'Vand i alt'],
+    measure_battery: ['🔋', 'Batteri'], alarm_battery: ['🪫', 'Lavt batteri'], alarm_contact: ['🚪', 'Åben'], alarm_motion: ['🏃', 'Bevægelse'], alarm_tamper: ['⚠️', 'Sabotage'],
+    alarm_smoke: ['🔥', 'Røg'], alarm_water: ['💦', 'Vand'], alarm_co: ['☠️', 'CO-alarm'], alarm_heat: ['🔥', 'Varme'], alarm_generic: ['⚠️', 'Alarm'], locked: ['🔒', 'Låst'],
+    windowcoverings_set: ['🪟', 'Åben'], windowcoverings_state: ['🪟', 'Bevægelse'], volume_set: ['🔊', 'Lydstyrke'], volume_mute: ['🔇', 'Lyd slået fra'], speaker_playing: ['▶️', 'Afspiller'], button: ['🔘', 'Knap'],
+  };
+  const PERCENT = new Set(['dim', 'windowcoverings_set', 'volume_set', 'light_saturation', 'light_temperature', 'light_hue']);
+  const GRAPH_CAPS = ['measure_power', 'measure_temperature', 'measure_humidity', 'measure_co2', 'measure_luminance', 'meter_power', 'measure_battery'];
+  const ago = (iso) => {
+    if (!iso) return '';
+    const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (!isFinite(m)) return '';
+    if (m < 1) return 'lige nu';
+    if (m < 60) return `${m} min siden`;
+    if (m < 60 * 24) return `${Math.round(m / 60)} t siden`;
+    return new Date(iso).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  };
+  function capValue(id, c) {
+    const v = c.value;
+    if (v == null) return '–';
+    if (typeof v === 'boolean') {
+      if (id === 'alarm_contact') return v ? 'Ja' : 'Nej (lukket)';
+      return v ? 'Ja' : 'Nej';
+    }
+    if (typeof v === 'number') {
+      if (PERCENT.has(id)) return `${Math.round(v * 100)}%`;
+      const u = c.units === '°C' || id.includes('temperature') ? '°' : c.units ? ` ${c.units}` : id.startsWith('measure_battery') ? '%' : '';
+      return `${fmt(v, Math.abs(v) >= 100 ? 0 : c.decimals ?? 1)}${u}`;
+    }
+    const opt = (c.values || []).find((o) => o.id === v);
+    return esc(opt ? opt.title : String(v));
+  }
+
+  let openDevId = null;
+  const graphCache = new Map(); // `${id}/${cap}` -> {at, values} eller {at, error}
+
+  function controlsHtml(d) {
+    const out = [];
+    const c = (k) => capOf(d, k);
+    if (c('onoff') && c('onoff').setable !== false) out.push(`<button type="button" class="add-btn wide dv-toggle" data-cap="onoff">${val(d, 'onoff') ? 'Sluk' : 'Tænd'}</button>`);
+    ['dim', 'windowcoverings_set', 'volume_set'].forEach((k) => {
+      if (c(k) && c(k).setable !== false) out.push(`<label class="dv-slider">${CAP_NAMES[k][0]} ${CAP_NAMES[k][1]} <b>${Math.round((val(d, k) || 0) * 100)}%</b>
+        <input type="range" min="0" max="100" step="5" value="${Math.round((val(d, k) || 0) * 100)}" data-cap="${k}"></label>`);
+    });
+    if (c('target_temperature') && c('target_temperature').setable !== false) {
+      out.push(`<div class="dv-temp"><span>🎯 Måltemperatur</span><button type="button" class="pill-btn" data-temp="-0.5">−</button><b>${fmt(val(d, 'target_temperature'))}°</b><button type="button" class="pill-btn" data-temp="0.5">+</button></div>`);
+    }
+    return out.length ? `<div class="dv-controls">${out.join('')}</div>` : '';
+  }
+
+  function sparkline(values, unit) {
+    const pts = values.filter((x) => x && x.v != null && isFinite(x.v));
+    if (pts.length < 2) return '<div class="dt-sub">Ingen historik endnu.</div>';
+    const W = 1000, H = 190, padL = 56, padB = 36, padT = 16;
+    const t0 = new Date(pts[0].t).getTime(); const t1 = new Date(pts[pts.length - 1].t).getTime();
+    let lo = Math.min(...pts.map((p) => p.v)); let hi = Math.max(...pts.map((p) => p.v));
+    if (hi === lo) { hi += 1; lo -= 1; }
+    const x = (t) => padL + ((new Date(t).getTime() - t0) / Math.max(1, t1 - t0)) * (W - padL - 6);
+    const y = (v) => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart dv-chart" role="img" aria-label="Historik">`;
+    [lo, (lo + hi) / 2, hi].forEach((v) => { s += `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padL - 8}" y="${y(v) + 7}" class="axis" text-anchor="end">${fmt(v, hi - lo < 10 ? 1 : 0)}</text>`; });
+    for (let h = 0; h <= 24; h += 6) { const t = t1 - (24 - h) * 3600000; if (t >= t0) s += `<text x="${x(t)}" y="${H - 6}" class="axis" text-anchor="${h === 24 ? 'end' : 'middle'}">${new Date(t).getHours()}:00</text>`; }
+    s += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const last = pts[pts.length - 1];
+    s += `<circle cx="${x(last.t)}" cy="${y(last.v)}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`;
+    return `${s}</svg><div class="dt-sub">Sidste 24 timer · ${esc(unit)}</div>`;
+  }
+
+  function graphHtml(d) {
+    const cap = GRAPH_CAPS.find((k) => val(d, k) != null);
+    if (!cap) return '';
+    const key = `${d.id}/${cap}`;
+    const g = graphCache.get(key);
+    const title = `<div class="dt-day-name">${CAP_NAMES[cap][0]} ${CAP_NAMES[cap][1]}</div>`;
+    if (!homeyDevices) return title + '<div class="dt-sub">Historik vises, når Homey er forbundet.</div>';
+    if (!g || Date.now() - g.at > 5 * 60000) {
+      if (!g || !g.loading) {
+        graphCache.set(key, { ...(g || {}), loading: true, at: g ? g.at : 0 });
+        Homey.getInsights(homeyCfg, d.id, cap)
+          .then((r) => graphCache.set(key, { at: Date.now(), values: (r && (r.values || r)) || [] }))
+          .catch((e) => graphCache.set(key, { at: Date.now(), error: e.message }))
+          .finally(() => { if (openDevId === d.id) renderDevice(); });
+      }
+      if (!g || (!g.values && !g.error)) return title + '<div class="dt-sub">Henter historik…</div>';
+    }
+    if (g.error) return title + '<div class="dt-sub">Historik er ikke tilgængelig (API-nøglen skal have adgang til Insights).</div>';
+    const unit = (capOf(d, cap) && capOf(d, cap).units) || '';
+    return title + sparkline(Array.isArray(g.values) ? g.values : [], unit);
+  }
+
+  function renderDevice() {
+    const d = devicesNow()[openDevId];
+    if (!d || !$('#detail').open) { openDevId = null; return; }
+    if ($('#detail').contains(document.activeElement) && document.activeElement.type === 'range') return; // rør ikke en skyder, man trækker i
+    const caps = Object.entries(d.capabilitiesObj || {}).filter(([k]) => !k.startsWith('button'));
+    const last = caps.map(([, c]) => c.lastUpdated).filter(Boolean).sort().pop();
+    const zn = zoneName(d);
+    const sub = [zn && `📍 ${esc(zn)}`, d.driverId || d.driverUri ? esc(String(d.driverId || '').split(':').pop() || '') : '', d.available === false ? `⚠️ Ikke tilgængelig${d.unavailableMessage ? `: ${esc(d.unavailableMessage)}` : ''}` : '✓ Tilgængelig', last ? `Opdateret ${esc(ago(last))}` : '']
+      .filter(Boolean).join(' · ');
+    const rows = caps.map(([k, c]) => {
+      const [icon, name] = CAP_NAMES[k] || CAP_NAMES[k.split('.')[0]] || ['•', c.title || k];
+      const label = k.includes('.') && c.title ? c.title : name;
+      return `<div class="dv-row"><span>${icon}</span><span>${esc(label)}</span><b>${capValue(k.split('.')[0], c)}</b><small>${esc(ago(c.lastUpdated))}</small></div>`;
+    }).join('');
+    $('#detailTitle').innerHTML = `${iconOf(d)} ${esc(d.name)}`;
+    $('#detailBody').innerHTML = `<div class="dt-sub">${sub}</div>${controlsHtml(d)}<div class="dv-grid"><div class="dv-rows">${rows || '<div class="dt-sub">Ingen værdier.</div>'}</div><div class="dv-graph">${graphHtml(d)}</div></div>`;
+  }
+  function openDevice(id) {
+    openDevId = id;
+    detail('', '');
+    renderDevice();
+  }
+
+  async function setCap(d, k, v) {
+    const c = capOf(d, k); if (!c) return;
+    const prev = c.value; c.value = v;
+    renderDevice(); renderHome();
+    if (!homeyDevices) return; // demo
+    try { await Homey.setCapability(homeyCfg, d.id, k, v); } catch (err) {
+      c.value = prev; renderDevice(); renderHome();
+      cardStatus('homey', 'error', `Kunne ikke ændre ${d.name}`, refreshHomey);
+    }
+  }
+  $('#detailBody').addEventListener('click', (e) => {
+    const d = openDevId && devicesNow()[openDevId]; if (!d) return;
+    if (e.target.closest('.dv-toggle')) { setOnOff(d, !val(d, 'onoff')).then(() => { renderDevice(); renderHome(); }); renderDevice(); return; }
+    const t = e.target.closest('[data-temp]');
+    if (t) {
+      const c = capOf(d, 'target_temperature');
+      const next = Math.min(c.max ?? 35, Math.max(c.min ?? 5, Number(val(d, 'target_temperature') || 20) + Number(t.dataset.temp)));
+      setCap(d, 'target_temperature', next);
+    }
+  });
+  $('#detailBody').addEventListener('input', (e) => {
+    const r = e.target.closest('input[type=range][data-cap]'); if (!r) return;
+    r.previousElementSibling.textContent = `${r.value}%`;
+  });
+  $('#detailBody').addEventListener('change', (e) => {
+    const r = e.target.closest('input[type=range][data-cap]'); if (!r) return;
+    const d = openDevId && devicesNow()[openDevId]; if (!d) return;
+    r.blur();
+    setCap(d, r.dataset.cap, Number(r.value) / 100);
+  });
+  $('#detail').addEventListener('close', () => { openDevId = null; });
+
   const pollMs = Math.max(3, (window.DASHBOARD_CONFIG || {}).homeyPollSeconds || 10) * 1000;
   // Hyppigt mens Smarthome er åben, ellers hvert minut (så forbrugsgrafen og natteskærmen har data)
   let lastPoll = 0;
@@ -284,15 +487,31 @@
     refreshHomey();
   }, pollMs);
   window.HomeyState = { insideTemp: () => {
-    const t = shownDevices().filter((d) => val(d, 'measure_temperature') != null && d.class !== 'thermostat' && !/ude|udenfor|outdoor/i.test(d.name + ' ' + zoneName(d)));
-    return homeyDevices && t.length ? t.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / t.length : null;
+    if (!homeyDevices) return null;
+    const t = insideTempSource(Object.values(homeyDevices)).list;
+    return t.length ? t.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / t.length : null;
   } };
 
   /* ---------- Indstillinger ---------- */
   const dlg = $('#settings');
   const msg = (text, kind = '') => { const m = $('#homeyMsg'); m.textContent = text; m.className = `settings-status ${kind}`; };
 
+  function renderTempPick() {
+    const temps = homeyDevices ? tempSensors(Object.values(homeyDevices)).filter((d) => !isOutside(d)) : [];
+    $('#insideTempWrap').hidden = temps.length < 1;
+    const cur = insideTempSource(Object.values(homeyDevices || {})).list;
+    const auto = !homeyCfg.insideTemp;
+    $('#insideTempPick').innerHTML = temps.map((d) => `<button type="button" class="chip${cur.length === 1 && cur[0].id === d.id ? ' active' : ''}" data-id="${esc(d.id)}">${val(d, 'alarm_motion') != null ? '🏃' : '🌡️'} ${esc(d.name)} · ${fmt(val(d, 'measure_temperature'))}°${auto && cur.length === 1 && cur[0].id === d.id ? ' (standard)' : ''}</button>`).join('')
+      + `<button type="button" class="chip${cur.length > 1 ? ' active' : ''}" data-id="avg">Gennemsnit af alle</button>`;
+  }
+  $('#insideTempPick').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    homeyCfg.insideTemp = b.dataset.id === 'avg' ? '__avg' : b.dataset.id;
+    Homey.save(homeyCfg); renderTempPick(); renderHome();
+  });
+
   function renderPicker() {
+    renderTempPick();
     const wrap = $('#devicePickerWrap');
     if (!homeyDevices) { wrap.hidden = true; return; }
     wrap.hidden = false;
@@ -362,7 +581,7 @@
   $('#homeyForget').addEventListener('click', () => {
     Homey.clear();
     vaultSave(null, null);
-    homeyCfg = { hidden: homeyCfg.hidden };
+    homeyCfg = { hidden: homeyCfg.hidden, insideTemp: homeyCfg.insideTemp };
     homeyDevices = null;
     homeyError = '';
     $('#homeyAddress').value = '';
