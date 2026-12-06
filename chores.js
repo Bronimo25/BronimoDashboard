@@ -167,8 +167,7 @@
       const st = statsOf(kid); const g = goalOf(kid); const s = starsOf(kid);
       const pct = g ? Math.min(100, Math.round((s / g.cost) * 100)) : 0;
       return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(kid.color)}">
-        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${flame(st.streak, 'cm-flame')}<span class="cm-stars">⭐ <b>${s}</b></span><span class="cm-count">${n}/${ts.length}</span></div>
-        ${g ? `<div class="cm-goal${s >= g.cost ? ' ready' : ''}"><div class="cm-bar"><i style="width:${pct}%"></i></div><span>${esc(g.emoji)} ${Math.min(s, g.cost)}/${g.cost}</span></div>` : ''}
+        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${flame(st.streak, 'cm-flame')}<span class="cm-stars">⭐ <b>${s}</b></span>${g ? `<div class="cm-goal${s >= g.cost ? ' ready' : ''}"><div class="cm-bar"><i style="width:${pct}%"></i></div><span>${esc(g.emoji)} ${Math.min(s, g.cost)}/${g.cost}</span></div>` : '<span class="cm-goal"></span>'}<span class="cm-count">${n}/${ts.length}</span></div>
         <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}"><span class="cm-emoji">${esc(t.emoji)}</span><span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
       </div>`;
     }).join('');

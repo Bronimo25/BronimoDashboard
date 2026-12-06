@@ -760,3 +760,18 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .ep-e:active { background: var(--accent); }
 .ep-e img.emo { width: 1.25em; height: 1.25em; vertical-align: 0; margin: 0; }
 .emoji-picker .osk { margin-top: 0; }
+
+/* Kompakt Dagens opgaver på Hjem (fire personer) */
+.chores-mini { gap: 6px; }
+.cm-kid { padding: 5px 10px 6px 16px; }
+.cm-name { font-size: 1.1rem; gap: 10px; }
+.cm-name > span:first-child { white-space: nowrap; }
+.cm-stars { font-size: 1.1rem; }
+.cm-flame { font-size: 1rem; }
+.cm-count { margin-left: 0; font-size: 1rem; }
+.cm-goal { flex: 1; margin-top: 0; min-width: 0; font-size: .85rem; }
+.cm-tasks { margin-top: 4px; gap: 5px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
+.cm-task { min-height: calc(36px * var(--scale)); font-size: .98rem; gap: 8px; padding: 0 10px; }
+.cm-emoji { font-size: 1.2rem; }
+.cm-family { padding: 4px 10px; font-size: .9rem; }
+.cm-task span:not(.cm-emoji) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
