@@ -292,7 +292,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .scale-row b { min-width: 4ch; text-align: right; }
 
 /* Faner */
-.tabs { display: flex; gap: 6px; background: var(--card); padding: 5px; border-radius: 999px; margin-left: 32px;
+.tabs { margin-right: auto; display: flex; gap: 6px; background: var(--card); padding: 5px; border-radius: 999px; margin-left: 32px;
   box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 4px 14px rgba(20,30,50,.05); }
 .tab { min-height: var(--touch); padding: 0 calc(22px * var(--scale)); border-radius: 999px; font-weight: 650; font-size: 1.1rem; color: var(--muted); }
 .tab.active { background: var(--accent); color: #fff; }
@@ -301,3 +301,86 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .grid[data-tab="smarthome"] > .card:not(.card-home) { display: none; }
 .grid[data-tab="smarthome"] .home-grid { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
 .grid[data-tab="smarthome"] .device { min-height: 8rem; }
+
+/* Tilføj-popup */
+.add-open { min-height: var(--touch); border-radius: 14px; background: var(--accent); color: #fff; font-weight: 700; font-size: 1.15rem; flex: none; }
+.add-dialog { width: min(1700px, 94vw); height: 90vh; max-height: 90vh; }
+.add-inner { height: 100%; box-sizing: border-box; gap: 12px; }
+.add-top { display: flex; gap: 12px; align-items: center; }
+.add-search { flex: 1; min-height: var(--touch); display: flex; align-items: center; padding: 0 18px; border-radius: 14px; border: 2px solid var(--line); background: var(--card-2); font-size: 1.3rem; }
+.add-search .ph { color: var(--muted); }
+.add-search .caret { width: 2px; height: 1.4em; background: var(--accent); margin: 0 2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.add-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 10px; align-content: start; scrollbar-width: none; }
+.prod { min-height: 4.6rem; border-radius: 14px; background: var(--card-2); padding: 10px 14px; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 4px; border: 2px solid transparent; }
+.prod:active { transform: scale(0.97); }
+.prod-name { font-size: 1.15rem; font-weight: 650; }
+.prod-cat { font-size: 0.9rem; color: var(--muted); }
+.prod.has { border-color: var(--green); }
+.prod.has .prod-cat { color: var(--green); font-weight: 600; }
+.prod.new { border: 2px dashed var(--accent); }
+.prod.new .prod-name { color: var(--accent); }
+.kb { display: flex; flex-direction: column; gap: 8px; background: var(--card-2); padding: 12px; border-radius: 16px; }
+.kb[hidden] { display: none; }
+.kb-row { display: flex; gap: 8px; justify-content: center; }
+.kb-key { flex: 1; max-width: 6rem; min-height: calc(56px * var(--scale)); border-radius: 12px; background: var(--card); font-size: 1.4rem; font-weight: 600; box-shadow: 0 1px 2px rgba(20,30,50,.12); }
+.kb-key:active { background: var(--line); }
+.kb-key.wide { max-width: 9rem; }
+.kb-key.space { max-width: none; flex: 5; font-size: 1rem; color: var(--muted); }
+.kb-key.clear { max-width: 9rem; font-size: 1rem; }
+.kb-key.ok { max-width: 12rem; background: var(--accent); color: #fff; font-size: 1.1rem; }
+.add-toast { position: absolute; left: 50%; top: 24px; transform: translateX(-50%) translateY(20px); background: var(--text); color: #fff; padding: 12px 24px; border-radius: 999px; font-weight: 600; opacity: 0; transition: all .2s; pointer-events: none; }
+.add-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Smarthome-fane */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 10px; flex: none; }
+.stat { display: flex; gap: 12px; align-items: flex-start; background: var(--card-2); border-radius: 14px; padding: 12px 14px; position: relative; }
+.stat-icon { font-size: 1.8rem; line-height: 1; }
+.stat-label { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+.stat-value { font-size: 1.5rem; font-weight: 750; }
+.stat-sub { font-size: 0.85rem; color: var(--muted); }
+.stat.warm { background: #fff3d1; }
+.stat.warn { background: #ffe9e4; }
+.stat.warn .stat-value { color: var(--red); }
+.stat.ok .stat-value { color: var(--green); }
+.stat.alert { background: var(--red); color: #fff; }
+.stat.alert .stat-label { color: #fff; }
+.stat-btn { margin-left: auto; align-self: center; background: var(--card); }
+.zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(30rem, 1fr)); gap: 12px; align-content: start; }
+.zone { background: var(--card-2); border-radius: 14px; padding: 12px; }
+.zone-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.zone-name { font-weight: 750; font-size: 1.2rem; }
+.zone-info { color: var(--muted); font-size: 0.95rem; }
+.zone-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 8px; }
+.zone .device { background: var(--card); min-height: 5.5rem; }
+.zone .device.on { background: #fff3d1; }
+.device-top { display: flex; justify-content: space-between; width: 100%; align-items: center; }
+.bat-low { font-size: 0.8rem; color: var(--red); font-weight: 700; }
+.device.alert { outline: 2px solid var(--red); }
+.device.alert .device-state { color: var(--red); font-weight: 600; }
+.device.motion { outline: 2px solid var(--accent); }
+.device.motion .device-state { color: var(--accent); font-weight: 600; }
+
+/* Strøm */
+.energy { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; flex: none; }
+.energy-col { background: var(--card-2); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.energy-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 6px; }
+.energy-title span { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
+.energy-facts { display: flex; gap: 28px; margin-bottom: 6px; }
+.energy-facts > div { display: flex; flex-direction: column; }
+.energy-facts b { font-size: 1.3rem; }
+.chart { width: 100%; height: auto; display: block; margin-top: .4rem; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .axis { fill: var(--muted); font-size: 13px; }
+.chart .bar { fill: #9dbdf2; }
+.chart .bar.mark { fill: #2f9e6b; }
+.chart .bar.dear { fill: #ee9a8f; }
+.chart .bar.now { fill: var(--accent); }
+.chart .hit:hover .bar { opacity: .8; }
+
+/* Natteskærm */
+.night { position: fixed; inset: 0; z-index: 50; background: #000; color: #8a8f99; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: none; }
+.night[hidden] { display: none; }
+.night-time { font-size: 14vw; font-weight: 200; line-height: 1; color: #9aa0aa; font-variant-numeric: tabular-nums; }
+.night-date { font-size: 2vw; }
+.night-info { font-size: 2.4vw; color: #6f7480; }

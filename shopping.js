@@ -108,28 +108,134 @@
     if (error) { it.checked = !checked; render(); }
   });
 
-  $('#addForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = $('#addInput');
-    const name = input.value.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
-    if (!name || !listId) return;
-    input.value = '';
-    input.blur();
+  // Tilføj en vare som appen gør: slå op i kataloget, undgå dubletter, sæt added_by.
+  async function addItem(rawName, opts = {}) {
+    const name = rawName.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+    if (!name || !listId) return null;
     const key = name.toLowerCase();
     const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === key);
-    if (existing) { flash(existing.id); return; }
-    const { data: known } = await sb().from('shopping_catalog').select('name,category,last_store,default_qty').eq('name_key', key).maybeSingle();
+    if (existing) return { dup: true, item: existing };
+    const known = catalog.find((c) => c.name_key === key);
     const row = {
       id: crypto.randomUUID(), list_id: listId, name: (known && known.name) || name,
-      qty: (known && known.default_qty) || '', category: (known && known.category) || 'Andet',
-      store: (known && known.last_store) || null, urgent: false, checked: false,
+      qty: opts.qty ?? ((known && (known.default_qty || '')) || ''),
+      category: opts.category || (known && known.category) || 'Andet',
+      store: opts.store !== undefined ? opts.store : null, urgent: false, checked: false,
       added_by: me ? me.displayName : null,
     };
     items.push(row);
     recent.set(row.id, Date.now());
     render();
     const { error } = await sb().from('shopping_items').insert(row);
-    if (error) { items = items.filter((x) => x.id !== row.id); status = ''; render(); alertRow('Kunne ikke tilføje varen.'); }
+    if (error) { items = items.filter((x) => x.id !== row.id); render(); alertRow('Kunne ikke tilføje varen.'); return null; }
+    return { item: row };
+  }
+
+  /* ---------- Tilføj-popup (uden fysisk tastatur) ---------- */
+  let catalog = [];
+  let stores = [];
+  let query = '';
+  let pickCat = 'ofte';
+  let pickStore = null; // null = ingen bestemt butik
+  const dlg = $('#addDialog');
+
+  function renderStores() {
+    $('#addStores').innerHTML = `<button class="chip${pickStore === null ? ' active' : ''}" data-store="">Alle butikker</button>` +
+      stores.map((st) => `<button class="chip${pickStore === st.name ? ' active' : ''}" data-store="${esc(st.name)}">${esc(st.emoji || '🏪')} ${esc(st.name)}</button>`).join('');
+  }
+  function renderCats() {
+    const base = [['ofte', '⭐ Ofte købt'], ['alle', 'Alle']];
+    $('#addCats').innerHTML = base.concat(cats.map((c) => [c.name, `${c.emoji} ${c.name}`]))
+      .map(([k, label]) => `<button class="chip${pickCat === k ? ' active' : ''}" data-cat="${esc(k)}">${esc(label)}</button>`).join('');
+  }
+  function renderGrid() {
+    const q = query.trim().toLowerCase();
+    $('#addQuery').textContent = query;
+    $('#addPh').hidden = !!query;
+    const onList = new Set(items.filter((x) => x.list_id === listId && !x.checked).map((x) => x.name.toLowerCase()));
+    let list = catalog;
+    if (q) list = list.filter((c) => c.name_key.includes(q));
+    else if (pickCat === 'ofte') list = list.filter((c) => c.favorite || (c.use_count || 0) > 0);
+    else if (pickCat !== 'alle') list = list.filter((c) => c.category === pickCat);
+    // Varer der plejer at købes i den valgte butik kommer først
+    const inStore = (c) => (pickStore && ((c.store_counts && c.store_counts[pickStore]) || c.last_store === pickStore) ? 1 : 0);
+    list = [...list].sort((a, b) => (inStore(b) - inStore(a)) || (b.favorite - a.favorite) || ((b.use_count || 0) - (a.use_count || 0)) || a.name.localeCompare(b.name, LOCALE)).slice(0, 120);
+    let html = '';
+    if (q && !catalog.some((c) => c.name_key === q)) {
+      html += `<button class="prod new" data-new="1"><span class="prod-name">＋ Tilføj "${esc(query.trim())}"</span><span class="prod-cat">Ny vare${cats.some((c) => c.name === pickCat) ? ` · ${esc(pickCat)}` : ' · vælg evt. kategori først'}</span></button>`;
+    }
+    html += list.map((c) => {
+      const cat = catOf(c.category);
+      const has = onList.has(c.name_key);
+      return `<button class="prod${has ? ' has' : ''}" data-key="${esc(c.name_key)}">
+        <span class="prod-name">${esc(c.name)}</span>
+        <span class="prod-cat">${has ? '✓ På listen' : `${esc(cat ? cat.emoji : '📦')} ${esc(c.category || 'Andet')}`}</span></button>`;
+    }).join('');
+    if (!html) html = '<div class="cal-empty">Ingen varer her endnu.</div>';
+    $('#addGrid').innerHTML = html;
+  }
+  function toast(t) {
+    const el = $('#addToast');
+    el.textContent = t; el.classList.add('show');
+    clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  async function loadCatalog() {
+    const [c, s] = await Promise.all([
+      sb().from('shopping_catalog').select('name_key,name,category,use_count,favorite,last_store,default_qty,store_counts'),
+      sb().from('shopping_stores').select('name,emoji,position').order('position'),
+    ]);
+    if (!c.error) catalog = c.data || [];
+    if (!s.error) stores = s.data || [];
+  }
+
+  $('#addOpen').addEventListener('click', () => {
+    const l = lists.find((x) => x.id === listId);
+    $('#addListName').textContent = l ? l.name : 'listen';
+    query = ''; pickCat = 'ofte';
+    renderStores(); renderCats(); renderGrid();
+    dlg.showModal();
+  });
+  $('#addClose').addEventListener('click', () => { dlg.close(); $('#kb').hidden = true; });
+  $('#addStores').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    pickStore = b.dataset.store || null; renderStores(); renderGrid();
+  });
+  $('#addCats').addEventListener('click', (e) => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    pickCat = b.dataset.cat; renderCats(); renderGrid();
+  });
+  $('#addGrid').addEventListener('click', async (e) => {
+    const b = e.target.closest('.prod'); if (!b) return;
+    const name = b.dataset.new ? query : (catalog.find((c) => c.name_key === b.dataset.key) || {}).name;
+    if (!name) return;
+    const newCat = b.dataset.new && cats.some((c) => c.name === pickCat) ? pickCat : undefined;
+    const r = await addItem(name, { store: pickStore, category: newCat });
+    if (!r) return;
+    toast(r.dup ? `${r.item.name} står allerede på listen` : `Tilføjet: ${r.item.name}${pickStore ? ` (${pickStore})` : ''}`);
+    if (b.dataset.new) { query = ''; }
+    renderGrid();
+  });
+
+  // Skærmtastatur (dansk)
+  const ROWS = [['1','2','3','4','5','6','7','8','9','0'], ['q','w','e','r','t','y','u','i','o','p','å'], ['a','s','d','f','g','h','j','k','l','æ','ø'], ['z','x','c','v','b','n','m','-','⌫']];
+  $('#kb').innerHTML = ROWS.map((r) => `<div class="kb-row">${r.map((k) => `<button class="kb-key${k === '⌫' ? ' wide' : ''}" data-k="${k}">${k}</button>`).join('')}</div>`).join('') +
+    '<div class="kb-row"><button class="kb-key clear" data-k="clear">Ryd</button><button class="kb-key space" data-k=" ">mellemrum</button><button class="kb-key ok" data-k="ok">Tilføj</button></div>';
+  $('#kbToggle').addEventListener('click', () => { $('#kb').hidden = !$('#kb').hidden; });
+  $('#addSearch').addEventListener('click', () => { $('#kb').hidden = false; });
+  $('#kb').addEventListener('click', async (e) => {
+    const b = e.target.closest('.kb-key'); if (!b) return;
+    const k = b.dataset.k;
+    if (k === '⌫') query = query.slice(0, -1);
+    else if (k === 'clear') query = '';
+    else if (k === 'ok') {
+      if (!query.trim()) return;
+      const newCat = cats.some((c) => c.name === pickCat) ? pickCat : undefined;
+      const r = await addItem(query, { store: pickStore, category: newCat });
+      if (r) toast(r.dup ? `${r.item.name} står allerede på listen` : `Tilføjet: ${r.item.name}`);
+      query = '';
+    } else query += k;
+    renderGrid();
   });
 
   function flash(id) {
@@ -145,10 +251,13 @@
   window.Auth.onReady((user) => {
     me = user;
     loadAll();
+    loadCatalog();
     sb().channel('dashboard-shopping')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_lists' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_categories' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_catalog' }, () => loadCatalog())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_stores' }, () => loadCatalog())
       .subscribe((s) => { if (s === 'SUBSCRIBED') loadAll(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAll(); });
     window.addEventListener('online', loadAll);
