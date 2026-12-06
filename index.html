@@ -67,10 +67,7 @@
         <h2 id="h-shop">🛒 Indkøb</h2>
       </div>
       <div class="chips" id="shopLists"></div>
-      <form class="add-row" id="addForm" autocomplete="off">
-        <input id="addInput" type="text" placeholder="Tilføj vare…" enterkeyhint="done">
-        <button type="submit" class="add-btn" aria-label="Tilføj">＋</button>
-      </form>
+      <button class="add-open" id="addOpen">＋ Tilføj vare</button>
       <ul class="card-body shop-list" id="shopping"></ul>
       <div class="placeholder-note" id="shopNote">Synkroniseres med indkøbsappen</div>
     </section>
@@ -84,6 +81,24 @@
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
   </main>
+
+  <dialog id="addDialog" class="settings add-dialog">
+    <div class="settings-inner add-inner">
+      <div class="card-head">
+        <h2>🛒 Tilføj til <span id="addListName"></span></h2>
+        <button class="pill-btn" id="addClose">Færdig</button>
+      </div>
+      <div class="add-top">
+        <div class="add-search" id="addSearch"><span id="addQuery"></span><span class="caret"></span><span class="ph" id="addPh">Søg eller skriv en ny vare…</span></div>
+        <button class="pill-btn" id="kbToggle">⌨️ Tastatur</button>
+      </div>
+      <div class="chips" id="addStores"></div>
+      <div class="chips" id="addCats"></div>
+      <div class="add-grid" id="addGrid"></div>
+      <div class="kb" id="kb" hidden></div>
+      <div class="add-toast" id="addToast"></div>
+    </div>
+  </dialog>
 
   <dialog id="settings" class="settings">
     <form method="dialog" class="settings-inner" id="settingsForm" autocomplete="off">
