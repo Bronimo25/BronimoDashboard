@@ -5,7 +5,10 @@
   const { LOCALE, $, esc, sameDay, cap, addDays } = window.Dash;
   const DAYS = 7;
   const HIDDEN_KEY = 'bronimo.calendar.hidden';
-  let view = 'week';
+  const VIEW_KEY = 'bronimo.calendar.view';
+  const VIEW_DAYS = { today: 1, three: 3, week: 7 };
+  const defaultView = () => (VIEW_DAYS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : 'week');
+  let view = defaultView();
   let events = [];
   let calendars = [];
   let status = 'Henter kalender…';
@@ -37,7 +40,7 @@
   // Én kolonne pr. kalender ved siden af hinanden; hver kolonne viser dagene lodret.
   function render() {
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const days = view === 'today' ? 1 : DAYS;
+    const days = VIEW_DAYS[view] || DAYS;
     const cols = calendars.filter((c) => !special(c.name) && !hidden.has(c.name));
     if (status || !cols.length) {
       $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Tryk på ⚙️.')}</div>`;
@@ -215,11 +218,26 @@
     render();
   });
 
-  document.querySelectorAll('.seg-btn').forEach((btn) => btn.addEventListener('click', () => {
-    document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    view = btn.dataset.view;
+  // Visning: I dag / 3 dage / Uge. Standard vælges under ⚙️, og kortet vender tilbage til den efter 5 min.
+  const calSegs = () => document.querySelectorAll('.card-calendar .seg-btn');
+  function setView(v) {
+    view = v;
+    calSegs().forEach((b) => b.classList.toggle('active', b.dataset.view === v));
     render();
+  }
+  let viewTimer = null;
+  calSegs().forEach((btn) => btn.addEventListener('click', () => {
+    setView(btn.dataset.view);
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(() => setView(defaultView()), 5 * 60 * 1000);
   }));
+  const markDefault = () => document.querySelectorAll('#calDefaultSeg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === defaultView()));
+  $('#calDefaultSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-btn'); if (!b) return;
+    localStorage.setItem(VIEW_KEY, b.dataset.view);
+    markDefault(); setView(b.dataset.view);
+  });
+  markDefault(); setView(view);
 
   render();
   window.Auth.onReady(() => {

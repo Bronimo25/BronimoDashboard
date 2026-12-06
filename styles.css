@@ -539,3 +539,6 @@ button:focus:not(:focus-visible) { outline: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 .energy-facts b.cheap { color: #2f9e6b; }
+
+/* Tilføj vare-knap i overskriften på Indkøb */
+.card-head .add-open { min-height: calc(36px * var(--scale)); padding: 0 18px; font-size: 1rem; border-radius: 999px; margin-left: auto; }
