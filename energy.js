@@ -207,6 +207,13 @@
   }
 
   function render() {
+    try { renderInner(); } catch (e) {
+      console.error('Strømpris:', e);
+      const el = $('#energy');
+      if (el) el.innerHTML = `<div class="cal-empty">Strømgrafen kunne ikke vises. <button type="button" class="pill-btn" id="priceRetry">↻ Prøv igen</button></div>`;
+    }
+  }
+  function renderInner() {
     const el = $('#energy');
     if (!el) return;
     const now = new Date();
@@ -248,31 +255,39 @@
       <div class="energy-col"><div class="energy-title">Forbrug i dag <span>· kWh pr. time</span></div>${useHtml}</div>`;
   }
 
-  // Indstillinger
+  // Indstillinger. Felterne kan mangle et øjeblik, hvis browseren har en ældre index.html i cachen,
+  // så alt slås op forsigtigt; ellers stopper hele strømdelen (og graferne vises ikke).
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v; };
   function fillSettings() {
     document.querySelectorAll('#priceAreaSeg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.area === cfg.area));
-    $('#priceFee1').value = fmt(cfg.fee1, 3);
-    $('#priceFee2').value = fmt(cfg.fee2, 3);
-    $('#priceVat').checked = !!cfg.vat;
+    setVal('priceFee1', fmt(cfg.fee1, 3));
+    setVal('priceFee2', fmt(cfg.fee2, 3));
+    if ($('#priceVat')) $('#priceVat').checked = !!cfg.vat;
+    if (!$('#priceFormula')) return;
     document.querySelectorAll('#priceResSeg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.res === cfg.res));
     const ex = 1; // eksempel med spotpris 1,00 kr/kWh
     $('#priceFormula').textContent = `Pris = (spotpris${cfg.vat ? ' × 1,25' : ''}) + ${fmt(cfg.fee1, 3)} + ${fmt(cfg.fee2, 3)} kr/kWh. Eksempel: spot 1,00 kr → ${fmt(ex * (cfg.vat ? 1.25 : 1) + Number(cfg.fee1) + Number(cfg.fee2), 3)} kr.`;
   }
-  function saveSettings() {
+  // Tillæg, moms og visning regnes lokalt; kun et nyt prisområde kræver nye priser.
+  function saveSettings(refetch = false) {
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
     fillSettings();
-    loadPrices(true).then(render);
+    applyRes();
+    render();
+    if (refetch) loadPrices(true).then(render);
   }
-  $('#priceAreaSeg').addEventListener('click', (e) => { const b = e.target.closest('.seg-btn'); if (b) { cfg.area = b.dataset.area; saveSettings(); } });
+  on('priceAreaSeg', 'click', (e) => { const b = e.target.closest('.seg-btn'); if (b && b.dataset.area !== cfg.area) { cfg.area = b.dataset.area; saveSettings(true); } });
   const num = (v) => { const n = Number(String(v).trim().replace(/\s/g, '').replace(',', '.')); return isFinite(n) && n >= 0 && n < 10 ? n : null; };
-  ['priceFee1', 'priceFee2'].forEach((id, i) => $('#' + id).addEventListener('change', (e) => {
-    const n = num(e.target.value);
-    if (n !== null) cfg[i ? 'fee2' : 'fee1'] = n;
-    saveSettings();
-  }));
-  $('#priceResSeg').addEventListener('click', (e) => { const b = e.target.closest('.seg-btn'); if (b) { cfg.res = b.dataset.res; localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); applyRes(); fillSettings(); render(); } });
-  $('#priceVat').addEventListener('change', () => { cfg.vat = $('#priceVat').checked; saveSettings(); });
-  $('#settingsBtn').addEventListener('click', fillSettings);
+  // Gem ved hvert tastetryk (skærmtastaturet sender "input", ikke altid "change"), og vis pænt formateret, når feltet forlades
+  ['priceFee1', 'priceFee2'].forEach((id, i) => {
+    on(id, 'input', (e) => { const n = num(e.target.value); if (n !== null) { cfg[i ? 'fee2' : 'fee1'] = n; saveSettings(); } });
+    on(id, 'change', () => fillSettings());
+    on(id, 'blur', () => setTimeout(fillSettings, 0));
+  });
+  on('priceResSeg', 'click', (e) => { const b = e.target.closest('.seg-btn'); if (b) { cfg.res = b.dataset.res; saveSettings(); } });
+  on('priceVat', 'change', () => { cfg.vat = $('#priceVat').checked; saveSettings(); });
+  on('settingsBtn', 'click', fillSettings);
 
   window.Energy = { recordPower, render, loadPrices };
   // Tryk på prisgrafen: alle priser i en tabel
