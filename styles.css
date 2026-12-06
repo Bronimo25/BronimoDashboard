@@ -53,8 +53,22 @@ input { -webkit-user-select: text; user-select: text; }
 .time { font-size: 2.8rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
 .date { font-size: 1.2rem; color: var(--muted); margin-top: 4px; }
 .topbar-right { display: flex; align-items: center; gap: 20px; }
-.weather { display: flex; align-items: center; gap: 12px; font-size: 2.2rem; }
-.weather-temp { font-weight: 600; }
+.weather {
+  display: flex; align-items: center; gap: 18px;
+  background: var(--card); border-radius: 16px; padding: 8px 18px;
+  box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 4px 14px rgba(20,30,50,.05);
+}
+.weather-now { display: flex; align-items: center; gap: 10px; }
+.weather-icon { font-size: 2.4rem; line-height: 1; }
+.weather-temp { font-size: 2rem; font-weight: 700; line-height: 1; }
+.weather-sub, .weather-hint { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+.weather-days { display: flex; gap: 6px; border-left: 1px solid var(--line); padding-left: 14px; }
+.wd { display: grid; justify-items: center; gap: 1px; min-width: 4.2rem; font-size: .9rem; }
+.wd-name { color: var(--muted); text-transform: capitalize; }
+.wd-icon { font-size: 1.5rem; line-height: 1.2; }
+.wd-temp { color: var(--muted); white-space: nowrap; }
+.wd-temp b { color: var(--text); }
+.wd-rain { font-size: .75rem; color: var(--accent); }
 .icon-btn {
   width: var(--touch); height: var(--touch); font-size: 1.4rem !important;
   border-radius: 50%;

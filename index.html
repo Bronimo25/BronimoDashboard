@@ -35,9 +35,7 @@
     </nav>
     <div class="waste" id="waste" hidden></div>
     <div class="topbar-right">
-      <div class="weather" id="weather" title="Vejr (kommer senere)">
-        <span class="weather-icon">⛅</span><span class="weather-temp">--°</span>
-      </div>
+      <div class="weather" id="weather"></div>
       <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
       <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
     </div>
@@ -126,6 +124,14 @@
         <span class="hint">Større</span>
         <b id="scaleVal">100%</b>
       </div>
+      <h3>Vejr</h3>
+      <div class="settings-actions">
+        <input id="weatherCity" type="text" placeholder="By, fx Odense" autocomplete="off">
+        <button type="button" class="pill-btn" id="weatherFind">Søg</button>
+        <button type="button" class="pill-btn" id="weatherGeo">Brug skærmens placering</button>
+      </div>
+      <div class="chips" id="weatherHits"></div>
+      <p class="hint" id="weatherMsg"></p>
       <h3>Natteskærm</h3>
       <p class="hint">Om natten dæmpes skærmen til et ur efter 2 minutter uden berøring. Tryk for at vække den.</p>
       <div class="settings-actions">
@@ -190,5 +196,6 @@
   <script src="calendar.js"></script>
   <script src="shopping.js"></script>
   <script src="energy.js"></script>
+  <script src="weather.js"></script>
 </body>
 </html>
