@@ -286,6 +286,7 @@
       const [devices, zones] = await Promise.all([Homey.getDevices(cfg), Homey.getZones(cfg)]);
       homeyCfg = cfg;
       Homey.save(homeyCfg);
+      await vaultSave(cfg.address, cfg.token);
       homeyDevices = devices || {};
       homeyZones = zones || {};
       homeyError = '';
@@ -296,14 +297,39 @@
     }
   });
 
+  // Adresse og nøgle gemmes krypteret i Supabase Vault (kun for allowed_users),
+  // så alle skærme husker forbindelsen efter login. localStorage er kun en lokal kopi.
+  async function vaultSave(address, token) {
+    if (!window.sb) return;
+    const { error } = await window.sb.rpc('homey_set_config', { p_address: address, p_token: token });
+    if (error) console.warn('Homey: kunne ikke gemme i Supabase', error.message);
+  }
+  async function vaultLoad() {
+    const { data, error } = await window.sb.rpc('homey_get_config');
+    if (error) { console.warn('Homey: kunne ikke hente fra Supabase', error.message); return; }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (row && row.address && row.token) {
+      if (row.address !== homeyCfg.address || row.token !== homeyCfg.token) {
+        homeyCfg = { ...homeyCfg, address: row.address, token: row.token };
+        Homey.save(homeyCfg);
+        homeyDevices = null;
+        refreshHomey();
+      }
+    } else if (homeyCfg.address && homeyCfg.token) {
+      vaultSave(homeyCfg.address, homeyCfg.token); // flyt en nøgle, der kun lå lokalt, op i Vault
+    }
+  }
+  window.addEventListener('load', () => { if (window.Auth) window.Auth.onReady(vaultLoad); });
+
   $('#homeyForget').addEventListener('click', () => {
     Homey.clear();
-    homeyCfg = {};
+    vaultSave(null, null);
+    homeyCfg = { hidden: homeyCfg.hidden };
     homeyDevices = null;
     homeyError = '';
     $('#homeyAddress').value = '';
     $('#homeyToken').value = '';
-    msg('Homey er glemt på denne skærm.');
+    msg('Homey er glemt på alle skærme.');
     renderPicker();
   });
 
