@@ -133,7 +133,7 @@ input { -webkit-user-select: text; user-select: text; }
   min-height: calc(36px * var(--scale));
   padding: 4px 12px; margin-bottom: 5px;
   background: var(--card-2); border-radius: 12px;
-  border-left: 6px solid var(--c, var(--accent));
+  border-left: 0; position: relative; overflow: hidden; padding-left: 18px !important;
 }
 .event-time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 5.5em; font-size: 1.05rem; }
 .event-title { font-size: 1.1rem; font-weight: 550; flex: 1; }
@@ -539,3 +539,9 @@ button:focus:not(:focus-visible) { outline: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 .energy-facts b.cheap { color: #2f9e6b; }
+
+/* Tilføj vare-knap i overskriften på Indkøb */
+.card-head .add-open { min-height: calc(36px * var(--scale)); padding: 0 18px; font-size: 1rem; border-radius: 999px; margin-left: auto; }
+
+/* Farvet stribe i venstre side af aftaler (i stedet for border-left, som gav farvede kanter i hjørnerne) */
+.event::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c, var(--accent)); }

@@ -53,8 +53,9 @@
         <h2 id="h-cal">📅 Familiens kalender</h2>
         <span class="card-status" data-status="cal"></span>
         <div class="seg">
-          <button class="seg-btn active" data-view="week">Uge</button>
           <button class="seg-btn" data-view="today">I dag</button>
+          <button class="seg-btn" data-view="three">3 dage</button>
+          <button class="seg-btn" data-view="week">Uge</button>
         </div>
       </div>
       <div class="card-body" id="calendar"></div>
@@ -66,9 +67,9 @@
       <div class="card-head">
         <h2 id="h-shop">🛒 Indkøb</h2>
         <span class="card-status" data-status="shop"></span>
+        <button class="add-open" id="addOpen">＋ Tilføj vare</button>
       </div>
       <div class="chips" id="shopLists"></div>
-      <button class="add-open" id="addOpen">＋ Tilføj vare</button>
       <ul class="card-body shop-list" id="shopping"></ul>
       <div class="placeholder-note" id="shopNote">Synkroniseres med indkøbsappen</div>
     </section>
@@ -190,6 +191,11 @@
         <span class="hint">Tillæg (nettarif og afgifter)</span>
         <button type="button" class="pill-btn" id="priceMinus">−0,10</button><b id="priceAddVal">0,00 kr</b><button type="button" class="pill-btn" id="pricePlus">+0,10</button>
         <label class="pick" style="margin-left:auto"><input type="checkbox" id="priceVat"><span>Med moms</span></label>
+      </div>
+      <h3>Kalender</h3>
+      <div class="settings-actions">
+        <span class="hint">Standardvisning</span>
+        <div class="seg" id="calDefaultSeg"><button type="button" class="seg-btn" data-view="today">I dag</button><button type="button" class="seg-btn" data-view="three">3 dage</button><button type="button" class="seg-btn" data-view="week">Uge</button></div>
       </div>
       <h3>Apple-kalender</h3>
       <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
