@@ -113,7 +113,44 @@
     msg(place ? `Vejret vises for ${place.name}.` : 'Ingen by valgt endnu.');
   });
 
-  $('#weather').addEventListener('click', (e) => { if (e.target.closest('.weather-err')) { failed = false; render(); load(); } });
+  // Tryk på vejret: 7 dage og time for time de næste 24 timer
+  async function showDetail() {
+    if (!place) { window.Dash.detail('⛅ Vejr', '<div class="cal-empty">Vælg en by under ⚙️ → Vejr.</div>'); return; }
+    window.Dash.detail(`⛅ Vejr · ${esc(place.name)}`, '<div class="cal-empty"><i class="spin"></i> Henter prognose…</div>');
+    const u = new URL('https://api.open-meteo.com/v1/forecast');
+    u.search = new URLSearchParams({
+      latitude: place.lat, longitude: place.lon, timezone: 'Europe/Copenhagen', forecast_days: '8', wind_speed_unit: 'ms',
+      hourly: 'temperature_2m,weather_code,precipitation,is_day',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,sunrise,sunset',
+    }).toString();
+    let f;
+    try { const r = await fetch(u); if (!r.ok) throw new Error(r.status); f = await r.json(); } catch {
+      window.Dash.detail(`⛅ Vejr · ${esc(place.name)}`, '<div class="cal-empty">⚠️ Kunne ikke hente prognosen. Prøv igen om lidt.</div>'); return;
+    }
+    const now = Date.now();
+    const hrs = f.hourly.time.map((t, i) => ({ t: new Date(t), i })).filter((h) => h.t.getTime() >= now - 3600000).slice(0, 24);
+    const hourly = hrs.map(({ t, i }) => {
+      const [ic] = wmo(f.hourly.weather_code[i], f.hourly.is_day[i] !== 0);
+      const p = f.hourly.precipitation[i];
+      return `<div class="wh"><span class="wd-name">${String(t.getHours()).padStart(2, '0')}</span><span class="wd-icon">${ic}</span><b>${deg(f.hourly.temperature_2m[i])}</b><span class="wd-rain">${p >= 0.1 ? `${String(Math.round(p * 10) / 10).replace('.', ',')}` : ''}</span></div>`;
+    }).join('');
+    const d = f.daily;
+    const hm = (s) => s.slice(11, 16).replace(':', '.');
+    const daily = d.time.map((t, k) => {
+      const [ic, tx] = wmo(d.weather_code[k]);
+      const name = k === 0 ? 'I dag' : k === 1 ? 'I morgen' : window.Dash.cap(new Date(`${t}T12:00`).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' }));
+      return `<div class="wdl"><span class="wdl-name">${esc(name)}</span><span class="wd-icon">${ic}</span><span class="wdl-text">${esc(tx)}</span>
+        <span class="wd-temp"><b>${deg(d.temperature_2m_max[k])}</b> / ${deg(d.temperature_2m_min[k])}</span>
+        <span class="wdl-x">💧 ${String(Math.round(d.precipitation_sum[k] * 10) / 10).replace('.', ',')} mm</span>
+        <span class="wdl-x">💨 ${Math.round(d.wind_speed_10m_max[k])} m/s</span>
+        <span class="wdl-x">🌅 ${hm(d.sunrise[k])} · 🌇 ${hm(d.sunset[k])}</span></div>`;
+    }).join('');
+    window.Dash.detail(`⛅ Vejr · ${esc(place.name)}`, `<div class="dt-sub">De næste 24 timer · regn i mm</div><div class="wh-row">${hourly}</div><div class="dt-sub">8 dage</div><div class="wdl-list">${daily}</div>`);
+  }
+  $('#weather').addEventListener('click', (e) => {
+    if (e.target.closest('.weather-err')) { failed = false; render(); load(); return; }
+    showDetail();
+  });
   load();
   setInterval(load, 30 * 60 * 1000);
   window.Weather = { load, wmo };

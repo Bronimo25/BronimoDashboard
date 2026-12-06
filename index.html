@@ -50,7 +50,7 @@
     </section>
     <section class="card card-calendar" aria-labelledby="h-cal">
       <div class="card-head">
-        <h2 id="h-cal">📅 Familiens kalender</h2>
+        <h2 id="h-cal" class="more" data-more="calendar">📅 Familiens kalender <span class="more-hint">›</span></h2>
         <span class="card-status" data-status="cal"></span>
         <div class="seg">
           <button class="seg-btn" data-view="today">I dag</button>
@@ -145,6 +145,16 @@
         <button type="button" class="pill-btn" id="choresConfirmNo">Nej</button>
         <button type="button" class="add-btn wide" id="choresConfirmOk">Ja</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="detail" class="settings detail">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2 id="detailTitle"></h2>
+        <button type="button" class="pill-btn" id="detailClose">Luk</button>
+      </div>
+      <div class="detail-body" id="detailBody"></div>
     </div>
   </dialog>
 

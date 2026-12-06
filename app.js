@@ -36,7 +36,18 @@
     if (retries[key]) retries[key]();
   });
 
-  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus };
+  // Fælles popup med flere detaljer. Lukkes med knappen eller et tryk udenfor.
+  function detail(title, html) {
+    $('#detailTitle').innerHTML = title;
+    $('#detailBody').innerHTML = html;
+    const d = $('#detail');
+    if (!d.open) d.showModal();
+    $('#detailBody').scrollTop = 0;
+  }
+  $('#detailClose').addEventListener('click', () => $('#detail').close());
+  $('#detail').addEventListener('click', (e) => { if (e.target === $('#detail')) $('#detail').close(); });
+
+  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail };
 
   /* ---------- Smart home (Homey Pro) ---------- */
   // Eksempeldata indtil Homey er sat op, så layoutet kan ses.

@@ -62,7 +62,7 @@
         body += list.length ? list.map((e) => {
           const time = e.allDay ? 'Hele dagen'
             : sameDay(e.s, d) ? e.s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'Fortsat';
-          return `<div class="event" style="--c:${esc(cal.color)}">
+          return `<div class="event" data-ev="${events.indexOf(e)}" style="--c:${esc(cal.color)}">
             <span class="event-time">${esc(time)}</span>
             <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span></div>`;
         }).join('') : '<div class="cal-empty">Ingen aftaler</div>';
@@ -110,13 +110,88 @@
       const d = addDays(today, i);
       const dish = eventsOn(d, true).map((e) => e.title).join(', ');
       const day = i === 0 ? 'I dag' : i === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long' }));
-      html += `<div class="meal${i === 0 ? ' today' : ''}">
+      html += `<div class="meal${i === 0 ? ' today' : ''}" data-more="meals">
         <div class="meal-day">${esc(day)} <span>${esc(d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))}</span></div>
         <div class="meal-dish${dish ? '' : ' empty'}">${esc(dish || 'Ikke planlagt')}</div></div>`;
     }
     $('#meals').innerHTML = html;
     $('#mealNote').textContent = calendars.length && !hasMealCal ? 'Fandt ingen kalender ved navn "Madplan"' : 'Fra kalenderen "Madplan"';
   }
+
+  /* ---------- Detaljer (popup) ---------- */
+  const { detail } = window.Dash;
+  const fmtTime = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const fmtDay = (d) => cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }));
+  const dayLabel = (d, today) => {
+    const diff = Math.round((d - today) / 86400000);
+    return diff === 0 ? 'I dag' : diff === 1 ? 'I morgen' : fmtDay(d);
+  };
+  const colorOf = (name) => (calendars.find((c) => c.name === name) || {}).color || 'var(--accent)';
+
+  function eventDetail(e) {
+    let when;
+    if (e.allDay) {
+      const last = addDays(e.e, -1);
+      when = sameDay(e.s, last) || e.e <= e.s ? `${fmtDay(e.s)} · hele dagen` : `${fmtDay(e.s)} – ${fmtDay(last)}`;
+    } else if (sameDay(e.s, e.e)) {
+      const mins = Math.round((e.e - e.s) / 60000);
+      const dur = mins >= 60 ? `${Math.floor(mins / 60)} t${mins % 60 ? ` ${mins % 60} min` : ''}` : `${mins} min`;
+      when = `${fmtDay(e.s)} · ${fmtTime(e.s)}–${fmtTime(e.e)} (${dur})`;
+    } else when = `${fmtDay(e.s)} ${fmtTime(e.s)} – ${fmtDay(e.e)} ${fmtTime(e.e)}`;
+    detail(esc(e.title), `<div class="dt-rows">
+      <div class="dt-row"><span>🕒</span><div>${esc(when)}</div></div>
+      ${e.location ? `<div class="dt-row"><span>📍</span><div>${esc(e.location)}</div></div>` : ''}
+      <div class="dt-row"><span class="cal-dot" style="background:${esc(colorOf(e.calendar))}"></span><div>${esc(e.calendar)}</div></div>
+    </div>`);
+  }
+
+  function agendaDetail() {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    let html = '';
+    for (let i = 0; i < 31; i++) {
+      const d = addDays(today, i);
+      const list = eventsOn(d).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s));
+      if (!list.length) continue;
+      html += `<div class="dt-day"><div class="dt-day-name">${esc(dayLabel(d, today))}</div>${list.map((e) => `<div class="event" data-ev="${events.indexOf(e)}" style="--c:${esc(colorOf(e.calendar))}">
+        <span class="event-time">${esc(e.allDay ? 'Hele dagen' : sameDay(e.s, d) ? fmtTime(e.s) : 'Fortsat')}</span>
+        <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span>
+        <span class="event-who">${esc(e.calendar)}</span></div>`).join('')}</div>`;
+    }
+    detail('📅 Kalender · næste 30 dage', html || '<div class="cal-empty">Ingen aftaler de næste 30 dage.</div>');
+  }
+
+  function mealsDetail() {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    let html = '<div class="dt-meals">';
+    for (let i = 0; i < 31; i++) {
+      const d = addDays(today, i);
+      const dish = eventsOn(d, true).map((e) => e.title).join(', ');
+      if (d.getDay() === 1 && i > 0) html += '<div class="dt-week"></div>';
+      html += `<div class="dt-meal${i === 0 ? ' today' : ''}"><span>${esc(dayLabel(d, today))}</span><b class="${dish ? '' : 'empty'}">${esc(dish || 'Ikke planlagt')}</b></div>`;
+    }
+    detail('🍽️ Madplan · næste 30 dage', `${html}</div>`);
+  }
+
+  function wasteDetail() {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const byDay = new Map();
+    events.filter(isWaste).forEach((e) => {
+      const d = new Date(e.s); d.setHours(0, 0, 0, 0);
+      if (d < today) return;
+      (byDay.get(d.getTime()) || byDay.set(d.getTime(), []).get(d.getTime())).push(e.title);
+    });
+    const keys = [...byDay.keys()].sort((a, b) => a - b);
+    detail('🗑️ Tømning · næste 30 dage', keys.length ? `<div class="dt-rows">${keys.map((k) => `<div class="dt-row"><div class="dt-when">${esc(dayLabel(new Date(k), today))}</div><div class="waste-what">${byDay.get(k).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('')}</div></div>`).join('')}</div>`
+      : '<div class="cal-empty">Ingen tømning de næste 30 dage.</div>');
+  }
+
+  document.addEventListener('click', (e) => {
+    const ev = e.target.closest('.event[data-ev]');
+    if (ev && events[Number(ev.dataset.ev)]) { eventDetail(events[Number(ev.dataset.ev)]); return; }
+    if (e.target.closest('[data-more="calendar"]')) agendaDetail();
+    else if (e.target.closest('[data-more="meals"], .card-meals .card-head')) mealsDetail();
+    else if (e.target.closest('#waste')) wasteDetail();
+  });
 
   async function call(opts) {
     const { data, error } = await window.sb.functions.invoke(opts.path || 'kalender', opts.body

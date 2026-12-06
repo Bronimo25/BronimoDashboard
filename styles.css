@@ -545,3 +545,40 @@ button:focus:not(:focus-visible) { outline: none; }
 
 /* Farvet stribe i venstre side af aftaler (i stedet for border-left, som gav farvede kanter i hjørnerne) */
 .event::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--c, var(--accent)); }
+
+/* ---------- Detalje-popup ---------- */
+.detail { width: min(1300px, 92vw); }
+.detail .settings-inner { max-height: 86vh; }
+.detail-body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; font-size: 1.1rem; }
+.more { cursor: pointer; }
+.more-hint { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.card-meals .card-head, .meal, #waste, #weather, [data-more="prices"] { cursor: pointer; }
+.dt-rows { display: flex; flex-direction: column; gap: 10px; }
+.dt-row { display: flex; align-items: center; gap: 14px; background: var(--card-2); border-radius: var(--radius-sm); padding: 12px 16px; font-size: 1.2rem; }
+.dt-row > span:first-child { font-size: 1.5rem; width: 2rem; text-align: center; }
+.dt-row .cal-dot { width: 16px; height: 16px; border-radius: 50%; flex: none; margin: 0 8px; }
+.dt-when { min-width: 14rem; font-weight: 650; }
+.dt-day-name { font-weight: 700; color: var(--muted); margin: 8px 0 6px; }
+.dt-day .event { background: var(--card-2); }
+.dt-sub { color: var(--muted); font-size: .95rem; }
+.dt-meals { display: flex; flex-direction: column; gap: 6px; }
+.dt-meal { display: flex; gap: 16px; padding: 8px 14px; background: var(--card-2); border-radius: var(--radius-sm); }
+.dt-meal span { min-width: 16rem; color: var(--muted); }
+.dt-meal b.empty { color: var(--muted); font-weight: 400; font-style: italic; }
+.dt-meal.today { outline: 2px solid var(--accent); }
+.dt-week { height: 6px; }
+.wh-row { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; background: var(--card-2); border-radius: var(--radius-sm); padding: 10px; }
+.wh { display: grid; justify-items: center; gap: 2px; font-size: .9rem; }
+.wh .wd-icon { font-size: 1.3rem; }
+.wdl-list { display: flex; flex-direction: column; gap: 6px; }
+.wdl { display: grid; grid-template-columns: 14rem 2.5rem 10rem 8rem 7rem 6rem 1fr; align-items: center; gap: 10px; background: var(--card-2); border-radius: var(--radius-sm); padding: 8px 14px; }
+.wdl-name { font-weight: 650; }
+.wdl-text, .wdl-x { color: var(--muted); font-size: .95rem; }
+.pt-days { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.pt-row { display: grid; grid-template-columns: 5rem 1fr 6rem; align-items: center; gap: 10px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.pt-row i { height: 14px; border-radius: 4px; background: #9dbdf2; }
+.pt-row b { text-align: right; }
+.pt-row.low i { background: #2f9e6b; }
+.pt-row.high i { background: #ee9a8f; }
+.pt-row.now { font-weight: 700; color: var(--accent); }
+.pt-row.now i { background: var(--accent); }
