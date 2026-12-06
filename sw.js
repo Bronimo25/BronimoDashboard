@@ -1,5 +1,5 @@
 // Simpel service worker: netværk først, cache som fallback (skærmen kører videre hvis nettet driller).
-const CACHE = 'bronimo-home-v3';
+const CACHE = 'bronimo-home-v4';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'homey.js', 'auth.js', 'calendar.js', 'shopping.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {

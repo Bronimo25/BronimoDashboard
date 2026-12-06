@@ -20,9 +20,12 @@
     return { ...e, s: new Date(e.start), e: new Date(e.end) };
   };
 
-  function eventsOn(day) {
+  const MEAL_CAL = 'madplan';
+  const isMeal = (ev) => ev.calendar.trim().toLowerCase() === MEAL_CAL;
+
+  function eventsOn(day, meals = false) {
     const next = addDays(day, 1);
-    return events.filter((ev) => !hidden.has(ev.calendar) && (ev.allDay
+    return events.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !hidden.has(ev.calendar)) && (ev.allDay
       ? ev.s <= day && (ev.e > day || sameDay(ev.s, day))
       : ev.s < next && (ev.e > day || sameDay(ev.s, day))));
   }
@@ -48,6 +51,23 @@
       html += '</div>';
     }
     $('#calendar').innerHTML = html;
+    renderMeals(today);
+  }
+
+  // Madplan: én heldagsbegivenhed pr. dag i kalenderen "Madplan"; titlen er dagens ret.
+  function renderMeals(today) {
+    const hasMealCal = calendars.some((c) => c.name.trim().toLowerCase() === MEAL_CAL);
+    let html = '';
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(today, i);
+      const dish = eventsOn(d, true).map((e) => e.title).join(', ');
+      const day = i === 0 ? 'I dag' : i === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long' }));
+      html += `<div class="meal${i === 0 ? ' today' : ''}">
+        <div class="meal-day">${esc(day)} <span>${esc(d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))}</span></div>
+        <div class="meal-dish${dish ? '' : ' empty'}">${esc(dish || 'Ikke planlagt')}</div></div>`;
+    }
+    $('#meals').innerHTML = html;
+    $('#mealNote').textContent = calendars.length && !hasMealCal ? 'Fandt ingen kalender ved navn "Madplan"' : 'Fra kalenderen "Madplan"';
   }
 
   async function call(opts) {
@@ -86,7 +106,7 @@
 
   function renderPicker() {
     $('#calPickerWrap').hidden = !calendars.length;
-    $('#calPicker').innerHTML = calendars.map((c) => `<label class="pick">
+    $('#calPicker').innerHTML = calendars.filter((c) => c.name.trim().toLowerCase() !== MEAL_CAL).map((c) => `<label class="pick">
       <input type="checkbox" value="${esc(c.name)}"${hidden.has(c.name) ? '' : ' checked'}>
       <span><span class="cal-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</span></label>`).join('');
   }
