@@ -775,3 +775,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .cm-emoji { font-size: 1.2rem; }
 .cm-family { padding: 4px 10px; font-size: .9rem; }
 .cm-task span:not(.cm-emoji) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge.custom { border-color: #8b5cf6; background: #f3edff; }
+.ed-badge .ed-chips { flex-wrap: wrap; }
+.cm-fam-head { flex: 1; min-width: 0; margin-left: 14px; }
+.cm-fam-head .cm-family { margin: 0; }
