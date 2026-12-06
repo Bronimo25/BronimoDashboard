@@ -86,17 +86,19 @@ input { -webkit-user-select: text; user-select: text; }
   display: grid;
   gap: var(--gap);
   grid-template-columns: 1.6fr 1fr;
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: auto minmax(0, 1.15fr) minmax(0, 1fr) auto;
   grid-template-areas:
     "meals meals"
     "cal   shop"
-    "cal   chm";
+    "cal   chm"
+    "pwr   chm";
 }
 .card-calendar { grid-area: cal; }
 .card-meals { grid-area: meals; }
 .card-shopping { grid-area: shop; }
 .card-home { grid-area: home; }
 .card-chores-mini { grid-area: chm; }
+.card-energy-home { grid-area: pwr; padding: 12px; }
 .card-chores { grid-area: chores; }
 
 .card {
@@ -213,7 +215,7 @@ input { -webkit-user-select: text; user-select: text; }
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1.3fr 1fr 1fr;
     grid-template-columns: 1fr 1fr; grid-template-rows: auto 1.3fr 1fr auto;
-    grid-template-areas: "meals meals" "cal cal" "shop shop" "chm chm";
+    grid-template-areas: "meals meals" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto 1.3fr auto 1fr auto;
   }
 }
 
@@ -316,6 +318,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .tab { min-height: var(--touch); padding: 0 calc(22px * var(--scale)); border-radius: 999px; font-weight: 650; font-size: 1.1rem; color: var(--muted); }
 .tab.active { background: var(--accent); color: #fff; }
 .grid[data-tab="hjem"] .card-home, .grid[data-tab="hjem"] .card-chores { display: none; }
+.grid:not([data-tab="hjem"]) .card-energy-home { display: none; }
 .grid[data-tab="opgaver"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "chores"; }
 .grid[data-tab="opgaver"] > .card:not(.card-chores) { display: none; }
 .grid[data-tab="smarthome"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "home"; }
@@ -411,16 +414,20 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .kb-key.on { background: var(--accent); color: #fff; }
 .login .osk { position: static; margin: 16px 0 0; }
 
-/* Opgaver: kompakt på Hjem */
-.card-chores-mini { max-height: 36vh; }
-.chores-mini { display: flex; flex-direction: column; gap: 8px; }
-.cm-kid { border-left: 5px solid var(--c); padding-left: 10px; }
-.cm-name { display: flex; align-items: baseline; gap: 12px; font-weight: 650; font-size: 1.05rem; }
-.cm-stars { color: var(--amber); }
-.cm-count { margin-left: auto; color: var(--muted); font-size: .9rem; font-weight: 600; }
-.cm-tasks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.cm-task { display: inline-flex; align-items: center; gap: 6px; min-height: calc(34px * var(--scale)); padding: 0 12px; border-radius: 999px; background: var(--card-2); font-size: .95rem; color: var(--text); }
-.cm-task.done { background: #dff3e6; color: var(--green); text-decoration: line-through; }
+/* Opgaver på Hjem: fylder sin halvdel af højre kolonne */
+.card-chores-mini { min-height: 0; }
+.chores-mini { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; scrollbar-width: none; }
+.cm-kid { border-left: 6px solid var(--c); padding: 10px 12px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--card-2); }
+.cm-name { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 1.45rem; }
+.cm-stars { color: var(--amber); font-size: 1.3rem; padding: 0 .3em; }
+.cm-stars b { color: var(--text); }
+.cm-count { margin-left: auto; color: var(--muted); font-size: 1.1rem; font-weight: 650; }
+.cm-tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 8px; margin-top: 8px; }
+.cm-task { display: flex; align-items: center; gap: 10px; min-height: calc(52px * var(--scale)); padding: 0 14px; border-radius: var(--radius-sm); background: var(--card); box-shadow: 0 1px 2px rgba(20,30,50,.08); font-size: 1.15rem; font-weight: 600; color: var(--text); text-align: left; }
+.cm-emoji { font-size: 1.5rem; flex: none; line-height: 1; }
+.cm-task span:not(.cm-emoji) { min-width: 0; overflow-wrap: break-word; }
+.cm-task:active { transform: scale(.98); }
+.cm-task.done { background: #dff3e6; color: var(--green); text-decoration: line-through; box-shadow: none; }
 
 /* Opgaver: egen fane */
 .chores { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: var(--gap); align-content: start; }
