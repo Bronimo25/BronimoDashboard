@@ -194,10 +194,14 @@
       homeyDevices = devices || {};
       homeyZones = zones || {};
       homeyError = '';
+      const devs = Object.values(homeyDevices);
+      if (window.Energy && devs.some((d) => val(d, 'measure_power') != null)) {
+        window.Energy.recordPower(devs.reduce((s, d) => s + (val(d, 'measure_power') != null && val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0), 0));
+      }
     } catch (e) {
       homeyError = e.message;
     }
-    if (!$('#settings').open) renderHome();
+    if (!$('#settings').open) { renderHome(); if (window.Energy) window.Energy.render(); }
   }
 
   async function setOnOff(d, next) {
@@ -233,7 +237,18 @@
   });
 
   const pollMs = Math.max(3, (window.DASHBOARD_CONFIG || {}).homeyPollSeconds || 10) * 1000;
-  setInterval(() => { if (!document.hidden && $('main.grid').dataset.tab === 'smarthome') refreshHomey(); }, pollMs);
+  // Hyppigt mens Smarthome er åben, ellers hvert minut (så forbrugsgrafen og natteskærmen har data)
+  let lastPoll = 0;
+  setInterval(() => {
+    const active = $('main.grid').dataset.tab === 'smarthome';
+    if (document.hidden || (!active && Date.now() - lastPoll < 60000)) return;
+    lastPoll = Date.now();
+    refreshHomey();
+  }, pollMs);
+  window.HomeyState = { insideTemp: () => {
+    const t = shownDevices().filter((d) => val(d, 'measure_temperature') != null && d.class !== 'thermostat' && !/ude|udenfor|outdoor/i.test(d.name + ' ' + zoneName(d)));
+    return homeyDevices && t.length ? t.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / t.length : null;
+  } };
 
   /* ---------- Indstillinger ---------- */
   const dlg = $('#settings');
@@ -320,12 +335,51 @@
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     clearTimeout(tabTimer);
     if (name !== 'hjem') tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); // tilbage til Hjem efter 5 min
-    if (name === 'smarthome') refreshHomey();
+    if (name === 'smarthome') { refreshHomey(); if (window.Energy) window.Energy.render(); }
   }
   $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) showTab(t.dataset.tab); });
   document.addEventListener('pointerdown', () => {
     if ($('main.grid').dataset.tab !== 'hjem') { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
   });
+
+  /* ---------- Natteskærm ---------- */
+  const NIGHT_KEY = 'bronimo.night';
+  let night = { on: true, from: 23, to: 6 };
+  try { night = { ...night, ...JSON.parse(localStorage.getItem(NIGHT_KEY) || '{}') }; } catch { /* ignorer */ }
+  let lastTouch = Date.now();
+  const isNightHour = (h) => (night.from > night.to ? h >= night.from || h < night.to : h >= night.from && h < night.to);
+  function renderNightSettings() {
+    $('#nightFromVal').textContent = String(night.from).padStart(2, '0');
+    $('#nightToVal').textContent = String(night.to).padStart(2, '0');
+    $('#nightOn').checked = night.on;
+  }
+  const saveNight = () => { localStorage.setItem(NIGHT_KEY, JSON.stringify(night)); renderNightSettings(); };
+  $('#nightFromMinus').addEventListener('click', () => { night.from = (night.from + 23) % 24; saveNight(); });
+  $('#nightFromPlus').addEventListener('click', () => { night.from = (night.from + 1) % 24; saveNight(); });
+  $('#nightToMinus').addEventListener('click', () => { night.to = (night.to + 23) % 24; saveNight(); });
+  $('#nightToPlus').addEventListener('click', () => { night.to = (night.to + 1) % 24; saveNight(); });
+  $('#nightOn').addEventListener('change', () => { night.on = $('#nightOn').checked; saveNight(); });
+  $('#settingsBtn').addEventListener('click', renderNightSettings);
+  renderNightSettings();
+
+  function nightTick() {
+    const now = new Date();
+    const el = $('#night');
+    const anyOpen = document.querySelector('dialog[open]');
+    const shouldSleep = night.on && isNightHour(now.getHours()) && Date.now() - lastTouch > 2 * 60 * 1000 && !anyOpen && !document.body.classList.contains('locked');
+    if (shouldSleep && el.hidden) showTab('hjem');
+    el.hidden = !shouldSleep;
+    if (shouldSleep) {
+      $('#nightTime').textContent = now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+      $('#nightDate').textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }));
+      const t = window.HomeyState && window.HomeyState.insideTemp();
+      $('#nightInfo').textContent = t != null ? `${fmt(t)}° inde` : '';
+    }
+  }
+  // Første berøring på natteskærmen vækker kun skærmen og trykker ikke på noget bagved
+  $('#night').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); $('#night').hidden = true; });
+  document.addEventListener('pointerdown', () => { lastTouch = Date.now(); }, true);
+  setInterval(nightTick, 15000);
 
   /* ---------- Fuldskærm og touch ---------- */
   $('#fullscreenBtn').addEventListener('click', () => {

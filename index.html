@@ -78,10 +78,17 @@
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
       </div>
       <div class="stats" id="homeOverview"></div>
+      <div class="energy" id="energy"></div>
       <div class="card-body zones" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
   </main>
+
+  <div class="night" id="night" hidden>
+    <div class="night-time" id="nightTime">--.--</div>
+    <div class="night-date" id="nightDate"></div>
+    <div class="night-info" id="nightInfo"></div>
+  </div>
 
   <dialog id="addDialog" class="settings add-dialog">
     <div class="settings-inner add-inner">
@@ -118,6 +125,24 @@
         <input type="range" id="scaleRange" min="70" max="140" step="5" value="100">
         <span class="hint">Større</span>
         <b id="scaleVal">100%</b>
+      </div>
+      <h3>Natteskærm</h3>
+      <p class="hint">Om natten dæmpes skærmen til et ur efter 2 minutter uden berøring. Tryk for at vække den.</p>
+      <div class="settings-actions">
+        <span class="hint">Fra kl.</span>
+        <button type="button" class="pill-btn" id="nightFromMinus">−</button><b id="nightFromVal">23</b><button type="button" class="pill-btn" id="nightFromPlus">+</button>
+        <span class="hint">til kl.</span>
+        <button type="button" class="pill-btn" id="nightToMinus">−</button><b id="nightToVal">06</b><button type="button" class="pill-btn" id="nightToPlus">+</button>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="nightOn" checked><span>Slået til</span></label>
+      </div>
+      <h3>Strømpris</h3>
+      <div class="settings-actions">
+        <div class="seg" id="priceAreaSeg"><button type="button" class="seg-btn" data-area="DK1">Vestdanmark (DK1)</button><button type="button" class="seg-btn" data-area="DK2">Østdanmark (DK2)</button></div>
+      </div>
+      <div class="settings-actions">
+        <span class="hint">Tillæg (nettarif og afgifter)</span>
+        <button type="button" class="pill-btn" id="priceMinus">−10</button><b id="priceAddVal">0 øre</b><button type="button" class="pill-btn" id="pricePlus">+10</button>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="priceVat"><span>Med moms</span></label>
       </div>
       <h3>Apple-kalender</h3>
       <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
@@ -164,5 +189,6 @@
   <script src="auth.js"></script>
   <script src="calendar.js"></script>
   <script src="shopping.js"></script>
+  <script src="energy.js"></script>
 </body>
 </html>
