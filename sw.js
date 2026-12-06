@@ -1,5 +1,5 @@
 // Simpel service worker: netværk først, cache som fallback (skærmen kører videre hvis nettet driller).
-const CACHE = 'bronimo-home-v27';
+const CACHE = 'bronimo-home-v28';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'homey.js', 'auth.js', 'calendar.js', 'shopping.js', 'energy.js', 'weather.js', 'chores.js', 'kb.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -12,7 +12,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then((res) => {
+    // no-cache: spørg altid serveren (GitHub Pages cacher filer i 10 min), så html og js ikke kommer fra hver sin version
+    fetch(e.request, { cache: 'no-cache' }).then((res) => {
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(e.request, copy));
       return res;
