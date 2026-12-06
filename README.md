@@ -30,3 +30,6 @@ Bemærk: GitHub Pages er offentligt, så sidens kode kan ses af alle. Data (kale
 `supabase/functions/kalender` taler CalDAV med iCloud. Apple-ID og en app-specifik adgangskode (appleid.apple.com → Log ind og sikkerhed → App-specifikke adgangskoder) indtastes på dashboardet under ⚙️.
 De gemmes krypteret i Supabase Vault via `kalender_set_credentials()` (se `supabase/migrations`), som kun edge-funktionen (service_role) kan kalde. Adgangskoden sendes aldrig tilbage til browseren.
 Funktionen svarer kun brugere i `allowed_users` og cacher i 5 minutter. Hvilke kalendere der vises vælges pr. skærm.
+
+## Opgaver og belønninger
+Fanen ⭐ Opgaver viser dagens opgaver pr. barn. Et tryk giver stjerner, og belønninger indløses, når der er stjerner nok (en voksen bekræfter). Opgaver, belønninger og børn rettes under ✏️ Rediger. Data ligger i Supabase-tabellerne `chores_*` (kun `allowed_users`), saldo i viewet `chores_balance`.

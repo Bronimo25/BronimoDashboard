@@ -31,6 +31,7 @@
     </div>
     <nav class="tabs" id="tabs">
       <button class="tab active" data-tab="hjem">🏠 Hjem</button>
+      <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
       <button class="tab" data-tab="smarthome">💡 Smarthome</button>
     </nav>
     <div class="waste" id="waste" hidden></div>
@@ -70,6 +71,19 @@
       <div class="placeholder-note" id="shopNote">Synkroniseres med indkøbsappen</div>
     </section>
 
+    <section class="card card-chores-mini" aria-labelledby="h-chm">
+      <div class="card-head"><h2 id="h-chm">⭐ Dagens opgaver</h2></div>
+      <div class="card-body chores-mini" id="choresMini"></div>
+    </section>
+
+    <section class="card card-chores" aria-labelledby="h-chores">
+      <div class="card-head">
+        <h2 id="h-chores">⭐ Opgaver og belønninger</h2>
+        <button class="pill-btn" id="choresEditBtn">✏️ Rediger</button>
+      </div>
+      <div class="card-body chores" id="chores"></div>
+    </section>
+
     <section class="card card-home" aria-labelledby="h-home">
       <div class="card-head">
         <h2 id="h-home">💡 Smarthome</h2>
@@ -103,6 +117,29 @@
       <div class="add-grid" id="addGrid"></div>
       <div class="kb" id="kb" hidden></div>
       <div class="add-toast" id="addToast"></div>
+    </div>
+  </dialog>
+
+  <dialog id="choresEdit" class="settings chores-edit">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2>✏️ Rediger opgaver</h2>
+        <button type="button" class="pill-btn" id="choresEditClose">Færdig</button>
+      </div>
+      <div class="seg" id="editTabs"></div>
+      <p class="hint">Ændringer gemmes med det samme. Tryk på et felt for at skrive. Dagene M–S vælger, hvornår en opgave vises.</p>
+      <div class="ed-list" id="editList"></div>
+      <p class="hint" id="editMsg"></p>
+    </div>
+  </dialog>
+
+  <dialog id="choresConfirm" class="settings confirm">
+    <div class="settings-inner">
+      <p id="choresConfirmText"></p>
+      <div class="settings-actions">
+        <button type="button" class="pill-btn" id="choresConfirmNo">Nej</button>
+        <button type="button" class="add-btn wide" id="choresConfirmOk">Ja</button>
+      </div>
     </div>
   </dialog>
 
@@ -197,5 +234,7 @@
   <script src="shopping.js"></script>
   <script src="energy.js"></script>
   <script src="weather.js"></script>
+  <script src="chores.js"></script>
+  <script src="kb.js"></script>
 </body>
 </html>
