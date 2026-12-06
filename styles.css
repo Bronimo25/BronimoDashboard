@@ -192,3 +192,38 @@ input { -webkit-user-select: text; user-select: text; }
     grid-template-areas: "cal cal" "meals shop" "home home";
   }
 }
+
+/* Indstillinger */
+.settings {
+  width: min(1100px, 90vw); max-height: 88vh;
+  border: 0; border-radius: var(--radius); padding: 0;
+  background: var(--card); color: var(--text);
+}
+.settings::backdrop { background: rgba(0,0,0,.6); }
+.settings-inner { padding: 32px; display: flex; flex-direction: column; gap: 18px; }
+.settings h3 { margin: 12px 0 0; font-size: 1.3rem; }
+.settings .hint { margin: 0; color: var(--muted); font-size: 1rem; }
+.settings label { display: flex; flex-direction: column; gap: 8px; color: var(--muted); font-size: 1rem; }
+.settings input[type=text], .settings input[type=password] {
+  min-height: var(--touch); padding: 0 22px; border-radius: 18px;
+  border: 2px solid var(--line); background: var(--card-2); color: var(--text);
+  font-size: 1.2rem; outline: none;
+}
+.settings input:focus { border-color: var(--accent); }
+.settings-actions { display: flex; gap: 14px; align-items: center; }
+.add-btn.wide { width: auto; padding: 0 30px; font-size: 1.15rem; }
+.settings-status { min-height: 1.4em; font-size: 1.05rem; }
+.settings-status.ok { color: var(--green); }
+.settings-status.err { color: var(--red); }
+.device-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 10px; }
+.device-picker .zone { grid-column: 1 / -1; color: var(--muted); font-weight: 650; margin-top: 8px; }
+.pick {
+  display: flex !important; flex-direction: row !important; align-items: center; gap: 14px !important;
+  min-height: 64px; padding: 0 16px; border-radius: 16px; background: var(--card-2);
+  color: var(--text) !important; font-size: 1.05rem !important;
+}
+.pick input { width: 30px; height: 30px; accent-color: var(--accent); }
+.device-zone { font-size: 0.85rem; color: var(--muted); }
+.device.busy { opacity: .6; }
+.device.offline { opacity: .45; }
+.home-error { grid-column: 1 / -1; color: var(--red); font-size: 1.1rem; }
