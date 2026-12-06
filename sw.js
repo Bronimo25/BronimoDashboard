@@ -1,5 +1,5 @@
 // Simpel service worker: netværk først, cache som fallback (skærmen kører videre hvis nettet driller).
-const CACHE = 'bronimo-home-v42';
+const CACHE = 'bronimo-home-v43';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'homey.js', 'auth.js', 'calendar.js', 'shopping.js', 'energy.js', 'weather.js', 'chores.js', 'kb.js', 'emoji.js', 'emoji-picker.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/stores/rema1000.dk.png', 'icons/stores/netto.dk.png', 'icons/stores/superbrugsen.dk.png', 'icons/stores/lidl.dk.png', 'icons/stores/foetex.dk.png', 'icons/stores/bilka.dk.png', 'icons/stores/jysk.dk.png', 'icons/stores/harald-nyborg.dk.png'];
 
 self.addEventListener('install', (e) => {
