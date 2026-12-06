@@ -16,7 +16,7 @@ python3 -m http.server 8000
 
 ## Opsætning
 - `config.js` – Supabase URL/nøgle og Homey-indstillinger (tomme indtil videre).
-- GitHub Pages: Settings → Pages → deploy fra `main` / root. Tilføj en `CNAME`-fil med subdomænet når det er valgt.
+- GitHub Pages: Settings → Pages → deploy fra `main` / root. Domænet er `home.bronimo.dk` (se `CNAME`).
 
 ## Touch
 Ingen zoom (viewport + gesture-blokering), store touchmål (min. 72px), ingen tekstmarkering eller højreklik-menu.
