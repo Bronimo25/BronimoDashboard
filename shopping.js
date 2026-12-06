@@ -51,7 +51,9 @@
   const itemHtml = (it) => `<li class="shop-item${it.checked ? ' done' : ''}${it.urgent ? ' urgent' : ''}" data-id="${esc(it.id)}">
       <span class="check">${it.checked ? '✓' : ''}</span>
       <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${esc(it.name)}</span>
+      ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${esc(storeEmoji(it.store))} ${esc(it.store)}</span>` : ''}
       ${it.qty ? `<span class="shop-qty">${esc(it.qty)}</span>` : ''}</li>`;
+  const storeEmoji = (name) => { const st = stores.find((x) => x.name === name); return (st && st.emoji) || '🏪'; };
 
   async function loadAll() {
     window.Dash.cardStatus('shop', 'loading');
@@ -145,7 +147,9 @@
   const dlg = $('#addDialog');
 
   function renderStores() {
-    $('#addStores').innerHTML = `<button class="chip${pickStore === null ? ' active' : ''}" data-store="">Alle butikker</button>` +
+    const st = stores.find((x) => x.name === pickStore);
+    $('#addStoreNote').innerHTML = st ? ` · handles i <b>${esc(st.emoji || '🏪')} ${esc(st.name)}</b>` : '';
+    $('#addStores').innerHTML = `<span class="chips-label">Handles i:</span><button class="chip${pickStore === null ? ' active' : ''}" data-store="">Ingen bestemt</button>` +
       stores.map((st) => `<button class="chip${pickStore === st.name ? ' active' : ''}" data-store="${esc(st.name)}">${esc(st.emoji || '🏪')} ${esc(st.name)}</button>`).join('');
   }
   function renderCats() {

@@ -587,3 +587,9 @@ button:focus:not(:focus-visible) { outline: none; }
 .toast-undo { background: #fff; color: var(--text); border-radius: 999px; padding: 8px 18px; font-weight: 700; }
 .prod.has { position: relative; }
 .prod.has::after { content: '✕'; position: absolute; top: 8px; right: 10px; width: 1.6em; height: 1.6em; display: grid; place-items: center; border-radius: 50%; background: #dff3e6; color: var(--green); font-size: .85rem; font-weight: 700; }
+
+/* Butik pr. vare */
+.chips-label { align-self: center; color: var(--muted); font-weight: 600; white-space: nowrap; margin-right: 2px; }
+.add-store-note { font-weight: 500; color: var(--muted); font-size: 1.1rem; }
+.add-store-note b { color: var(--text); }
+.shop-store { font-size: .85rem; color: var(--muted); background: var(--card-2); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
