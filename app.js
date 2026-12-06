@@ -17,42 +17,8 @@
   tick();
   setInterval(tick, 1000);
 
-  /* ---------- Kalender (pladsholderdata) ---------- */
   const today = new Date(); today.setHours(0, 0, 0, 0);
-  const sampleEvents = [
-    { day: 0, start: '07:30', title: 'Aflevering i skole', who: 'Far', color: '#6ea8fe' },
-    { day: 0, start: '16:00', title: 'Fodbold', who: 'Børn', color: '#4ade80' },
-    { day: 1, start: '17:30', title: 'Tandlæge', who: 'Mor', color: '#f472b6' },
-    { day: 2, start: 'Hele dagen', title: 'Bedstemor på besøg', who: 'Alle', color: '#fbbf24' },
-    { day: 3, start: '19:00', title: 'Forældremøde', who: 'Mor og far', color: '#a78bfa' },
-    { day: 5, start: '10:00', title: 'Svømning', who: 'Børn', color: '#4ade80' },
-  ].map((e) => ({ ...e, date: addDays(today, e.day) }));
-
-  let calView = 'week';
-  function renderCalendar() {
-    const days = calView === 'today' ? 1 : 7;
-    let html = '';
-    for (let i = 0; i < days; i++) {
-      const d = addDays(today, i);
-      const events = sampleEvents.filter((e) => sameDay(e.date, d));
-      const name = i === 0 ? 'I dag' : i === 1 ? 'I morgen'
-        : cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' }));
-      html += `<div class="cal-day${i === 0 ? ' today' : ''}"><div class="cal-day-name">${esc(name)}</div>`;
-      html += events.length
-        ? events.map((e) => `<div class="event" style="--c:${e.color}">
-            <span class="event-time">${esc(e.start)}</span>
-            <span class="event-title">${esc(e.title)}</span>
-            <span class="event-who">${esc(e.who)}</span></div>`).join('')
-        : '<div class="cal-empty">Ingen aftaler</div>';
-      html += '</div>';
-    }
-    $('#calendar').innerHTML = html;
-  }
-  document.querySelectorAll('.seg-btn').forEach((btn) => btn.addEventListener('click', () => {
-    document.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    calView = btn.dataset.view;
-    renderCalendar();
-  }));
+  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today };
 
   /* ---------- Madplan (pladsholderdata) ---------- */
   const sampleMeals = ['Lasagne', 'Fiskefrikadeller', 'Tacos', 'Kylling i karry', 'Pizza', 'Frikadeller', 'Suppe'];
@@ -67,45 +33,6 @@
     }).join('');
     $('#meals .meal.today')?.scrollIntoView({ block: 'nearest' });
   }
-
-  /* ---------- Indkøb (localStorage indtil Supabase) ---------- */
-  const SHOP_KEY = 'bronimo.shopping.v1';
-  let shopping;
-  try { shopping = JSON.parse(localStorage.getItem(SHOP_KEY)); } catch { shopping = null; }
-  if (!Array.isArray(shopping)) {
-    shopping = ['Mælk', 'Rugbrød', 'Æg', 'Bananer'].map((name, i) => ({ id: Date.now() + i, name, done: false }));
-  }
-  const saveShopping = () => localStorage.setItem(SHOP_KEY, JSON.stringify(shopping));
-
-  function renderShopping() {
-    const list = $('#shopping');
-    if (!shopping.length) { list.innerHTML = '<li class="shop-empty">Listen er tom</li>'; return; }
-    const sorted = [...shopping].sort((a, b) => a.done - b.done);
-    list.innerHTML = sorted.map((it) => `<li class="shop-item${it.done ? ' done' : ''}" data-id="${it.id}">
-      <span class="check">${it.done ? '✓' : ''}</span><span>${esc(it.name)}</span></li>`).join('');
-  }
-  $('#shopping').addEventListener('click', (e) => {
-    const li = e.target.closest('.shop-item');
-    if (!li) return;
-    const it = shopping.find((x) => String(x.id) === li.dataset.id);
-    if (it) { it.done = !it.done; saveShopping(); renderShopping(); }
-  });
-  $('#addForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const input = $('#addInput');
-    const name = input.value.trim();
-    if (!name) return;
-    shopping.unshift({ id: Date.now(), name, done: false });
-    input.value = '';
-    input.blur();
-    saveShopping();
-    renderShopping();
-  });
-  $('#clearDone').addEventListener('click', () => {
-    shopping = shopping.filter((x) => !x.done);
-    saveShopping();
-    renderShopping();
-  });
 
   /* ---------- Smart home (Homey Pro) ---------- */
   const demoDevices = [
@@ -236,6 +163,8 @@
     $('#homeyAddress').value = homeyCfg.address || '';
     $('#homeyToken').value = homeyCfg.token || '';
     msg(homeyDevices ? `Forbundet · ${Object.keys(homeyDevices).length} enheder fundet` : homeyError, homeyDevices ? 'ok' : 'err');
+    const u = window.Auth && window.Auth.user;
+    $('#accountInfo').textContent = u ? `Logget ind som ${u.displayName} (${u.user.email})` : '';
     renderPicker();
     dlg.showModal();
   });
@@ -270,6 +199,8 @@
     renderPicker();
   });
 
+  $('#logoutBtn').addEventListener('click', () => window.Auth.signOut());
+
   $('#devicePicker').addEventListener('change', () => {
     homeyCfg.selected = [...$('#devicePicker').querySelectorAll('input:checked')].map((i) => i.value);
     Homey.save(homeyCfg);
@@ -289,9 +220,7 @@
   const msToMidnight = addDays(today, 1) - new Date() + 1000;
   setTimeout(() => location.reload(), msToMidnight);
 
-  renderCalendar();
   renderMeals();
-  renderShopping();
   renderHome();
   refreshHomey();
 
