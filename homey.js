@@ -47,5 +47,10 @@
     request(cfg, `/api/manager/devices/device/${encodeURIComponent(deviceId)}/capability/${encodeURIComponent(capability)}`,
       { method: 'PUT', body: JSON.stringify({ value }) });
 
-  window.Homey = { load, save, clear, baseUrl, getDevices, getZones, setCapability };
+  // Historik (Insights) for en enheds capability, fx temperatur eller strøm de sidste 24 timer.
+  // Kræver at API-nøglen må læse Insights; ellers fejler kaldet, og popuppen viser bare ingen graf.
+  const getInsights = (cfg, deviceId, capability, resolution = 'last24Hours') =>
+    request(cfg, `/api/manager/insights/log/homey:device:${encodeURIComponent(deviceId)}/${encodeURIComponent(capability)}/entry?resolution=${resolution}`);
+
+  window.Homey = { load, save, clear, baseUrl, getDevices, getZones, setCapability, getInsights };
 })();
