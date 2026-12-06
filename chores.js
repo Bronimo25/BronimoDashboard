@@ -56,8 +56,8 @@
       const ts = todaysTasks(kid);
       const n = ts.filter((t) => isDone(t, kid)).length;
       return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(kid.color)}">
-        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span><span class="cm-stars">⭐ ${starsOf(kid)}</span><span class="cm-count">${n}/${ts.length}</span></div>
-        <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}">${esc(t.emoji)}<span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
+        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span><span class="cm-stars">⭐ <b>${starsOf(kid)}</b></span><span class="cm-count">${n}/${ts.length}</span></div>
+        <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}"><span class="cm-emoji">${esc(t.emoji)}</span><span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
       </div>`;
     }).join('');
   }
