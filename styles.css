@@ -666,3 +666,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .add-sort[hidden] { display: none; }
 .add-head { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: .95rem; margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--line); }
 .add-head:first-child { margin-top: 0; }
+
+/* Butikslogoer (samme som i indkøbsappen) */
+.slogo, .semoji { width: 1.25em; height: 1.25em; display: inline-block; vertical-align: -0.25em; flex: none; }
+.slogo { object-fit: cover; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+.semoji { display: inline-grid; place-items: center; line-height: 1; font-size: .95em; }

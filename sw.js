@@ -1,6 +1,6 @@
 // Simpel service worker: netværk først, cache som fallback (skærmen kører videre hvis nettet driller).
-const CACHE = 'bronimo-home-v35';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'homey.js', 'auth.js', 'calendar.js', 'shopping.js', 'energy.js', 'weather.js', 'chores.js', 'kb.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'bronimo-home-v36';
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'homey.js', 'auth.js', 'calendar.js', 'shopping.js', 'energy.js', 'weather.js', 'chores.js', 'kb.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/stores/rema1000.dk.png', 'icons/stores/netto.dk.png', 'icons/stores/superbrugsen.dk.png', 'icons/stores/lidl.dk.png', 'icons/stores/foetex.dk.png', 'icons/stores/bilka.dk.png', 'icons/stores/jysk.dk.png', 'icons/stores/harald-nyborg.dk.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
