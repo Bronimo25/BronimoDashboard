@@ -179,9 +179,7 @@
     return `<div class="ed-step"><button type="button" class="pill-btn" data-act="step" data-table="${table}" data-id="${id}" data-field="${field}" data-d="-1" data-min="${min}">−</button><b>${v} ⭐</b><button type="button" class="pill-btn" data-act="step" data-table="${table}" data-id="${id}" data-field="${field}" data-d="1" data-min="${min}">+</button></div>`;
   }
   const EMOJIS = ['⭐','🛏️','🦷','🍽️','🧺','📚','🫧','🧹','🗑️','🐶','🐱','🪴','👕','🧦','🎒','🚿','🛁','🥦','🍎','🎹','⚽','🚲','🧸','📝','🌟','🎁','🍬','🍦','🍿','🎬','📱','🎮','💰','🪙','🛝','🏊','🌸','🚀','🦄','🐻','🦊','🐯','🙂','😎'];
-  let emojiFor = null; // "table|id" der vælges emoji til
   const emojiBtn = (table, id, v) => `<button type="button" class="ed-emoji" data-act="emoji" data-table="${table}" data-id="${id}">${esc(v)}</button>`;
-  const emojiPicker = (table, id) => (emojiFor === `${table}|${id}` ? `<div class="ed-emojis">${EMOJIS.map((e) => `<button type="button" data-act="pick" data-table="${table}" data-id="${id}" data-e="${e}">${e}</button>`).join('')}</div>` : '');
   const textIn = (table, id, field, v, cls = '') => `<input type="text" class="ed-in ${cls}" data-table="${table}" data-id="${id}" data-field="${field}" value="${esc(v)}">`;
   const delBtn = (table, id, name) => `<button type="button" class="pill-btn ed-del" data-act="del" data-table="${table}" data-id="${id}" data-name="${esc(name)}">Slet</button>`;
 
@@ -195,7 +193,7 @@
         <div class="ed-days">${DAYS.map((d, i) => `<button type="button" class="day${!t.weekdays || !t.weekdays.length || t.weekdays.includes(i + 1) ? ' on' : ''}" data-act="day" data-id="${t.id}" data-day="${i + 1}" title="${DAY_NAMES[i]}">${d}</button>`).join('')}</div>
         ${kidChips(t, 'chores_tasks')}
         <button type="button" class="pill-btn" data-act="active" data-table="chores_tasks" data-id="${t.id}">${t.active ? 'Pause' : 'Aktivér'}</button>
-        ${delBtn('chores_tasks', t.id, t.title)}${emojiPicker('chores_tasks', t.id)}</div>`).join('');
+        ${delBtn('chores_tasks', t.id, t.title)}</div>`).join('');
       html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_tasks">＋ Ny opgave</button>';
     } else if (editTab === 'rewards') {
       html = rewards.map((r) => `<div class="ed-row${r.active ? '' : ' off'}">
@@ -203,7 +201,7 @@
         ${stepper('chores_rewards', r.id, 'cost', r.cost)}
         ${kidChips(r, 'chores_rewards')}
         <button type="button" class="pill-btn" data-act="active" data-table="chores_rewards" data-id="${r.id}">${r.active ? 'Pause' : 'Aktivér'}</button>
-        ${delBtn('chores_rewards', r.id, r.title)}${emojiPicker('chores_rewards', r.id)}</div>`).join('');
+        ${delBtn('chores_rewards', r.id, r.title)}</div>`).join('');
       html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_rewards">＋ Ny belønning</button>';
     } else {
       html = kids.map((k) => `<div class="ed-row">
@@ -212,7 +210,7 @@
         <span class="hint">⭐ ${starsOf(k)}</span>
         <button type="button" class="pill-btn" data-act="adjust" data-id="${k.id}" data-d="1">+1 ⭐</button>
         <button type="button" class="pill-btn" data-act="adjust" data-id="${k.id}" data-d="-1">−1 ⭐</button>
-        ${delBtn('chores_kids', k.id, k.name)}${emojiPicker('chores_kids', k.id)}</div>`).join('');
+        ${delBtn('chores_kids', k.id, k.name)}</div>`).join('');
       html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_kids">＋ Tilføj barn</button>';
     }
     $('#editList').innerHTML = html;
@@ -229,8 +227,7 @@
   $('#editList').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const { act, table, id } = b.dataset;
-    if (act === 'emoji') { const k = `${table}|${id}`; emojiFor = emojiFor === k ? null : k; renderEditor(); return; }
-    if (act === 'pick') { emojiFor = null; update(table, id, { emoji: b.dataset.e }); return; }
+    if (act === 'emoji') { window.EmojiPicker.open(EMOJIS).then((e) => { if (e) update(table, id, { emoji: e }); }); return; }
     if (act === 'step') {
       const row = listOf(table).find((x) => x.id === id);
       const v = Math.max(Number(b.dataset.min), Math.min(100, row[b.dataset.field] + Number(b.dataset.d)));

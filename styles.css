@@ -461,8 +461,6 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .ed-row.off { opacity: .55; }
 .settings .ed-in { min-height: calc(44px * var(--scale)); padding: 0 14px; border-radius: 12px; font-size: 1.1rem; flex: 1; min-width: 12rem; background: var(--card); }
 .ed-emoji { width: calc(44px * var(--scale)); height: calc(44px * var(--scale)); border-radius: 12px; background: var(--card); font-size: 1.5rem; }
-.ed-emojis { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; }
-.ed-emojis button { width: calc(44px * var(--scale)); height: calc(44px * var(--scale)); border-radius: 10px; background: var(--card); font-size: 1.5rem; }
 .ed-step { display: flex; align-items: center; gap: 6px; }
 .ed-step b { min-width: 3.5rem; text-align: center; }
 .ed-days { display: flex; gap: 3px; }
@@ -684,3 +682,17 @@ button:focus:not(:focus-visible) { outline: none; }
 
 /* Emojis som billeder (Fluent Emoji 3D via emoji.js), så de ser ens ud på alle skærme */
 img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0.22em; margin: 0 .03em; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+
+/* Emojivælger */
+.emoji-picker { width: min(1300px, 94vw); height: 86vh; }
+.emoji-picker .settings-inner { height: 100%; box-sizing: border-box; gap: 14px; }
+.emoji-picker .ep-search { font-size: 1.2rem; padding: 12px 16px; border-radius: 12px; border: 2px solid var(--card-2); background: var(--card-2); color: var(--text); outline: none; }
+.emoji-picker .ep-search:focus { border-color: var(--accent); }
+.ep-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ep-tab { display: inline-flex; align-items: center; gap: 8px; min-height: calc(44px * var(--scale)); padding: 0 14px; border-radius: 999px; background: var(--card-2); color: var(--muted); font-weight: 600; font-size: 1.05rem; }
+.ep-tab.active { background: var(--accent); color: #fff; }
+.ep-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(64px * var(--scale)), 1fr)); gap: 6px; align-content: start; }
+.ep-e { aspect-ratio: 1; border-radius: 14px; background: var(--card-2); font-size: 2.2rem; display: grid; place-items: center; }
+.ep-e:active { background: var(--accent); }
+.ep-e img.emo { width: 1.25em; height: 1.25em; vertical-align: 0; margin: 0; }
+.emoji-picker .osk { margin-top: 0; }
