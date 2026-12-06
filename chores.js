@@ -9,6 +9,7 @@
 
   let kids = []; let tasks = []; let rewards = []; let done = []; let balance = {};
   let history = [];
+  let customBadges = []; // egne badges (chores_badges)
   let fgoal = null; // aktivt fælles familiemål (chores_family_goals) // afkrydsninger før i dag (til streaks og badges)
   const STREAK_EVERY = 7; const STREAK_BONUS = 5; // bonusstjerner for hver 7. dag i træk
   const BONUS_TITLE = 'Bonus'; const STREAK_TITLE = 'Streak-bonus';
@@ -60,30 +61,83 @@
     for (let d = addDays(today, -1); d >= start; d = addDays(d, -1)) {
       const st = status(d); if (st === 'miss') break; if (st === 'ok') streak++;
     }
-    let best = 0; let run = 0;
+    let best = 0; let run = 0; let okDays = 0;
     for (let d = start; d <= today; d = addDays(d, 1)) {
       const st = status(d);
-      if (st === 'ok') best = Math.max(best, ++run); else if (st === 'miss' && d < today) run = 0;
+      if (st === 'ok') { okDays++; best = Math.max(best, ++run); } else if (st === 'miss' && d < today) run = 0;
     }
-    const perTask = {}; let morning = 0; let earned = 0;
+    const perTask = {}; let morning = 0; let early = 0; let evening = 0; let earned = 0;
+    const perDay = {}; const trainDays = new Set(); const trainWeeks = {};
     rows.forEach((d) => {
-      perTask[d.task_id] = (perTask[d.task_id] || 0) + 1;
       earned += Number(d.stars) || 0;
-      if (d.created_at && new Date(d.created_at).getHours() < 8) morning++;
+      const t = tasks.find((x) => x.id === d.task_id);
+      if (t && isInternal(t)) return; // bonusstjerner tæller kun med i "optjent"
+      perTask[d.task_id] = (perTask[d.task_id] || 0) + 1;
+      perDay[d.day] = (perDay[d.day] || 0) + 1;
+      if (d.created_at) {
+        const h = new Date(d.created_at).getHours();
+        if (h < 8) morning++; if (h < 7) early++; if (h >= 19) evening++;
+      }
+      if (t && TRAIN_RE.test(t.title)) {
+        trainDays.add(d.day);
+        const wk = addDays(d.day, 1 - dowOf(d.day)); trainWeeks[wk] = (trainWeeks[wk] || 0) + 1;
+      }
     });
-    return { streak, best, perTask, morning, earned, total: rows.length };
+    const days = Object.keys(perDay).sort();
+    const weekendDays = days.filter((d) => dowOf(d) >= 6).length;
+    const mondays = days.filter((d) => dowOf(d) === 1).length;
+    const maxDay = Math.max(0, ...Object.values(perDay));
+    const kinds = Object.keys(perTask).length;
+    let trainBest = 0; let tr = 0; let prev = null;
+    [...trainDays].sort().forEach((d) => { tr = prev && addDays(prev, 1) === d ? tr + 1 : 1; trainBest = Math.max(trainBest, tr); prev = d; });
+    const trainTotal = [...trainDays].length;
+    const trainWeekMax = Math.max(0, ...Object.values(trainWeeks));
+    const trainFullWeeks = Object.values(trainWeeks).filter((n) => n >= 3).length;
+    const hasTraining = tasks.some((t) => !isInternal(t) && forKid(t, kid) && TRAIN_RE.test(t.title));
+    return { streak, best, perTask, morning, early, evening, earned, total: days.reduce((a, d) => a + perDay[d], 0), okDays, activeDays: days.length,
+      weekendDays, mondays, maxDay, kinds, hasTraining, trainTotal, trainBest, trainWeekMax, trainFullWeeks };
   }
 
   const TIERS = [[10, 'bronze'], [25, 'silver'], [50, 'gold'], [100, 'diamond']];
+  // Opgaver, der tæller som træning (titlen afgør det)
+  const TRAIN_RE = /træn|løb|gym|motion|yoga|cykl|svøm|fitness|crossfit|styrke|gå ?tur|padel|pilates|spinning|sport/i;
   function badgesOf(kid, st = statsOf(kid)) {
     const list = [];
     const add = (key, emoji, title, have, need, tier = '') => list.push({ key, emoji, title, have: Math.min(have, need), need, got: have >= need, tier });
     add('first', '⭐', 'Første opgave', st.total, 1);
     [[3, '🔥', '3 dage i træk', 'bronze'], [7, '🏆', 'En hel uge i træk', 'silver'], [14, '🚀', '14 dage i træk', 'gold'], [30, '👑', 'Månedsmester', 'diamond']]
       .forEach(([n, e, t, tier]) => add(`streak${n}`, e, t, st.best, n, tier));
+    [[60, '🌋', '60 dage i træk', 'diamond'], [100, '🦸', '100 dage i træk', 'diamond']].forEach(([n, e, t, tier]) => { if (st.best >= 30) add(`streak${n}`, e, t, st.best, n, tier); });
     add('morning', '🌅', 'Morgenhelt: 10 opgaver før kl. 8', st.morning, 10, 'gold');
-    [[100, '💯', 'Stjernesamler: 100 ⭐ optjent', 'silver'], [500, '💎', 'Stjernekonge: 500 ⭐ optjent', 'diamond']]
+    add('early', '🐦', 'Tidlig fugl: 5 opgaver før kl. 7', st.early, 5, 'silver');
+    add('evening', '🌙', 'Aftenhelt: 10 opgaver efter kl. 19', st.evening, 10, 'silver');
+    add('weekend', '🏖️', 'Weekendkriger: opgaver på 10 weekenddage', st.weekendDays, 10, 'gold');
+    add('monday', '💪', 'Mandagshelt: 5 mandage', st.mondays, 5, 'bronze');
+    add('busy', '⚡', 'Lynet: 5 opgaver på én dag', st.maxDay, 5, 'silver');
+    add('allround', '🌈', 'Alsidig: 5 forskellige opgaver', st.kinds, 5, 'bronze');
+    [[10, '✅', 'Fuldt hus: alt klaret 10 dage', 'bronze'], [50, '🏅', 'Fuldt hus: alt klaret 50 dage', 'gold']]
+      .forEach(([n, e, t, tier]) => add(`okdays${n}`, e, t, st.okDays, n, tier));
+    [[30, '📅', 'Flittig: aktiv 30 dage', 'silver'], [100, '🗓️', 'Trofast: aktiv 100 dage', 'diamond']]
+      .forEach(([n, e, t, tier]) => add(`active${n}`, e, t, st.activeDays, n, tier));
+    [[100, '💯', 'Stjernesamler: 100 ⭐ optjent', 'silver'], [250, '🌠', 'Stjerneregn: 250 ⭐ optjent', 'gold'], [500, '💎', 'Stjernekonge: 500 ⭐ optjent', 'diamond'], [1000, '🪐', 'Galakse: 1000 ⭐ optjent', 'diamond']]
       .forEach(([n, e, t, tier]) => add(`earned${n}`, e, t, st.earned, n, tier));
+    const fp = familyProgress();
+    if (fp) add('team', '🤝', 'Holdspiller: 25 ⭐ til familiemålet', fp.per[kid.id] || 0, 25, 'silver');
+    const KIND_VAL = { stars: st.earned, streak: st.best, days: st.activeDays, training: st.trainTotal, weekend: st.weekendDays };
+    customBadges.filter((b) => b.active && (!b.kid_id || b.kid_id === kid.id)).forEach((b) => {
+      if (b.kind === 'task' && !b.task_id) return;
+      const have = b.kind === 'task' ? (st.perTask[b.task_id] || 0) : (KIND_VAL[b.kind] || 0);
+      add(`custom${b.id}-${b.need}`, b.emoji, b.title, have, b.need, 'custom');
+    });
+    if (st.hasTraining) {
+      add('train1', '👟', 'Første træning', st.trainTotal, 1, 'bronze');
+      [[10, '🏋️', '10 træninger', 'bronze'], [25, '🥈', '25 træninger', 'silver'], [50, '🥇', '50 træninger', 'gold'], [100, '🏆', '100 træninger', 'diamond']]
+        .forEach(([n, e, t, tier]) => add(`trainN${n}`, e, t, st.trainTotal, n, tier));
+      add('trainweek', '💪', 'Træningsuge: 3 træninger på én uge', st.trainWeekMax, 3, 'silver');
+      add('trainweeks', '📈', 'Vane: 4 uger med 3+ træninger', st.trainFullWeeks, 4, 'gold');
+      add('trainstreak', '🔥', 'Træning 3 dage i træk', st.trainBest, 3, 'silver');
+      add('trainstreak7', '🦾', 'Træning 7 dage i træk', st.trainBest, 7, 'diamond');
+    }
     tasks.filter((t) => !isInternal(t) && forKid(t, kid)).forEach((t) => {
       const n = st.perTask[t.id] || 0;
       const i = TIERS.findIndex(([need]) => n < need);
@@ -120,6 +174,12 @@
     render(); if ($('#choresEdit').open) renderEditor();
   }
 
+  async function loadBadges() {
+    const { data, error } = await sb().from('chores_badges').select('*').order('position');
+    if (error) { console.warn('Badges:', error.message); return; }
+    customBadges = data; render(); if ($('#choresEdit').open && editTab === 'badges') renderEditor();
+  }
+
   async function loadHistory() {
     const day = todayStr(); let all = [];
     for (let from = 0; ; from += 1000) {
@@ -147,6 +207,7 @@
     }
     window.Dash.cardStatus('chores', 'ok');
     kids = k.data; tasks = t.data; rewards = r.data; done = d.data;
+    loadBadges();
     balance = Object.fromEntries(b.data.map((x) => [x.kid_id, Number(x.stars) || 0]));
     status = kids.length ? '' : 'Ingen børn endnu. Tryk på Rediger for at tilføje.';
     render();
@@ -161,7 +222,14 @@
     if (status) { el.innerHTML = `<div class="cal-empty">${esc(status)}</div>`; return; }
     const fp = familyProgress();
     const fam = fp && !fgoal.done_at ? `<div class="cm-family${fp.ready ? ' ready' : ''}"><span>👨‍👩‍👧‍👦 ${esc(fgoal.emoji)} ${esc(fgoal.title)}</span>${familyBar(fp, 'fam-bar small')}<span class="cm-fam-num">${Math.min(fp.total, fp.target)}/${fp.target}</span></div>` : '';
-    el.innerHTML = fam + kids.filter((k) => !k.adult || todaysTasks(k).length).map((kid) => {
+    // Familiemålet står i overskriftslinjen ved siden af "Dagens opgaver" for at spare højde
+    let famEl = document.getElementById('choresFam');
+    if (!famEl) {
+      const head = el.closest('.card') && el.closest('.card').querySelector('.card-head');
+      if (head) { famEl = document.createElement('div'); famEl.id = 'choresFam'; famEl.className = 'cm-fam-head'; head.querySelector('h2').after(famEl); }
+    }
+    if (famEl) famEl.innerHTML = fam;
+    el.innerHTML = (famEl ? '' : fam) + kids.filter((k) => !k.adult || todaysTasks(k).length).map((kid) => {
       const ts = todaysTasks(kid);
       const n = ts.filter((t) => isDone(t, kid)).length;
       const st = statsOf(kid); const g = goalOf(kid); const s = starsOf(kid);
@@ -457,17 +525,18 @@
   });
 
   /* ---------- Rediger opgaver, belønninger og børn ---------- */
-  const EDIT_TABS = { tasks: 'Opgaver', rewards: 'Belønninger', family: 'Familiemål', kids: 'Familie' };
+  const EDIT_TABS = { tasks: 'Opgaver', rewards: 'Belønninger', badges: 'Badges', family: 'Familiemål', kids: 'Familie' };
+  const BADGE_KINDS = { task: 'Gange en opgave', stars: 'Stjerner optjent', streak: 'Dage i træk', days: 'Aktive dage', training: 'Træninger', weekend: 'Weekenddage' };
   let editTab = 'tasks';
 
-  function kidChips(row, table) {
-    return `<div class="ed-chips"><button type="button" class="chip${!row.kid_id ? ' active' : ''}" data-act="kid" data-table="${table}" data-id="${row.id}" data-kid="">Alle børn</button>${
+  function kidChips(row, table, allLabel = 'Alle børn') {
+    return `<div class="ed-chips"><button type="button" class="chip${!row.kid_id ? ' active' : ''}" data-act="kid" data-table="${table}" data-id="${row.id}" data-kid="">${allLabel}</button>${
       kids.map((k) => `<button type="button" class="chip${row.kid_id === k.id ? ' active' : ''}" data-act="kid" data-table="${table}" data-id="${row.id}" data-kid="${k.id}">${esc(k.emoji)} ${esc(k.name)}</button>`).join('')}</div>`;
   }
   function stepper(table, id, field, v, min = 1) {
     return `<div class="ed-step"><button type="button" class="pill-btn" data-act="step" data-table="${table}" data-id="${id}" data-field="${field}" data-d="-1" data-min="${min}">−</button><b>${v} ⭐</b><button type="button" class="pill-btn" data-act="step" data-table="${table}" data-id="${id}" data-field="${field}" data-d="1" data-min="${min}">+</button></div>`;
   }
-  const EMOJIS = ['⭐','🛏️','🦷','🍽️','🧺','📚','🫧','🧹','🗑️','🐶','🐱','🪴','👕','🧦','🎒','🚿','🛁','🥦','🍎','🎹','⚽','🚲','🧸','📝','🌟','🎁','🍬','🍦','🍿','🎬','📱','🎮','💰','🪙','🛝','🏊','🌸','🚀','🦄','🐻','🦊','🐯','🙂','😎','🏋️','🏃','🧘','🚴','🥗','💧','😴','🍕','🍔','🎳','🏖️','🍷','💆','👨‍👩‍👧‍👦'];
+  const EMOJIS = ['⭐','🛏️','🦷','🍽️','🧺','📚','🫧','🧹','🗑️','🐶','🐱','🪴','👕','🧦','🎒','🚿','🛁','🥦','🍎','🎹','⚽','🚲','🧸','📝','🌟','🎁','🍬','🍦','🍿','🎬','📱','🎮','💰','🪙','🛝','🏊','🌸','🚀','🦄','🐻','🦊','🐯','🙂','😎','🏋️','🏃','🧘','🚴','🥗','💧','😴','🍕','🍔','🎳','🏖️','🍷','💆','👨‍👩‍👧‍👦','🏅','🥇','🏆','👑','🦸','💪','🔥','🌈','🎯','🧠','❤️'];
   const emojiBtn = (table, id, v) => `<button type="button" class="ed-emoji" data-act="emoji" data-table="${table}" data-id="${id}">${esc(v)}</button>`;
   const textIn = (table, id, field, v, cls = '') => `<input type="text" class="ed-in ${cls}" data-table="${table}" data-id="${id}" data-field="${field}" value="${esc(v)}">`;
   const delBtn = (table, id, name) => `<button type="button" class="pill-btn ed-del" data-act="del" data-table="${table}" data-id="${id}" data-name="${esc(name)}">Slet</button>`;
@@ -499,6 +568,17 @@
         <button type="button" class="pill-btn" data-act="active" data-table="chores_rewards" data-id="${r.id}">${r.active ? 'Pause' : 'Aktivér'}</button>
         ${delBtn('chores_rewards', r.id, r.title)}</div>`).join('');
       html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_rewards">＋ Ny belønning</button>';
+    } else if (editTab === 'badges') {
+      html = '<p class="hint">Lav jeres egne badges. Vælg hvad der tælles, hvor mange der skal til, og hvem badget er for. De vises med lilla kant.</p>';
+      html += customBadges.map((bd) => `<div class="ed-row ed-badge${bd.active ? '' : ' off'}">
+        ${emojiBtn('chores_badges', bd.id, bd.emoji)}${textIn('chores_badges', bd.id, 'title', bd.title)}
+        <div class="ed-step"><button type="button" class="pill-btn" data-act="step" data-table="chores_badges" data-id="${bd.id}" data-field="need" data-d="-5" data-min="1" data-max="10000">−5</button><button type="button" class="pill-btn" data-act="step" data-table="chores_badges" data-id="${bd.id}" data-field="need" data-d="-1" data-min="1" data-max="10000">−</button><b>${bd.need}</b><button type="button" class="pill-btn" data-act="step" data-table="chores_badges" data-id="${bd.id}" data-field="need" data-d="1" data-min="1" data-max="10000">+</button><button type="button" class="pill-btn" data-act="step" data-table="chores_badges" data-id="${bd.id}" data-field="need" data-d="5" data-min="1" data-max="10000">+5</button></div>
+        <div class="ed-chips">${Object.entries(BADGE_KINDS).map(([k, v]) => `<button type="button" class="chip${bd.kind === k ? ' active' : ''}" data-act="bkind" data-id="${bd.id}" data-kind="${k}">${v}</button>`).join('')}</div>
+        ${bd.kind === 'task' ? `<div class="ed-chips">${tasks.filter((t) => !isInternal(t)).map((t) => `<button type="button" class="chip${bd.task_id === t.id ? ' active' : ''}" data-act="btask" data-id="${bd.id}" data-task="${t.id}">${esc(t.emoji)} ${esc(t.title)}</button>`).join('')}</div>` : ''}
+        ${kidChips(bd, 'chores_badges', 'Alle')}
+        <button type="button" class="pill-btn" data-act="active" data-table="chores_badges" data-id="${bd.id}">${bd.active ? 'Pause' : 'Aktivér'}</button>
+        ${delBtn('chores_badges', bd.id, bd.title)}</div>`).join('');
+      html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_badges">＋ Nyt badge</button>';
     } else if (editTab === 'family') {
       if (fgoal) {
         html = `<div class="ed-row">
@@ -524,7 +604,7 @@
     $('#editList').innerHTML = html;
   }
 
-  const listOf = (table) => ({ chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids, chores_family_goals: fgoal ? [fgoal] : [] })[table];
+  const listOf = (table) => ({ chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids, chores_family_goals: fgoal ? [fgoal] : [], chores_badges: customBadges })[table];
   async function update(table, id, patch) {
     const row = listOf(table).find((x) => x.id === id); if (row) Object.assign(row, patch);
     render(); renderEditor();
@@ -552,7 +632,9 @@
       render(); renderEditor();
       const res = await Promise.all(changed.map(({ k, n }) => sb().from('chores_kids').update({ position: n }).eq('id', k.id)));
       const err = res.find((r) => r.error); if (err) { $('#editMsg').textContent = `Kunne ikke gemme: ${err.error.message}`; reload(); }
-    } else if (act === 'adult') update('chores_kids', id, { adult: b.dataset.v === '1' });
+    } else if (act === 'bkind') update('chores_badges', id, { kind: b.dataset.kind });
+    else if (act === 'btask') update('chores_badges', id, { task_id: b.dataset.task });
+    else if (act === 'adult') update('chores_kids', id, { adult: b.dataset.v === '1' });
     else if (act === 'newfamily') {
       if (fgoal && !fgoal.done_at && !(await ask(`Start et nyt familiemål? ${fgoal.emoji} ${fgoal.title} afsluttes, og optællingen starter forfra.`, 'Start nyt'))) return;
       const { data, error } = await sb().from('chores_family_goals').insert({ title: 'Nyt familiemål', emoji: '🎉', target: fgoal ? fgoal.target : 150, created_by: me && me.displayName }).select().single();
@@ -594,6 +676,7 @@
       const pos = listOf(table).length;
       const row = table === 'chores_tasks' ? { title: 'Ny opgave', emoji: '⭐', stars: 1, position: pos }
         : table === 'chores_rewards' ? { title: 'Ny belønning', emoji: '🎁', cost: 10, position: pos }
+        : table === 'chores_badges' ? { title: 'Nyt badge', emoji: '🏅', kind: 'task', task_id: (tasks.find((t) => t.active && !isInternal(t)) || {}).id || null, need: 10, position: pos }
           : { name: 'Navn', emoji: '🙂', color: COLORS[pos % COLORS.length], position: pos };
       const { data, error } = await sb().from(table).insert(row).select().single();
       if (error) { $('#editMsg').textContent = `Kunne ikke tilføje: ${error.message}`; return; }
@@ -626,7 +709,7 @@
     me = user;
     loadAll(); loadHistory(); loadFamilyGoal();
     let ch = sb().channel('dashboard-chores');
-    ['chores_kids', 'chores_tasks', 'chores_done', 'chores_rewards', 'chores_redemptions'].forEach((t) => {
+    ['chores_kids', 'chores_tasks', 'chores_done', 'chores_rewards', 'chores_redemptions', 'chores_badges'].forEach((t) => {
       ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, reload);
     });
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'chores_family_goals' }, () => loadFamilyGoal());
