@@ -76,7 +76,7 @@
       return `<section class="ch-kid" style="--c:${esc(kid.color)}">
         <header class="ch-head">
           <div class="ch-name">${esc(kid.emoji)} ${esc(kid.name)}</div>
-          <div class="ch-stars" data-kid="${esc(kid.id)}">⭐ <b>${s}</b></div>
+          <div class="ch-stars${(glowUntil[kid.id] || 0) > Date.now() ? ' bump' : ''}" data-kid="${esc(kid.id)}">⭐ <b>${s}</b></div>
         </header>
         <div class="ch-goal"><div class="ch-bar"><i style="width:${pct}%"></i></div><span>${goal}</span></div>
         <div class="ch-sub">I dag · ${ts.filter((t) => isDone(t, kid)).length} af ${ts.length}</div>
@@ -111,8 +111,7 @@
       } else {
         const row = { task_id: taskId, kid_id: kidId, day: todayStr(), stars: t ? t.stars : 1, created_by: me && me.displayName };
         done.push({ ...row, id: 'tmp' }); balance[kidId] = (balance[kidId] || 0) + row.stars; render();
-        celebrate(kidId, row.stars, srcEl);
-        setTimeout(() => document.querySelectorAll(`.ch-stars[data-kid="${CSS.escape(kidId)}"], .cm-kid[data-kid="${CSS.escape(kidId)}"] .cm-stars`).forEach((el) => el.classList.add('bump')), 700);
+        celebrate(kidId, row.stars);
         const { data, error } = await sb().from('chores_done').insert(row).select('id').single();
         if (error) throw error;
         const d = done.find((x) => x.id === 'tmp' && x.task_id === taskId && x.kid_id === kidId); if (d) d.id = data.id;
@@ -122,22 +121,20 @@
     } finally { busy.delete(key); }
   }
 
-  function celebrate(kidId, stars, srcEl) {
-    if (!srcEl) return;
-    const r = srcEl.getBoundingClientRect();
-    const target = document.querySelector(`.ch-stars[data-kid="${CSS.escape(kidId)}"]`);
-    const to = target && target.offsetParent ? target.getBoundingClientRect() : null;
-    const n = Math.min(5, Math.max(1, stars));
-    for (let i = 0; i < n; i++) {
-      const s = document.createElement('div');
-      s.className = 'star-fly'; s.textContent = '⭐';
-      s.style.left = `${r.left + r.width - 60 + i * 14}px`; s.style.top = `${r.top + r.height / 2 - 20}px`;
-      if (to) { s.style.setProperty('--dx', `${to.left - r.left - r.width + 60}px`); s.style.setProperty('--dy', `${to.top - r.top - r.height / 2 + 10}px`); }
-      s.style.animationDelay = `${i * 90}ms`;
-      document.body.appendChild(s);
-      setTimeout(() => s.remove(), 1400 + i * 90);
-    }
+  // Fejring: stjernen ved pointtallet lyser op og vokser
+  const glowUntil = {};
+  function glowStars(kidId, stars) {
+    glowUntil[kidId] = Date.now() + 1600;
+    document.querySelectorAll(`.ch-stars[data-kid="${CSS.escape(kidId)}"], .cm-kid[data-kid="${CSS.escape(kidId)}"] .cm-stars`).forEach((el) => {
+      el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+      if (el.classList.contains('ch-stars')) {
+        const plus = document.createElement('span');
+        plus.className = 'star-plus'; plus.textContent = `+${stars}`;
+        el.appendChild(plus); setTimeout(() => plus.remove(), 1500);
+      }
+    });
   }
+  function celebrate(kidId, stars) { glowStars(kidId, stars); }
 
   // Bekræftelse (ingen browser-popup på skærmen)
   function ask(text, okLabel = 'Ja') {
