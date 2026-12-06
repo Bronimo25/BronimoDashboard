@@ -1,4 +1,4 @@
-// Strøm: spotpris fra Energi Data Service (DayAheadPrices, 15 min) og eget forbrug målt via Homey.
+// Strøm: spotpris fra Energi Data Service (DayAheadPrices, 15 min) med elprisenligenu.dk som reserve, og eget forbrug målt via Homey.
 // Prisen er spotpris uden nettarif, afgifter og moms; et fast tillæg kan sættes under ⚙️.
 (() => {
   'use strict';
@@ -15,29 +15,63 @@
   const fmt = (n, dec = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: dec, minimumFractionDigits: dec });
   const priceOf = (dkkPerMwh) => { let ore = dkkPerMwh / 10 + Number(cfg.addOre || 0); if (cfg.vat) ore *= 1.25; return ore; };
 
-  async function loadPrices(force = false) {
-    if (!force && Date.now() - fetchedAt < 30 * 60 * 1000 && prices.length) return;
-    const today = new Date(); today.setHours(0, 0, 0, 0);
+  // Timepriser (DKK/MWh) ud fra 15-minutters eller timepriser: gennemsnit pr. time
+  function toHours(rows) {
+    const hours = new Map();
+    for (const [time, dkk] of rows) {
+      if (!isFinite(dkk)) continue;
+      const t = new Date(time); t.setMinutes(0, 0, 0);
+      const h = hours.get(t.getTime()) || { sum: 0, n: 0 };
+      h.sum += dkk; h.n += 1; hours.set(t.getTime(), h);
+    }
+    return [...hours.entries()].sort((a, b) => a[0] - b[0]).map(([k, h]) => ({ t: new Date(k), dkk: h.sum / h.n }));
+  }
+
+  // Kilde 1: Energi Data Service (Energinet)
+  async function fromEnerginet(today) {
     const url = 'https://api.energidataservice.dk/dataset/DayAheadPrices?' + new URLSearchParams({
       start: ymd(today), end: ymd(addDays(today, 2)), filter: JSON.stringify({ PriceArea: [cfg.area] }), sort: 'TimeDK asc', limit: '400',
     });
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(res.status);
-      const data = await res.json();
-      // 15-minutters priser lægges sammen til timepriser (gennemsnit)
-      const hours = new Map();
-      for (const r of data.records || []) {
-        const t = new Date(r.TimeDK); t.setMinutes(0, 0, 0);
-        const k = t.getTime();
-        const h = hours.get(k) || { sum: 0, n: 0 };
-        h.sum += r.DayAheadPriceDKK; h.n += 1; hours.set(k, h);
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Energinet svarede ${res.status}`);
+    const data = await res.json();
+    const rows = (data.records || []).map((r) => [r.TimeDK, Number(r.DayAheadPriceDKK)]);
+    if (!rows.length) throw new Error('Energinet havde ingen priser');
+    return toHours(rows);
+  }
+
+  // Kilde 2 (reserve): elprisenligenu.dk, samme spotpris i kr/kWh
+  async function fromElprisen(today) {
+    const day = async (d) => {
+      const url = `https://www.elprisenligenu.dk/api/v1/prices/${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_${cfg.area}.json`;
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.status === 404) return []; // morgendagens priser kommer først ved 13-tiden
+      if (!res.ok) throw new Error(`elprisenligenu svarede ${res.status}`);
+      return (await res.json()).map((r) => [r.time_start, Number(r.DKK_per_kWh) * 1000]);
+    };
+    const rows = [...(await day(today)), ...(await day(addDays(today, 1)))];
+    if (!rows.length) throw new Error('Ingen priser fra elprisenligenu');
+    return toHours(rows);
+  }
+
+  let priceError = '';
+  async function loadPrices(force = false) {
+    if (!force && Date.now() - fetchedAt < 30 * 60 * 1000 && prices && prices.length) return;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const errors = [];
+    for (const src of [fromEnerginet, fromElprisen]) {
+      try {
+        prices = await src(today);
+        fetchedAt = Date.now();
+        priceError = '';
+        return;
+      } catch (e) {
+        errors.push(e.message || String(e));
+        console.warn('Strømpris:', e);
       }
-      prices = [...hours.entries()].sort((a, b) => a[0] - b[0]).map(([k, h]) => ({ t: new Date(k), dkk: h.sum / h.n }));
-      fetchedAt = Date.now();
-    } catch {
-      if (!prices.length) prices = null;
     }
+    priceError = errors.join(' · ');
+    if (!prices || !prices.length) prices = null;
   }
 
   // Forbrug: gennemsnitlig effekt pr. time i dag, målt hver gang Homey aflæses.
@@ -102,7 +136,7 @@
     if (!el) return;
     const now = new Date();
     let priceHtml;
-    if (prices === null) priceHtml = '<div class="cal-empty">Kunne ikke hente strømpriser lige nu.</div>';
+    if (prices === null) priceHtml = `<div class="cal-empty">Kunne ikke hente strømpriser lige nu. <button type="button" class="pill-btn" id="priceRetry">↻ Prøv igen</button></div><div class="placeholder-note">${esc(priceError)}</div>`;
     else if (!prices.length) priceHtml = '<div class="cal-empty">Henter strømpriser…</div>';
     else {
       const cur = prices.find((p) => p.t.getTime() === new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()).getTime());
@@ -154,6 +188,9 @@
   $('#settingsBtn').addEventListener('click', fillSettings);
 
   window.Energy = { recordPower, render, loadPrices };
+  document.addEventListener('click', (e) => { if (e.target.closest('#priceRetry')) { prices = []; render(); loadPrices(true).then(render); } });
   loadPrices().then(render);
+  // Hvert kvarter, og hvert 2. minut så længe der ikke er priser
   setInterval(() => loadPrices().then(render), 15 * 60 * 1000);
+  setInterval(() => { if (prices === null) loadPrices(true).then(render); }, 2 * 60 * 1000);
 })();
