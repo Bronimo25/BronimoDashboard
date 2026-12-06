@@ -148,6 +148,64 @@
     return s + '</svg>';
   }
 
+  // Farve efter pris: grøn (billig) -> gul -> orange -> rød (dyr), ud fra dagens fordeling
+  const PRICE_COLORS = ['#2f9e6b', '#8cbf3f', '#e0b22e', '#ef8a2f', '#d9483b'];
+  const colorAt = (v, lo, hi) => {
+    const f = hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : 0;
+    return PRICE_COLORS[Math.round(f * (PRICE_COLORS.length - 1))];
+  };
+  // Mørkere udgave til tekst, så den kan læses på lys baggrund
+  const TEXT_COLORS = ['#1f7a50', '#557f16', '#9a7200', '#b8581a', '#b3332a'];
+  const textColorAt = (v, lo, hi) => TEXT_COLORS[PRICE_COLORS.indexOf(colorAt(v, lo, hi))];
+  const niceStep = (span) => { const raw = span / 4; const m = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * m).find((k) => k >= raw); };
+
+  // Trappelinje over priserne (kvarter eller time), farvet efter pris, med udfyldning under,
+  // lodret streg og prik for "nu" og et diskret grønt bånd ved de billigste 3 timer.
+  function priceChart(pts, { cur, bests, lo, hi }) {
+    const W = 1000, H = 240, padL = 44, padR = 8, padB = 26, padT = 12;
+    if (!pts.length) return '';
+    const t0 = pts[0].t.getTime(); const t1 = endOf(pts[pts.length - 1]).getTime();
+    const x = (t) => padL + ((t - t0) / (t1 - t0)) * (W - padL - padR);
+    const vmax = Math.max(...pts.map((p) => p.v)); const vmin = Math.min(0, ...pts.map((p) => p.v));
+    const step = niceStep(vmax - vmin || 1);
+    const top = Math.ceil(vmax / step) * step; const bot = Math.floor(vmin / step) * step;
+    const y = (v) => padT + (H - padT - padB) * (1 - (v - bot) / (top - bot));
+    const id = `pg${Math.random().toString(36).slice(2, 7)}`;
+    // Lodret gradient, så farven følger prisniveauet (samme skala som colorAt)
+    const stops = PRICE_COLORS.map((c, i) => {
+      const v = lo + ((hi - lo) * i) / (PRICE_COLORS.length - 1);
+      const off = Math.min(1, Math.max(0, (y(v) - padT) / (H - padT - padB)));
+      return { off, c };
+    }).sort((a, b) => a.off - b.off).map((st) => `<stop offset="${st.off.toFixed(3)}" stop-color="${st.c}"/>`).join('');
+    let d = '';
+    pts.forEach((p, i) => {
+      const xa = x(p.t.getTime()), xb = x(endOf(p).getTime()), yy = y(p.v);
+      d += `${i ? 'L' : 'M'}${xa.toFixed(1)},${yy.toFixed(1)}L${xb.toFixed(1)},${yy.toFixed(1)}`;
+    });
+    const base = y(Math.max(0, bot));
+    const area = `${d}L${x(t1).toFixed(1)},${base}L${x(t0).toFixed(1)},${base}Z`;
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart price-chart" role="img" aria-label="Strømpris ${cfg.res === 'hour' ? 'pr. time' : 'pr. kvarter'}">
+      <defs><linearGradient id="${id}c" gradientUnits="userSpaceOnUse" x1="0" y1="${padT}" x2="0" y2="${H - padB}">${stops}</linearGradient>
+      <linearGradient id="${id}f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient>
+      <mask id="${id}m"><rect x="0" y="0" width="${W}" height="${H}" fill="url(#${id}f)"/></mask></defs>`;
+    for (let v = bot; v <= top + 1e-9; v += step) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padL - 6}" y="${y(v) + 4}" class="axis" text-anchor="end">${fmt(v, step < 0.1 ? 2 : step < 1 ? 1 : 0)}</text>`;
+    bests.forEach((b) => { s += `<rect x="${x(b.from.getTime())}" y="${padT}" width="${x(b.to.getTime()) - x(b.from.getTime())}" height="${H - padT - padB}" class="cheap-band"/><rect x="${x(b.from.getTime())}" y="${H - padB - 4}" width="${x(b.to.getTime()) - x(b.from.getTime())}" height="4" rx="2" class="cheap-bar"/>`; });
+    s += `<path d="${area}" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${d}" fill="none" stroke="url(#${id}c)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    // Tidsakse 0:00 / 6:00 / 12:00 / 18:00
+    for (let t = new Date(t0); t.getTime() <= t1; t = new Date(t.getTime() + 6 * 3600000)) {
+      const lbl = t.getHours() === 0 && t.getTime() !== t0 && t.getTime() !== t1 ? t.toLocaleDateString(LOCALE, { weekday: 'short' }) : `${t.getHours()}:00`;
+      const anchor = t.getTime() === t0 ? 'start' : t.getTime() === t1 ? 'end' : 'middle';
+      s += `<line x1="${x(t.getTime())}" x2="${x(t.getTime())}" y1="${H - padB}" y2="${H - padB + 4}" class="grid"/><text x="${x(t.getTime())}" y="${H - 8}" class="axis" text-anchor="${anchor}">${esc(lbl)}</text>`;
+    }
+    if (cur) {
+      const nx = x(Date.now()); const ny = y(cur.v);
+      s += `<line x1="${nx}" x2="${nx}" y1="${padT}" y2="${H - padB}" class="now-line"/><circle cx="${nx}" cy="${ny}" r="9" fill="${colorAt(cur.v, lo, hi)}" opacity=".25"/><circle cx="${nx}" cy="${ny}" r="5" fill="${colorAt(cur.v, lo, hi)}" stroke="#fff" stroke-width="2"/>`;
+    }
+    // Usynlige felter med pris ved berøring/hover
+    pts.forEach((p) => { s += `<rect x="${x(p.t.getTime())}" y="${padT}" width="${Math.max(1, x(endOf(p).getTime()) - x(p.t.getTime()))}" height="${H - padT - padB}" fill="transparent"><title>${esc(p.label)}: ${kr(p.v)} kr/kWh</title></rect>`; });
+    return s + '</svg>';
+  }
+
   function render() {
     const el = $('#energy');
     if (!el) return;
@@ -164,24 +222,20 @@
       const bests = [bestToday, bestTomorrow].filter(Boolean);
       const span = (b) => (b.from.getMinutes() || b.to.getMinutes() ? `${hm(b.from)}–${hm(b.to)}` : `${String(b.from.getHours()).padStart(2, '0')}–${String(b.to.getHours()).padStart(2, '0')}`);
       const fact = (label, b) => (b ? `<div><span class="stat-label">${label}</span><b class="cheap">${span(b)}</b><span class="stat-sub">${kr(b.avg)} kr/kWh</span></div>` : '');
-      // Dyre timer: øverste fjerdedel af de viste priser
+      // Farveskala: 10 % billigste = grøn, 10 % dyreste = rød
       const sorted = prices.map((p) => priceOf(p.dkk)).sort((a, b) => a - b);
-      const dearFrom = sorted[Math.floor(sorted.length * 0.75)];
+      const lo = sorted[Math.floor(sorted.length * 0.1)]; const hi = sorted[Math.floor(sorted.length * 0.9)];
       const pts = prices.map((p) => ({
-        v: priceOf(p.dkk), t: p.t,
+        v: priceOf(p.dkk), t: p.t, mins: p.mins,
  label: `${p.t.toLocaleDateString(LOCALE, { weekday: 'short' })} kl. ${hm(p.t)}–${hm(endOf(p))}`,
         tick: p.t.getHours() % 6 === 0 && p.t.getMinutes() === 0 ? (p.t.getHours() === 0 ? p.t.toLocaleDateString(LOCALE, { weekday: 'short' }) : String(p.t.getHours())) : '',
       }));
+      const curV = cur ? priceOf(cur.dkk) : null;
       priceHtml = `<div class="energy-facts">
-          <div><span class="stat-label">Pris nu${cur ? ` (${hm(cur.t)}–${hm(endOf(cur))})` : ''}</span><b>${cur ? `${kr(priceOf(cur.dkk))} kr` : '–'}</b></div>
+          <div><span class="stat-label">Pris nu${cur ? ` (${hm(cur.t)}–${hm(endOf(cur))})` : ''}</span><b class="price-now" style="color:${cur ? textColorAt(curV, lo, hi) : 'inherit'}">${cur ? `${kr(curV)} <small>kr/kWh</small>` : '–'}</b></div>
           ${fact('Billigste 3 timer i dag', bestToday)}
           ${fact('Billigste 3 timer i morgen', bestTomorrow)}
-        </div>` + barChart(pts, {
-        unit: 'kr/kWh', dec: 2, ariaLabel: cfg.res === 'hour' ? 'Strømpris pr. time' : 'Strømpris pr. kvarter',
-        highlight: (p) => cur && p.t.getTime() === cur.t.getTime(),
-        mark: (p) => bests.some((b) => p.t >= b.from && p.t < b.to),
-        warn: (p) => p.v >= dearFrom,
-      });
+        </div>` + priceChart(pts, { cur: cur && { ...cur, v: curV }, bests, lo, hi });
     }
     const use = usageToday();
     const usePts = Array.from({ length: 24 }, (_, h) => ({ v: use[h] || 0, label: `Kl. ${String(h).padStart(2, '0')}`, tick: h % 6 === 0 ? String(h) : '', h }));

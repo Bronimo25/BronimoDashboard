@@ -599,3 +599,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .settings-actions .fee input { width: 9rem; }
 .pt-row.q { padding: 1px 0; font-size: .92rem; }
 .pt-row.q i { height: 10px; }
+.price-chart .now-line { stroke: #9aa3b5; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.price-chart .cheap-band { fill: #2f9e6b; opacity: .07; }
+.price-chart .cheap-bar { fill: #2f9e6b; }
+.energy-facts .price-now { font-size: 1.9rem; line-height: 1.1; }
+.energy-facts .price-now small { font-size: .9rem; font-weight: 600; }
