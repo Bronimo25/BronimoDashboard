@@ -8,6 +8,10 @@
   const COLORS = ['#d94f8f', '#2f6fe4', '#22a55a', '#c27c00', '#7c4dd9', '#e0662f'];
 
   let kids = []; let tasks = []; let rewards = []; let done = []; let balance = {};
+  let history = []; // afkrydsninger før i dag (til streaks og badges)
+  const STREAK_EVERY = 7; const STREAK_BONUS = 5; // bonusstjerner for hver 7. dag i træk
+  const BONUS_TITLE = 'Bonus'; const STREAK_TITLE = 'Streak-bonus';
+  const SOUND_KEY = 'bronimo.chores.sound';
   let me = null;
   let status = 'Henter opgaver…';
 
@@ -23,6 +27,81 @@
     return rs.find((r) => r.cost > s) || rs[rs.length - 1] || null;
   }
 
+  // Sparemål: barnets valgte belønning, ellers den næste de ikke har råd til
+  function goalOf(kid) {
+    const g = kid.goal_reward_id && rewards.find((r) => r.id === kid.goal_reward_id && r.active && forKid(r, kid));
+    return g || nextReward(kid);
+  }
+
+  /* ---------- Streaks og badges (regnes ud fra chores_done) ---------- */
+  const addDays = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+  const dowOf = (day) => ((new Date(`${day}T12:00:00`).getDay() + 6) % 7) + 1;
+  const localDay = (ts) => new Date(ts).toLocaleDateString('sv-SE');
+  const isInternal = (t) => !t.active && (t.title === BONUS_TITLE || t.title === STREAK_TITLE);
+
+  function statsOf(kid) {
+    const today = todayStr();
+    const rows = history.filter((d) => d.kid_id === kid.id).concat(done.filter((d) => d.kid_id === kid.id));
+    const byDay = new Map();
+    rows.forEach((d) => { if (!byDay.has(d.day)) byDay.set(d.day, new Set()); byDay.get(d.day).add(d.task_id); });
+    let start = kid.created_at ? localDay(kid.created_at) : today;
+    rows.forEach((d) => { if (d.day < start) start = d.day; });
+    const status = (day) => {
+      const dow = dowOf(day);
+      const sched = tasks.filter((t) => t.active && forKid(t, kid) && (!t.weekdays || !t.weekdays.length || t.weekdays.includes(dow)) && (!t.created_at || localDay(t.created_at) <= day));
+      if (!sched.length) return 'skip';
+      const got = byDay.get(day);
+      return got && sched.every((t) => got.has(t.id)) ? 'ok' : 'miss';
+    };
+    // Nuværende streak: i dag tæller med, når alt er klaret, men bryder ikke streaken før dagen er omme
+    let streak = status(today) === 'ok' ? 1 : 0;
+    for (let d = addDays(today, -1); d >= start; d = addDays(d, -1)) {
+      const st = status(d); if (st === 'miss') break; if (st === 'ok') streak++;
+    }
+    let best = 0; let run = 0;
+    for (let d = start; d <= today; d = addDays(d, 1)) {
+      const st = status(d);
+      if (st === 'ok') best = Math.max(best, ++run); else if (st === 'miss' && d < today) run = 0;
+    }
+    const perTask = {}; let morning = 0; let earned = 0;
+    rows.forEach((d) => {
+      perTask[d.task_id] = (perTask[d.task_id] || 0) + 1;
+      earned += Number(d.stars) || 0;
+      if (d.created_at && new Date(d.created_at).getHours() < 8) morning++;
+    });
+    return { streak, best, perTask, morning, earned, total: rows.length };
+  }
+
+  const TIERS = [[10, 'bronze'], [25, 'silver'], [50, 'gold'], [100, 'diamond']];
+  function badgesOf(kid, st = statsOf(kid)) {
+    const list = [];
+    const add = (key, emoji, title, have, need, tier = '') => list.push({ key, emoji, title, have: Math.min(have, need), need, got: have >= need, tier });
+    add('first', '⭐', 'Første opgave', st.total, 1);
+    [[3, '🔥', '3 dage i træk', 'bronze'], [7, '🏆', 'En hel uge i træk', 'silver'], [14, '🚀', '14 dage i træk', 'gold'], [30, '👑', 'Månedsmester', 'diamond']]
+      .forEach(([n, e, t, tier]) => add(`streak${n}`, e, t, st.best, n, tier));
+    add('morning', '🌅', 'Morgenhelt: 10 opgaver før kl. 8', st.morning, 10, 'gold');
+    [[100, '💯', 'Stjernesamler: 100 ⭐ optjent', 'silver'], [500, '💎', 'Stjernekonge: 500 ⭐ optjent', 'diamond']]
+      .forEach(([n, e, t, tier]) => add(`earned${n}`, e, t, st.earned, n, tier));
+    tasks.filter((t) => !isInternal(t) && forKid(t, kid)).forEach((t) => {
+      const n = st.perTask[t.id] || 0;
+      const i = TIERS.findIndex(([need]) => n < need);
+      const reached = i === -1 ? TIERS.length : i;
+      if (reached > 0) add(`task${t.id}-${TIERS[reached - 1][0]}`, t.emoji, `${TIERS[reached - 1][0]} × ${t.title}`, n, TIERS[reached - 1][0], TIERS[reached - 1][1]);
+      if (reached < TIERS.length && (reached > 0 || n > 0)) add(`task${t.id}-${TIERS[reached][0]}`, t.emoji, `${TIERS[reached][0]} × ${t.title}`, n, TIERS[reached][0], TIERS[reached][1]);
+    });
+    return list;
+  }
+
+  async function loadHistory() {
+    const day = todayStr(); let all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb().from('chores_done').select('task_id,kid_id,day,stars,created_at').lt('day', day).order('day').range(from, from + 999);
+      if (error) { console.warn('Opgavehistorik:', error.message); return; }
+      all = all.concat(data); if (data.length < 1000) break;
+    }
+    history = all; render();
+  }
+
   async function loadAll() {
     window.Dash.cardStatus('chores', 'loading');
     const day = todayStr();
@@ -30,7 +109,7 @@
       sb().from('chores_kids').select('*').order('position'),
       sb().from('chores_tasks').select('*').order('position'),
       sb().from('chores_rewards').select('*').order('position'),
-      sb().from('chores_done').select('id,task_id,kid_id,day,stars').eq('day', day),
+      sb().from('chores_done').select('id,task_id,kid_id,day,stars,created_at').eq('day', day),
       sb().from('chores_balance').select('*'),
     ]);
     const err = [k, t, r, d, b].find((x) => x.error);
@@ -55,11 +134,21 @@
     el.innerHTML = kids.map((kid) => {
       const ts = todaysTasks(kid);
       const n = ts.filter((t) => isDone(t, kid)).length;
+      const st = statsOf(kid); const g = goalOf(kid); const s = starsOf(kid);
+      const pct = g ? Math.min(100, Math.round((s / g.cost) * 100)) : 0;
       return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(kid.color)}">
-        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span><span class="cm-stars">⭐ <b>${starsOf(kid)}</b></span><span class="cm-count">${n}/${ts.length}</span></div>
+        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${flame(st.streak, 'cm-flame')}<span class="cm-stars">⭐ <b>${s}</b></span><span class="cm-count">${n}/${ts.length}</span></div>
+        ${g ? `<div class="cm-goal${s >= g.cost ? ' ready' : ''}"><div class="cm-bar"><i style="width:${pct}%"></i></div><span>${esc(g.emoji)} ${Math.min(s, g.cost)}/${g.cost}</span></div>` : ''}
         <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}"><span class="cm-emoji">${esc(t.emoji)}</span><span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
       </div>`;
     }).join('');
+  }
+
+  // Flammen vokser med antal dage i træk
+  function flame(n, cls) {
+    if (!n) return '';
+    const size = 1 + Math.min(n, 30) / 30 * 0.9;
+    return `<span class="${cls}${n >= STREAK_EVERY ? ' hot' : ''}" style="--fs:${size.toFixed(2)}" title="${n} ${n === 1 ? 'dag' : 'dage'} i træk med alle opgaver"><span class="fl">🔥</span><b>${n}</b></span>`;
   }
 
   /* ---------- Fanen Opgaver ---------- */
@@ -70,15 +159,26 @@
     el.innerHTML = kids.map((kid) => {
       const s = starsOf(kid);
       const ts = todaysTasks(kid);
-      const nr = nextReward(kid);
+      const nr = goalOf(kid); const st = statsOf(kid);
+      const chosen = nr && kid.goal_reward_id === nr.id;
       const pct = nr ? Math.min(100, Math.round((s / nr.cost) * 100)) : 0;
-      const goal = nr ? (s >= nr.cost ? `Klar til ${esc(nr.emoji)} ${esc(nr.title)}!` : `${nr.cost - s} ⭐ til ${esc(nr.emoji)} ${esc(nr.title)}`) : 'Ingen belønninger endnu';
+      const goal = nr ? (s >= nr.cost ? `Klar til ${esc(nr.emoji)} ${esc(nr.title)}!` : `<b>${s} af ${nr.cost} ⭐</b> · ${esc(nr.emoji)} ${esc(nr.title)}`) : 'Ingen belønninger endnu';
+      const toNext = st.streak % STREAK_EVERY;
+      const streakTxt = st.streak
+        ? `${st.streak} ${st.streak === 1 ? 'dag' : 'dage'} i træk · ${toNext === 0 && allDoneToday(kid) ? `+${STREAK_BONUS} ⭐ bonus i dag!` : `${STREAK_EVERY - toNext} ${STREAK_EVERY - toNext === 1 ? 'dag' : 'dage'} til +${STREAK_BONUS} ⭐ bonus`}`
+        : `Klar alle opgaver i dag og start en streak · +${STREAK_BONUS} ⭐ for ${STREAK_EVERY} dage i træk`;
+      const badges = badgesOf(kid, st);
+      const got = badges.filter((b) => b.got);
+      const next = badges.filter((b) => !b.got).sort((a, b) => b.have / b.need - a.have / a.need).slice(0, 3);
       return `<section class="ch-kid" style="--c:${esc(kid.color)}">
         <header class="ch-head">
           <div class="ch-name">${esc(kid.emoji)} ${esc(kid.name)}</div>
           <div class="ch-stars${(glowUntil[kid.id] || 0) > Date.now() ? ' bump' : ''}" data-kid="${esc(kid.id)}">⭐ <b>${s}</b></div>
         </header>
-        <div class="ch-goal"><div class="ch-bar"><i style="width:${pct}%"></i></div><span>${goal}</span></div>
+        <div class="ch-streak${st.streak ? '' : ' cold'}">${flame(st.streak, 'ch-flame') || '<span class="ch-flame cold"><span class="fl">🔥</span></span>'}<span>${streakTxt}</span></div>
+        <button type="button" class="ch-goal${nr && s >= nr.cost ? ' ready' : ''}" data-goal="${esc(kid.id)}">
+          <span class="ch-goal-top"><span>${chosen ? '🎯 Sparemål' : '🎯 Næste belønning'}</span><span class="ch-goal-pick">Skift mål</span></span>
+          <div class="ch-bar"><i style="width:${pct}%"></i></div><span>${goal}</span></button>
         <div class="ch-sub">I dag · ${ts.filter((t) => isDone(t, kid)).length} af ${ts.length}</div>
         ${ts.length && ts.every((t) => isDone(t, kid)) ? '<div class="ch-alldone">🎉 Alle opgaver klaret i dag. Godt gået!</div>' : ''}
         <div class="ch-tasks">${ts.map((t) => {
@@ -89,7 +189,10 @@
         }).join('') || '<div class="cal-empty">Ingen opgaver i dag 🎉</div>'}</div>
         <div class="ch-sub">Belønninger</div>
         <div class="ch-rewards">${kidRewards(kid).map((r) => `<button class="ch-reward${s >= r.cost ? ' ready' : ''}" data-reward="${esc(r.id)}" data-kid="${esc(kid.id)}" ${s >= r.cost ? '' : 'disabled'}>
-            <span class="ch-emoji">${esc(r.emoji)}</span><span class="ch-title">${esc(r.title)}</span><span class="ch-pts">${r.cost} ⭐</span></button>`).join('') || '<div class="cal-empty">Tilføj belønninger under Rediger.</div>'}</div>
+            <span class="ch-emoji">${esc(r.emoji)}</span><span class="ch-title">${esc(r.title)}${kid.goal_reward_id === r.id ? ' 🎯' : ''}</span><span class="ch-pts">${r.cost} ⭐</span></button>`).join('') || '<div class="cal-empty">Tilføj belønninger under Rediger.</div>'}</div>
+        <div class="ch-sub">Badges · ${got.length}</div>
+        <div class="ch-badges">${got.map((b) => `<span class="badge ${b.tier}" title="${esc(b.title)}"><span class="bd-emoji">${esc(b.emoji)}</span><span class="bd-title">${esc(b.title)}</span></span>`).join('')}${
+          next.map((b) => `<span class="badge locked" title="${esc(b.title)}"><span class="bd-emoji">${esc(b.emoji)}</span><span class="bd-title">${esc(b.title)}</span><span class="bd-prog"><i style="width:${Math.round(b.have / b.need * 100)}%"></i></span><span class="bd-num">${b.have}/${b.need}</span></span>`).join('')}</div>
       </section>`;
     }).join('');
   }
@@ -102,16 +205,32 @@
     const key = `${taskId}|${kidId}`;
     if (busy.has(key)) return; busy.add(key);
     const t = tasks.find((x) => x.id === taskId);
+    const kid = kids.find((x) => x.id === kidId);
     const existing = done.find((d) => d.task_id === taskId && d.kid_id === kidId);
+    const before = kid ? new Set(badgesOf(kid).filter((b) => b.got).map((b) => b.key)) : new Set();
+    const wasAll = kid ? allDoneToday(kid) : false;
     try {
       if (existing) {
         done = done.filter((d) => d !== existing); balance[kidId] = (balance[kidId] || 0) - existing.stars; render();
         const { error } = await sb().from('chores_done').delete().eq('id', existing.id);
         if (error) throw error;
+        if (wasAll && kid && !allDoneToday(kid)) await removeStreakBonus(kid);
       } else {
         const row = { task_id: taskId, kid_id: kidId, day: todayStr(), stars: t ? t.stars : 1, created_by: me && me.displayName };
-        done.push({ ...row, id: 'tmp' }); balance[kidId] = (balance[kidId] || 0) + row.stars; render();
+        done.push({ ...row, id: 'tmp', created_at: new Date().toISOString() }); balance[kidId] = (balance[kidId] || 0) + row.stars; render();
         celebrate(kidId, row.stars);
+        if (kid) {
+          const msgs = [];
+          let party = false;
+          if (!wasAll && allDoneToday(kid)) {
+            const n = statsOf(kid).streak;
+            party = true;
+            msgs.push(n > 1 ? `🎉 Alle opgaver klaret! 🔥 ${n} dage i træk` : '🎉 Alle opgaver klaret i dag!');
+            if (n > 0 && n % STREAK_EVERY === 0 && await addStreakBonus(kid)) msgs.push(`🔥 ${n} dage i træk: +${STREAK_BONUS} ⭐ bonus!`);
+          }
+          badgesOf(kid).filter((b) => b.got && !before.has(b.key)).forEach((b) => msgs.push(`🏅 Ny badge: ${b.emoji} ${b.title}`));
+          if (msgs.length) { confetti(kid.color); toast(kid, msgs); } else if (party) confetti(kid.color);
+        }
         const { data, error } = await sb().from('chores_done').insert(row).select('id').single();
         if (error) throw error;
         const d = done.find((x) => x.id === 'tmp' && x.task_id === taskId && x.kid_id === kidId); if (d) d.id = data.id;
@@ -135,6 +254,118 @@
     });
   }
   function celebrate(kidId, stars) { glowStars(kidId, stars); }
+  const allDoneToday = (kid) => { const ts = todaysTasks(kid); return ts.length > 0 && ts.every((t) => isDone(t, kid)); };
+
+  // Bonusstjerner for hver 7. dag i træk gemmes som afkrydsning af en skjult opgave
+  async function internalTask(title, emoji) {
+    let t = tasks.find((x) => x.title === title && !x.active);
+    if (t) return t;
+    const { data, error } = await sb().from('chores_tasks').insert({ title, emoji, stars: 1, active: false, position: 999 }).select().single();
+    if (error) { console.warn('Opgaver:', error.message); return null; }
+    tasks.push(data); return data;
+  }
+  async function addStreakBonus(kid) {
+    const t = await internalTask(STREAK_TITLE, '🔥'); if (!t) return false;
+    if (done.some((d) => d.task_id === t.id && d.kid_id === kid.id)) return false;
+    const row = { task_id: t.id, kid_id: kid.id, day: todayStr(), stars: STREAK_BONUS, created_by: 'Streak' };
+    done.push({ ...row, id: 'tmp-bonus' }); balance[kid.id] = starsOf(kid) + STREAK_BONUS; render();
+    const { data, error } = await sb().from('chores_done').insert(row).select('id').single();
+    if (error) { reload(); return false; }
+    const d = done.find((x) => x.id === 'tmp-bonus' && x.kid_id === kid.id); if (d) d.id = data.id;
+    setTimeout(() => glowStars(kid.id, STREAK_BONUS), 900);
+    return true;
+  }
+  async function removeStreakBonus(kid) {
+    const t = tasks.find((x) => x.title === STREAK_TITLE && !x.active); if (!t) return;
+    const ex = done.find((d) => d.task_id === t.id && d.kid_id === kid.id); if (!ex) return;
+    done = done.filter((d) => d !== ex); balance[kid.id] = starsOf(kid) - ex.stars; render();
+    await sb().from('chores_done').delete().eq('task_id', t.id).eq('kid_id', kid.id).eq('day', todayStr());
+  }
+
+  /* ---------- Konfetti, lyd og besked ---------- */
+  const soundOn = () => localStorage.getItem(SOUND_KEY) !== 'off';
+  function confetti(color) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const c = document.createElement('canvas'); c.className = 'confetti';
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+    document.body.appendChild(c);
+    const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+    const cols = [color || '#2f6fe4', '#ffc83c', '#22a55a', '#d94f8f', '#2f6fe4', '#ff8a3d', '#7c4dd9'];
+    const N = reduce ? 60 : 220; const W = innerWidth; const H = innerHeight;
+    const ps = Array.from({ length: N }, (_, i) => {
+      const left = i % 2 === 0;
+      return { x: left ? -10 : W + 10, y: H * (0.55 + Math.random() * 0.3), vx: (left ? 1 : -1) * (6 + Math.random() * 12), vy: -(12 + Math.random() * 16),
+        w: 8 + Math.random() * 10, h: 5 + Math.random() * 7, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, col: cols[i % cols.length], star: Math.random() < 0.18 };
+    });
+    const t0 = performance.now(); const DUR = reduce ? 1500 : 3600;
+    (function frame(now) {
+      const el = now - t0; ctx.clearRect(0, 0, W, H);
+      ctx.globalAlpha = el > DUR - 700 ? Math.max(0, (DUR - el) / 700) : 1;
+      ps.forEach((p) => {
+        p.vy += 0.45; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.col;
+        if (p.star) { ctx.font = `${p.w * 2}px sans-serif`; ctx.fillText('⭐', -p.w, p.w); } else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 1);
+        ctx.restore();
+      });
+      if (el < DUR) requestAnimationFrame(frame); else c.remove();
+    })(t0);
+    if (soundOn()) fanfare();
+  }
+  let audio = null;
+  function fanfare() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      const t = audio.currentTime;
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+        const o = audio.createOscillator(); const g = audio.createGain();
+        o.type = 'triangle'; o.frequency.value = f;
+        const s = t + i * 0.09; const len = i === 4 ? 0.7 : 0.22;
+        g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(0.16, s + 0.02); g.gain.exponentialRampToValueAtTime(0.001, s + len);
+        o.connect(g).connect(audio.destination); o.start(s); o.stop(s + len + 0.05);
+      });
+    } catch { /* ingen lyd */ }
+  }
+  let toastTimer = null;
+  function toast(kid, lines) {
+    let el = document.getElementById('choresToast');
+    if (!el) { el = document.createElement('div'); el.id = 'choresToast'; el.className = 'chores-toast'; document.body.appendChild(el); }
+    el.style.setProperty('--c', kid.color);
+    el.innerHTML = `<div class="ct-name">${esc(kid.emoji)} ${esc(kid.name)}</div>${lines.map((l) => `<div>${esc(l)}</div>`).join('')}`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
+    el.onclick = () => el.classList.remove('show');
+  }
+
+  /* ---------- Vælg sparemål ---------- */
+  function goalDialog() {
+    let d = document.getElementById('choresGoal');
+    if (d) return d;
+    d = document.createElement('dialog'); d.id = 'choresGoal'; d.className = 'settings goal-dialog';
+    d.innerHTML = '<div class="settings-inner"><div class="card-head"><h2 id="choresGoalTitle"></h2><button type="button" class="pill-btn" data-close>Luk</button></div><div class="goal-list" id="choresGoalList"></div></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', async (e) => {
+      if (e.target === d || e.target.closest('[data-close]')) { d.close(); return; }
+      const b = e.target.closest('[data-pick]'); if (!b) return;
+      const kid = kids.find((x) => x.id === d.dataset.kid); if (!kid) return;
+      const v = b.dataset.pick || null;
+      d.close(); kid.goal_reward_id = v; render();
+      const { error } = await sb().from('chores_kids').update({ goal_reward_id: v }).eq('id', kid.id);
+      if (error) { console.warn('Sparemål:', error.message); reload(); }
+    });
+    return d;
+  }
+  function pickGoal(kidId) {
+    const kid = kids.find((x) => x.id === kidId); if (!kid) return;
+    const d = goalDialog(); d.dataset.kid = kid.id;
+    const s = starsOf(kid);
+    d.querySelector('#choresGoalTitle').textContent = `🎯 Hvad sparer ${kid.name} op til?`;
+    d.querySelector('#choresGoalList').innerHTML = kidRewards(kid).map((r) => `<button type="button" class="goal-opt${kid.goal_reward_id === r.id ? ' on' : ''}" data-pick="${esc(r.id)}" style="--c:${esc(kid.color)}">
+        <span class="ch-emoji">${esc(r.emoji)}</span><span class="ch-title">${esc(r.title)}</span><span class="ch-pts">${Math.min(s, r.cost)} af ${r.cost} ⭐</span></button>`).join('')
+      + `<button type="button" class="goal-opt auto${kid.goal_reward_id ? '' : ' on'}" data-pick="" style="--c:${esc(kid.color)}"><span class="ch-emoji">⏭️</span><span class="ch-title">Intet fast mål: vis næste belønning</span></button>`;
+    d.showModal();
+  }
 
   // Bekræftelse (ingen browser-popup på skærmen)
   function ask(text, okLabel = 'Ja') {
@@ -155,7 +386,10 @@
     if (starsOf(kid) < r.cost) return;
     const ok = await ask(`Skal ${kid.name} have ${r.emoji} ${r.title}? Det koster ${r.cost} ⭐. En voksen trykker Ja.`, 'Ja, indløs');
     if (!ok) return;
-    balance[kidId] = starsOf(kid) - r.cost; render();
+    balance[kidId] = starsOf(kid) - r.cost;
+    const wasGoal = kid.goal_reward_id === r.id; if (wasGoal) kid.goal_reward_id = null;
+    render(); confetti(kid.color);
+    if (wasGoal) sb().from('chores_kids').update({ goal_reward_id: null }).eq('id', kid.id).then(({ error }) => { if (error) console.warn('Sparemål:', error.message); });
     const { error } = await sb().from('chores_redemptions').insert({ kid_id: kidId, reward_id: r.id, title: `${r.emoji} ${r.title}`, stars: r.cost, created_by: me && me.displayName });
     if (error) { console.warn('Indløs:', error.message); reload(); }
   }
@@ -163,6 +397,8 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest('.ch-task, .cm-task');
     if (t) { toggle(t.dataset.task, t.dataset.kid, t); return; }
+    const g = e.target.closest('[data-goal]');
+    if (g) { pickGoal(g.dataset.goal); return; }
     const r = e.target.closest('.ch-reward');
     if (r && !r.disabled) redeem(r.dataset.reward, r.dataset.kid);
   });
@@ -184,6 +420,13 @@
   const delBtn = (table, id, name) => `<button type="button" class="pill-btn ed-del" data-act="del" data-table="${table}" data-id="${id}" data-name="${esc(name)}">Slet</button>`;
 
   function renderEditor() {
+    let snd = document.getElementById('choresSound');
+    if (!snd) {
+      snd = document.createElement('button'); snd.type = 'button'; snd.id = 'choresSound'; snd.className = 'pill-btn';
+      $('#choresEditClose').before(snd);
+      snd.addEventListener('click', () => { localStorage.setItem(SOUND_KEY, soundOn() ? 'off' : 'on'); renderEditor(); if (soundOn()) fanfare(); });
+    }
+    snd.textContent = soundOn() ? '🔊 Lyd ved konfetti: til' : '🔇 Lyd ved konfetti: fra';
     $('#editTabs').innerHTML = Object.entries(EDIT_TABS).map(([k, v]) => `<button type="button" class="seg-btn${k === editTab ? ' active' : ''}" data-et="${k}">${v}</button>`).join('');
     let html = '';
     if (editTab === 'tasks') {
@@ -299,14 +542,14 @@
   render();
   window.Auth.onReady((user) => {
     me = user;
-    loadAll();
+    loadAll(); loadHistory();
     let ch = sb().channel('dashboard-chores');
     ['chores_kids', 'chores_tasks', 'chores_done', 'chores_rewards', 'chores_redemptions'].forEach((t) => {
       ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, reload);
     });
     ch.subscribe((s) => { if (s === 'SUBSCRIBED') loadAll(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadAll(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadHistory(); } });
     let day = todayStr();
-    setInterval(() => { if (todayStr() !== day) { day = todayStr(); loadAll(); } }, 60 * 1000); // ny dag = nye opgaver
+    setInterval(() => { if (todayStr() !== day) { day = todayStr(); loadAll(); loadHistory(); } }, 60 * 1000); // ny dag = nye opgaver
   });
 })();
