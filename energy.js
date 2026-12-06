@@ -74,7 +74,7 @@
   }
 
   // Simpelt søjlediagram i SVG (én akse). Søjler med 4px runde toppe, 2px mellemrum.
-  function barChart(points, { unit, dec, highlight, mark, ariaLabel }) {
+  function barChart(points, { unit, dec, highlight, mark, warn, ariaLabel }) {
     const W = 1000, H = 220, padL = 44, padB = 26, padT = 10;
     if (!points.length) return '';
     const max = Math.max(...points.map((p) => p.v), 0.0001);
@@ -89,7 +89,7 @@
       const x = padL + i * bw + 1;
       const y0 = y(Math.max(0, min)); const y1 = y(p.v);
       const top = Math.min(y0, y1); const h = Math.max(1, Math.abs(y0 - y1));
-      const cls = ['bar']; if (highlight && highlight(p)) cls.push('now'); if (mark && mark(p)) cls.push('mark');
+      const cls = ['bar']; if (highlight && highlight(p)) cls.push('now'); if (mark && mark(p)) cls.push('mark'); else if (warn && warn(p)) cls.push('dear');
       s += `<g class="hit"><rect x="${x}" y="${top}" width="${Math.max(1, bw - 2)}" height="${h}" rx="4" class="${cls.join(' ')}"/>
         <rect x="${x - 1}" y="${padT}" width="${bw}" height="${H - padT - padB}" fill="transparent"/><title>${esc(p.label)}: ${fmt(p.v, dec)} ${unit}</title></g>`;
       if (p.tick) s += `<text x="${x + bw / 2}" y="${H - 8}" class="axis" text-anchor="middle">${esc(p.tick)}</text>`;
@@ -107,6 +107,9 @@
     else {
       const cur = prices.find((p) => p.t.getTime() === new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()).getTime());
       const best = cheapest(prices, 3);
+      // Dyre timer: øverste fjerdedel af de viste priser
+      const sorted = prices.map((p) => priceOf(p.dkk)).sort((a, b) => a - b);
+      const dearFrom = sorted[Math.floor(sorted.length * 0.75)];
       const pts = prices.map((p) => ({
         v: priceOf(p.dkk), t: p.t,
         label: `${p.t.toLocaleDateString(LOCALE, { weekday: 'short' })} kl. ${String(p.t.getHours()).padStart(2, '0')}`,
@@ -119,6 +122,7 @@
         unit: 'øre/kWh', dec: 0, ariaLabel: 'Strømpris pr. time',
         highlight: (p) => cur && p.t.getTime() === cur.t.getTime(),
         mark: (p) => best && p.t >= best.from && p.t < best.to,
+        warn: (p) => p.v >= dearFrom,
       });
     }
     const use = usageToday();

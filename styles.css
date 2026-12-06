@@ -374,6 +374,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .chart .axis { fill: var(--muted); font-size: 13px; }
 .chart .bar { fill: #9dbdf2; }
 .chart .bar.mark { fill: #2f9e6b; }
+.chart .bar.dear { fill: #ee9a8f; }
 .chart .bar.now { fill: var(--accent); }
 .chart .hit:hover .bar { opacity: .8; }
 
