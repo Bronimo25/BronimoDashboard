@@ -51,16 +51,33 @@
   const itemHtml = (it) => `<li class="shop-item${it.checked ? ' done' : ''}${it.urgent ? ' urgent' : ''}" data-id="${esc(it.id)}">
       <span class="check">${it.checked ? '✓' : ''}</span>
       <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${esc(it.name)}</span>
-      ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${esc(storeEmoji(it.store))} ${esc(it.store)}</span>` : ''}
+      ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${storeIcon(it.store)} ${esc(it.store)}</span>` : ''}
       ${it.qty ? `<span class="shop-qty">${esc(it.qty)}</span>` : ''}</li>`;
-  const storeEmoji = (name) => { const st = stores.find((x) => x.name === name); return (st && st.emoji) || '🏪'; };
+  // Butikslogoer som i indkøbsappen: de kendte ligger i icons/stores (virker offline), andre hentes som favicon
+  // fra butikkens domæne. Kan logoet ikke hentes, vises butikkens emoji.
+  const BUNDLED_LOGOS = ['rema1000.dk', 'netto.dk', 'superbrugsen.dk', 'lidl.dk', 'foetex.dk', 'bilka.dk', 'jysk.dk', 'harald-nyborg.dk'];
+  const cleanDomain = (d) => String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '');
+  const logoSrc = (domain) => {
+    const d = cleanDomain(domain); if (!d) return '';
+    return BUNDLED_LOGOS.includes(d) ? `icons/stores/${d}.png` : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
+  };
+  function storeIcon(name) {
+    const st = stores.find((x) => x.name === name);
+    const emoji = (st && st.emoji) || '🏪';
+    const src = st ? logoSrc(st.domain) : '';
+    return src ? `<img class="slogo" src="${esc(src)}" alt="" loading="lazy" data-emoji="${esc(emoji)}">` : `<span class="semoji">${esc(emoji)}</span>`;
+  }
+  const logoFail = (img) => { const sp = document.createElement('span'); sp.className = 'semoji'; sp.textContent = img.dataset.emoji || '🏪'; img.replaceWith(sp); };
+  document.addEventListener('error', (e) => { if (e.target.matches && e.target.matches('img.slogo')) logoFail(e.target); }, true);
+  // Google sender en lille standard-globus, når en side ikke har et logo: vis emoji i stedet
+  document.addEventListener('load', (e) => { const t = e.target; if (t.matches && t.matches('img.slogo') && t.src.includes('s2/favicons') && t.naturalWidth <= 16) logoFail(t); }, true);
 
   async function loadAll() {
     window.Dash.cardStatus('shop', 'loading');
     const [l, i, c] = await Promise.all([
       sb().from('shopping_lists').select('id,name,icon,position').order('position'),
       sb().from('shopping_items').select('*'),
-      sb().from('shopping_categories').select('name,emoji,position').order('position'),
+      sb().from('shopping_categories').select('name,emoji,position,domain').order('position'),
     ]);
     if (l.error || i.error) {
       if (!items.length) status = 'Kunne ikke hente indkøbslisten.';
@@ -148,15 +165,30 @@
 
   function renderStores() {
     const st = stores.find((x) => x.name === pickStore);
-    $('#addStoreNote').innerHTML = st ? ` · handles i <b>${esc(st.emoji || '🏪')} ${esc(st.name)}</b>` : '';
+    $('#addStoreNote').innerHTML = st ? ` · handles i <b>${storeIcon(st.name)} ${esc(st.name)}</b>` : '';
     $('#addStores').innerHTML = `<span class="chips-label">Handles i:</span><button class="chip${pickStore === null ? ' active' : ''}" data-store="">Ingen bestemt</button>` +
-      stores.map((st) => `<button class="chip${pickStore === st.name ? ' active' : ''}" data-store="${esc(st.name)}">${esc(st.emoji || '🏪')} ${esc(st.name)}</button>`).join('');
+      stores.map((st) => `<button class="chip${pickStore === st.name ? ' active' : ''}" data-store="${esc(st.name)}">${storeIcon(st.name)} ${esc(st.name)}</button>`).join('');
   }
   function renderCats() {
     const base = [['ofte', '⭐ Ofte købt'], ['alle', 'Alle']];
     $('#addCats').innerHTML = base.concat(cats.map((c) => [c.name, `${c.emoji} ${c.name}`]))
       .map(([k, label]) => `<button class="chip${pickCat === k ? ' active' : ''}" data-cat="${esc(k)}">${esc(label)}</button>`).join('');
   }
+  // Sortering under "Ofte købt" og "Alle": mest købt, A–Å eller grupperet efter kategori (huskes på skærmen)
+  const SORT_KEY = 'bronimo.shop.sort';
+  let sortMode = localStorage.getItem(SORT_KEY) || 'mest';
+  const SORTS = [['mest', '🔥 Mest købt'], ['az', '🔤 A–Å'], ['kat', '🗂️ Kategori']];
+  function renderSort(show) {
+    const el = $('#addSort');
+    el.hidden = !show;
+    if (show) el.innerHTML = '<span class="chips-label">Sortér:</span>' + SORTS.map(([k, l]) => `<button class="chip${sortMode === k ? ' active' : ''}" data-sort="${k}">${l}</button>`).join('');
+  }
+  $('#addSort').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sort]'); if (!b) return;
+    sortMode = b.dataset.sort; localStorage.setItem(SORT_KEY, sortMode); renderGrid();
+    $('#addGrid').scrollTop = 0;
+  });
+
   function renderGrid() {
     const q = query.trim().toLowerCase();
     $('#addQuery').textContent = query;
@@ -168,15 +200,29 @@
     else if (pickCat !== 'alle') list = list.filter((c) => c.category === pickCat);
     // Varer der plejer at købes i den valgte butik kommer først
     const inStore = (c) => (pickStore && ((c.store_counts && c.store_counts[pickStore]) || c.last_store === pickStore) ? 1 : 0);
-    list = [...list].sort((a, b) => (inStore(b) - inStore(a)) || (b.favorite - a.favorite) || ((b.use_count || 0) - (a.use_count || 0)) || a.name.localeCompare(b.name, LOCALE)).slice(0, 120);
+    const sortable = !q && (pickCat === 'ofte' || pickCat === 'alle');
+    renderSort(sortable);
+    const mode = sortable ? sortMode : 'mest';
+    const byUse = (a, b) => (inStore(b) - inStore(a)) || (b.favorite - a.favorite) || ((b.use_count || 0) - (a.use_count || 0)) || a.name.localeCompare(b.name, LOCALE);
+    const byName = (a, b) => a.name.localeCompare(b.name, LOCALE);
+    list = [...list].sort(mode === 'az' ? byName : mode === 'kat' ? (a, b) => (catPos(a.category || 'Andet') - catPos(b.category || 'Andet')) || (a.category || 'Andet').localeCompare(b.category || 'Andet', LOCALE) || byUse(a, b) : byUse)
+      .slice(0, mode === 'mest' ? 120 : 400);
     let html = '';
     if (q && !catalog.some((c) => c.name_key === q)) {
       html += `<button class="prod new" data-new="1"><span class="prod-name">＋ Tilføj "${esc(query.trim())}"</span><span class="prod-cat">Ny vare${cats.some((c) => c.name === pickCat) ? ` · ${esc(pickCat)}` : ' · vælg evt. kategori først'}</span></button>`;
     }
+    let lastHead = null;
     html += list.map((c) => {
       const cat = catOf(c.category);
       const has = onList.has(c.name_key);
-      return `<button class="prod${has ? ' has' : ''}" data-key="${esc(c.name_key)}">
+      // Overskrift: kategori (Kategori) eller forbogstav (A–Å)
+      const headKey = mode === 'kat' ? (c.category || 'Andet') : mode === 'az' ? (c.name[0] || '#').toLocaleUpperCase(LOCALE) : null;
+      let head = '';
+      if (headKey !== null && headKey !== lastHead) {
+        lastHead = headKey;
+        head = `<div class="add-head">${mode === 'kat' ? `${esc(cat ? cat.emoji : '📦')} ${esc(headKey)}` : esc(headKey)}</div>`;
+      }
+      return head + `<button class="prod${has ? ' has' : ''}" data-key="${esc(c.name_key)}">
         <span class="prod-name">${esc(c.name)}</span>
         <span class="prod-cat">${has ? '✓ På listen' : `${esc(cat ? cat.emoji : '📦')} ${esc(c.category || 'Andet')}`}</span></button>`;
     }).join('');
@@ -220,7 +266,7 @@
       sb().from('shopping_stores').select('name,emoji,position').order('position'),
     ]);
     if (!c.error) catalog = c.data || [];
-    if (!s.error) stores = s.data || [];
+    if (!s.error) { stores = s.data || []; render(); }
   }
 
   $('#addOpen').addEventListener('click', () => {

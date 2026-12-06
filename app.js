@@ -206,7 +206,7 @@
     let html = '';
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
     html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm' : '')
-      .replace('</div></div>', `</div>${lightsOn.length ? '<button class="pill-btn stat-btn" id="allLightsOff">Sluk alt lys</button>' : ''}</div>`);
+      .replace('</div></div>', `</div>${lightsOn.length ? '<button type="button" class="power-btn" id="allLightsOff" aria-label="Sluk alt lys" title="Sluk alt lys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>' : lightsUndo ? '<button type="button" class="pill-btn undo-btn" id="lightsUndo">↶ Fortryd</button>' : ''}</div>`);
     html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag${mainMeters(devs).length ? '' : ' (målte enheder)'}` : '');
     if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', [outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '', src.label ? `inde: ${src.label}` : ''].filter(Boolean).join(' · '));
     html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn' : 'ok');
@@ -319,9 +319,18 @@
     renderHome();
   });
 
+  // Sluk alt lys med ét tryk på tænd/sluk-ikonet; "Fortryd" i 8 sekunder tænder de samme lamper igen.
+  let lightsUndo = null; let undoTimer = null;
   $('#homeOverview').addEventListener('click', async (e) => {
+    if (e.target.closest('#lightsUndo') && lightsUndo) {
+      const list = lightsUndo; lightsUndo = null; clearTimeout(undoTimer);
+      await Promise.all(list.map((d) => setOnOff(d, true)));
+      renderHome(); return;
+    }
     if (!e.target.closest('#allLightsOff')) return;
     const on = shownDevices().filter((d) => d.class === 'light' && val(d, 'onoff') === true && isToggle(d));
+    lightsUndo = on;
+    clearTimeout(undoTimer); undoTimer = setTimeout(() => { lightsUndo = null; renderHome(); }, 8000);
     await Promise.all(on.map((d) => setOnOff(d, false)));
     renderHome();
   });
