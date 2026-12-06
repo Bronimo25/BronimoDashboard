@@ -179,10 +179,35 @@
     if (!html) html = '<div class="cal-empty">Ingen varer her endnu.</div>';
     $('#addGrid').innerHTML = html;
   }
-  function toast(t) {
+  function toast(t, undo = null) {
     const el = $('#addToast');
-    el.textContent = t; el.classList.add('show');
-    clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 1800);
+    el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button type="button" class="toast-undo">Fortryd</button>' : ''}`;
+    el.classList.toggle('has-undo', !!undo);
+    el.classList.add('show');
+    toast.undo = undo;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.classList.remove('show'); toast.undo = null; }, undo ? 5000 : 1800);
+  }
+  $('#addToast').addEventListener('click', async (e) => {
+    if (!e.target.closest('.toast-undo') || !toast.undo) return;
+    const fn = toast.undo; toast.undo = null;
+    $('#addToast').classList.remove('show');
+    await fn();
+  });
+
+  // Fjern en vare, der står på listen (fx hvis man trykkede forkert). Kan fortrydes.
+  async function removeItem(it) {
+    items = items.filter((x) => x !== it);
+    recent.set(it.id, Date.now());
+    render(); renderGrid();
+    const { error } = await sb().from('shopping_items').delete().eq('id', it.id);
+    if (error) { items.push(it); render(); renderGrid(); toast('Kunne ikke fjerne varen'); return; }
+    toast(`Fjernet: ${it.name}`, async () => {
+      const row = { ...it };
+      items.push(row); recent.set(row.id, Date.now()); render(); renderGrid();
+      const { error: err } = await sb().from('shopping_items').insert(row);
+      if (err) { items = items.filter((x) => x !== row); render(); renderGrid(); toast('Kunne ikke lægge varen tilbage'); return; }
+      toast(`${row.name} er tilbage på listen`);
+    });
   }
 
   async function loadCatalog() {
@@ -214,6 +239,10 @@
     const b = e.target.closest('.prod'); if (!b) return;
     const name = b.dataset.new ? query : (catalog.find((c) => c.name_key === b.dataset.key) || {}).name;
     if (!name) return;
+    if (!b.dataset.new) {
+      const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === b.dataset.key);
+      if (existing) { removeItem(existing); return; }
+    }
     const newCat = b.dataset.new && cats.some((c) => c.name === pickCat) ? pickCat : undefined;
     const r = await addItem(name, { store: pickStore, category: newCat });
     if (!r) return;

@@ -582,3 +582,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .pt-row.high i { background: #ee9a8f; }
 .pt-row.now { font-weight: 700; color: var(--accent); }
 .pt-row.now i { background: var(--accent); }
+
+.add-toast.has-undo { pointer-events: auto; display: flex; align-items: center; gap: 16px; padding: 8px 8px 8px 24px; }
+.toast-undo { background: #fff; color: var(--text); border-radius: 999px; padding: 8px 18px; font-weight: 700; }
+.prod.has { position: relative; }
+.prod.has::after { content: '✕'; position: absolute; top: 8px; right: 10px; width: 1.6em; height: 1.6em; display: grid; place-items: center; border-radius: 50%; background: #dff3e6; color: var(--green); font-size: .85rem; font-weight: 700; }
