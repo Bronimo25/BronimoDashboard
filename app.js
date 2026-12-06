@@ -185,6 +185,20 @@
     renderPicker();
   });
 
+  // Størrelse på hele dashboardet, gemmes pr. skærm
+  const SCALE_KEY = 'bronimo.scale';
+  const applyScale = (v) => {
+    document.documentElement.style.setProperty('--scale', v / 100);
+    $('#scaleRange').value = v;
+    $('#scaleVal').textContent = `${v}%`;
+  };
+  applyScale(Number(localStorage.getItem(SCALE_KEY)) || 100);
+  $('#scaleRange').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    localStorage.setItem(SCALE_KEY, v);
+    applyScale(v);
+  });
+
   $('#logoutBtn').addEventListener('click', () => window.Auth.signOut());
 
   $('#devicePicker').addEventListener('change', () => {

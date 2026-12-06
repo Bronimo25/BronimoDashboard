@@ -22,10 +22,14 @@
 
   const MEAL_CAL = 'madplan';
   const isMeal = (ev) => ev.calendar.trim().toLowerCase() === MEAL_CAL;
+  // Kalendere med "tømning" eller "skrald" i navnet vises kun i affaldswidgetten.
+  const isWasteName = (n) => /tømning|skrald|affald/i.test(n);
+  const isWaste = (ev) => isWasteName(ev.calendar);
+  const special = (n) => n.trim().toLowerCase() === MEAL_CAL || isWasteName(n);
 
   function eventsOn(day, meals = false) {
     const next = addDays(day, 1);
-    return events.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !hidden.has(ev.calendar)) && (ev.allDay
+    return events.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !isWaste(ev) && !hidden.has(ev.calendar)) && (ev.allDay
       ? ev.s <= day && (ev.e > day || sameDay(ev.s, day))
       : ev.s < next && (ev.e > day || sameDay(ev.s, day))));
   }
@@ -34,7 +38,7 @@
   function render() {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const days = view === 'today' ? 1 : DAYS;
-    const cols = calendars.filter((c) => c.name.trim().toLowerCase() !== MEAL_CAL && !hidden.has(c.name));
+    const cols = calendars.filter((c) => !special(c.name) && !hidden.has(c.name));
     if (status || !cols.length) {
       $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Tryk på ⚙️.')}</div>`;
       $('#calendar').classList.remove('cal-cols');
@@ -65,6 +69,34 @@
         <div class="cal-col-body">${body}</div></div>`;
     }).join('');
     renderMeals(today);
+    renderWaste(today);
+  }
+
+  // Affald: næste tømning (og den efter) fra tømningskalenderen.
+  function renderWaste(today) {
+    const el = $('#waste');
+    const byDay = new Map();
+    events.filter(isWaste).forEach((e) => {
+      const d = new Date(e.s); d.setHours(0, 0, 0, 0);
+      if (d < today) return;
+      const k = d.getTime();
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(e.title);
+    });
+    const next = [...byDay.keys()].sort((a, b) => a - b).slice(0, 2);
+    if (!next.length) { el.hidden = !calendars.some((c) => isWasteName(c.name)); el.innerHTML = '<div class="waste-when">Ingen tømning de næste 30 dage</div>'; return; }
+    el.hidden = false;
+    const label = (k) => {
+      const d = new Date(k); const diff = Math.round((k - today) / 86400000);
+      return diff === 0 ? 'I dag' : diff === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' }));
+    };
+    const soon = Math.round((next[0] - today) / 86400000) <= 1;
+    el.classList.toggle('soon', soon);
+    el.innerHTML = `<div class="waste-icon">🗑️</div><div class="waste-text">
+        <div class="waste-when">Næste tømning · <b>${esc(label(next[0]))}</b></div>
+        <div class="waste-what">${byDay.get(next[0]).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('')}</div>
+        ${next[1] ? `<div class="waste-later">Derefter ${esc(label(next[1]).toLowerCase())}: ${esc(byDay.get(next[1]).join(', '))}</div>` : ''}
+      </div>`;
   }
 
   // Madplan: én heldagsbegivenhed pr. dag i kalenderen "Madplan"; titlen er dagens ret.
@@ -96,7 +128,7 @@
 
   async function load() {
     try {
-      const data = await call({ path: `kalender?days=${DAYS + 1}` });
+      const data = await call({ path: 'kalender?days=31' }); // 31 dage, så næste tømning altid er med
       if (!data.configured) {
         events = []; calendars = [];
         status = 'Kalenderen er ikke sat op endnu. Tryk på ⚙️ for at forbinde iCloud.';
@@ -119,7 +151,7 @@
 
   function renderPicker() {
     $('#calPickerWrap').hidden = !calendars.length;
-    $('#calPicker').innerHTML = calendars.filter((c) => c.name.trim().toLowerCase() !== MEAL_CAL).map((c) => `<label class="pick">
+    $('#calPicker').innerHTML = calendars.filter((c) => !special(c.name)).map((c) => `<label class="pick">
       <input type="checkbox" value="${esc(c.name)}"${hidden.has(c.name) ? '' : ' checked'}>
       <span><span class="cal-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</span></label>`).join('');
   }
