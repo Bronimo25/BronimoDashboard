@@ -3,7 +3,7 @@
 Familiedashboard til en 27" touchskærm (liggende, fuldskærm). Statisk HTML/CSS/JS som PWA, klar til GitHub Pages.
 
 ## Felter
-- **Familiens kalender** – iCloud-kalendere (ICS) hentet via Supabase-funktionen `kalender`
+- **Familiens kalender** – iCloud-kalendere via CalDAV gennem Supabase-funktionen `kalender`
 - **Madplan** – ugens retter, dagens ret fremhævet (pladsholderdata)
 - **Indkøb** – live-synk med indkøbsappen (Supabase `shopping_*`, Realtime)
 - **Smart home** – lys og enheder fra Homey Pro via den lokale API (eksempeldata indtil Homey er sat op)
@@ -27,9 +27,6 @@ Hele dashboardet ligger bag Supabase-login (projektet `budgetoverblik`). Kun e-m
 Bemærk: GitHub Pages er offentligt, så sidens kode kan ses af alle. Data (kalender, indkøb) og hemmeligheder kræver login.
 
 ## Kalender
-`supabase/functions/kalender` henter ICS-links fra hemmeligheden `KALENDER_FEEDS`, én kalender pr. linje:
-```
-Familie|#4ade80|webcal://p123-caldav.icloud.com/published/2/...
-Rune|#f472b6|webcal://...
-```
-Funktionen svarer kun brugere i `allowed_users`, udfolder gentagelser og cacher i 5 minutter.
+`supabase/functions/kalender` taler CalDAV med iCloud. Apple-ID og en app-specifik adgangskode (appleid.apple.com → Log ind og sikkerhed → App-specifikke adgangskoder) indtastes på dashboardet under ⚙️.
+De gemmes krypteret i Supabase Vault via `kalender_set_credentials()` (se `supabase/migrations`), som kun edge-funktionen (service_role) kan kalde. Adgangskoden sendes aldrig tilbage til browseren.
+Funktionen svarer kun brugere i `allowed_users` og cacher i 5 minutter. Hvilke kalendere der vises vælges pr. skærm.

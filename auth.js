@@ -30,9 +30,9 @@
       msg(error ? 'Kunne ikke tjekke adgang. Prøv igen.' : 'Den konto har ikke adgang til dashboardet.');
       return;
     }
-    const { data: me } = await sb.from('allowed_users').select('display_name').eq('email', session.user.email).maybeSingle();
+    const { data: name } = await sb.rpc('my_display_name');
     const first = !current;
-    current = { user: session.user, displayName: (me && me.display_name) || session.user.email };
+    current = { user: session.user, displayName: name || session.user.email };
     overlay.hidden = true;
     document.body.classList.remove('locked');
     if (first) listeners.forEach((fn) => fn(current));

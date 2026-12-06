@@ -90,6 +90,23 @@
         <span class="hint" id="accountInfo"></span>
         <button type="button" class="pill-btn" id="logoutBtn">Log ud</button>
       </div>
+      <h3>Apple-kalender</h3>
+      <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
+      <label>Apple-ID
+        <input id="calUser" type="text" inputmode="email" placeholder="navn@icloud.com" spellcheck="false" autocomplete="off">
+      </label>
+      <label>App-specifik adgangskode
+        <input id="calPass" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" spellcheck="false" autocomplete="new-password">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="calSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="calClear">Fjern</button>
+      </div>
+      <div class="settings-status" id="calMsg"></div>
+      <div id="calPickerWrap" hidden>
+        <p class="hint">Vælg hvilke kalendere der vises på skærmen.</p>
+        <div class="device-picker" id="calPicker"></div>
+      </div>
       <h3>Homey Pro</h3>
       <p class="hint">Oplysningerne gemmes kun i denne skærms browser og sendes kun til din Homey.</p>
       <label>IP-adresse på Homey

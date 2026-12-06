@@ -252,3 +252,4 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .shop-item.urgent .shop-name { color: var(--amber); }
 .shop-item.flash { background: var(--card-2); border-radius: 12px; }
 .event-loc { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
+.cal-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 10px; vertical-align: middle; }
