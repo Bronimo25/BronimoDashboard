@@ -54,7 +54,7 @@
   const demoZones = { z0: { name: 'Hjem', parent: null }, z1: { name: 'Stue', parent: 'z0' }, z2: { name: 'Køkken', parent: 'z0' }, z3: { name: 'Soveværelse', parent: 'z0' }, z4: { name: 'Udenfor', parent: 'z0' } };
   const dv = (id, name, zone, cls, caps) => ({ id, name, zone, class: cls, available: true, capabilitiesObj: Object.fromEntries(Object.entries(caps).map(([k, v]) => [k, { value: v, setable: ['onoff', 'dim', 'target_temperature'].includes(k) }])) });
   const demoDevices = Object.fromEntries([
-    dv('d1', 'Loftlampe', 'z1', 'light', { onoff: true, dim: 0.7 }),
+    { ...dv('d1', 'Loftlampe', 'z1', 'light', { onoff: true, dim: 0.7 }), energyObj: { approximation: { usageOn: 60, usageOff: 0.5 } } },
     dv('d2', 'Sofalampe', 'z1', 'light', { onoff: true, dim: 0.4 }),
     dv('d3', 'TV-stik', 'z1', 'socket', { onoff: true, measure_power: 86, meter_power: 412.3 }),
     dv('d4', 'Klima stue', 'z1', 'sensor', { measure_temperature: 21.6, measure_humidity: 44, measure_battery: 81 }),
@@ -128,6 +128,7 @@
     if (val(d, 'measure_humidity') != null) parts.push(st('💧', `${fmt(val(d, 'measure_humidity'), 0)}%`, 'Luftfugtighed'));
     if (val(d, 'measure_co2') != null) parts.push(st('🫧', `${fmt(val(d, 'measure_co2'), 0)}`, 'CO₂ (ppm)'));
     if (val(d, 'measure_power') != null && (!on || on.value)) parts.push(st('⚡', `${fmt(val(d, 'measure_power'), 0)} W`, 'Strøm'));
+    else if (approxPower(d) && (!on || on.value)) parts.push(st('⚡', `≈${fmt(approxPower(d), 0)} W`, 'Anslået strøm (watt angivet i Homey)'));
     if (val(d, 'measure_luminance') != null) parts.push(st('🔆', `${fmt(val(d, 'measure_luminance'), 0)} lx`, 'Lysstyrke'));
     if (val(d, 'windowcoverings_set') != null) parts.push(st('🪟', `${Math.round(val(d, 'windowcoverings_set') * 100)}%`, 'Gardin/persienne åben'));
     if (val(d, 'measure_pm25') != null) parts.push(st('🌫️', `${fmt(val(d, 'measure_pm25'), 0)}`, 'Partikler PM2.5 (µg/m³)'));
@@ -158,11 +159,32 @@
   const METER_KEYS = ['meter_power.imported', 'meter_power.consumed', 'meter_power.delivered', 'meter_power'];
   const meterOf = (d) => { for (const k of METER_KEYS) { const v = val(d, k); if (v != null && isFinite(v)) return Number(v); } return null; };
   const mainMeters = (devs) => devs.filter((d) => d.energy && d.energy.cumulative === true && (meterOf(d) != null || val(d, 'measure_power') != null));
+  // Anslået effekt for enheder uden egen måling, hvor der er angivet watt i Homey ("Strømforbrug når tændt/slukket"
+  // eller "Konstant strømforbrug"). Homey lægger det i energyObj.approximation og regner selv med lysstyrken.
+  const num = (v) => (v != null && v !== '' && isFinite(v) ? Number(v) : null);
+  function approxPower(d) {
+    if (val(d, 'measure_power') != null) return null;
+    const a = (d.energyObj && d.energyObj.approximation) || (d.energy && d.energy.approximation);
+    if (!a) return null;
+    if (num(a.usageConstant) != null) return num(a.usageConstant);
+    const on = val(d, 'onoff');
+    if (on == null) return null;
+    if (!on) return num(a.usageOff) || 0;
+    const w = num(a.usageOn);
+    if (w == null) return null;
+    const dim = val(d, 'dim');
+    return dim != null && isFinite(dim) ? w * Math.max(0, Math.min(1, dim)) : w;
+  }
   function powerNow(devs) {
     const main = mainMeters(devs).filter((d) => val(d, 'measure_power') != null);
-    const list = main.length ? main : devs.filter((d) => val(d, 'measure_power') != null && val(d, 'onoff') !== false);
-    return list.reduce((s, d) => s + Number(val(d, 'measure_power')), 0);
+    // Hovedmåleren måler hele huset, så anslåede lamper er allerede med i den
+    if (main.length) return main.reduce((s, d) => s + Number(val(d, 'measure_power')), 0);
+    return devs.reduce((s, d) => {
+      if (val(d, 'measure_power') != null) return s + (val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0);
+      return s + (approxPower(d) || 0);
+    }, 0);
   }
+  const hasPower = (d) => val(d, 'measure_power') != null || approxPower(d) != null;
 
   // Energi i dag: meter_power (kWh) er en tæller for hele enhedens levetid. Vi gemmer derfor hver
   // enheds målerstand første gang, den ses i dag, og lægger kun forbruget siden da sammen.
@@ -269,7 +291,7 @@
       homeyZones = zones || {};
       homeyError = '';
       const devs = Object.values(homeyDevices);
-      if (window.Energy && devs.some((d) => val(d, 'measure_power') != null)) {
+      if (window.Energy && devs.some(hasPower)) {
         window.Energy.recordPower(powerNow(devs));
       }
       cardStatus('homey', 'ok');
@@ -431,6 +453,13 @@
     return title + sparkline(Array.isArray(g.values) ? g.values : [], unit);
   }
 
+  function approxRow(d) {
+    const w = approxPower(d);
+    if (w == null) return '';
+    const a = (d.energyObj && d.energyObj.approximation) || (d.energy && d.energy.approximation) || {};
+    const how = num(a.usageConstant) != null ? `konstant ${fmt(num(a.usageConstant), 0)} W` : `${fmt(num(a.usageOn) || 0, 0)} W tændt${num(a.usageOff) ? `, ${fmt(num(a.usageOff), 1)} W slukket` : ''}`;
+    return `<div class="dv-row"><span>⚡</span><span>Anslået effekt</span><b>≈${fmt(w, w < 10 ? 1 : 0)} W</b><small>${esc(how)} (angivet i Homey)</small></div>`;
+  }
   function renderDevice() {
     const d = devicesNow()[openDevId];
     if (!d || !$('#detail').open) { openDevId = null; return; }
@@ -444,7 +473,7 @@
       const [icon, name] = CAP_NAMES[k] || CAP_NAMES[k.split('.')[0]] || ['•', c.title || k];
       const label = k.includes('.') && c.title ? c.title : name;
       return `<div class="dv-row"><span>${icon}</span><span>${esc(label)}</span><b>${capValue(k.split('.')[0], c)}</b><small>${esc(ago(c.lastUpdated))}</small></div>`;
-    }).join('');
+    }).join('') + approxRow(d);
     $('#detailTitle').innerHTML = `${iconOf(d)} ${esc(d.name)}`;
     $('#detailBody').innerHTML = `<div class="dt-sub">${sub}</div>${controlsHtml(d)}<div class="dv-grid"><div class="dv-rows">${rows || '<div class="dt-sub">Ingen værdier.</div>'}</div><div class="dv-graph">${graphHtml(d)}</div></div>`;
   }
