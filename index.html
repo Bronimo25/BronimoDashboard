@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Bronimo Home</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="clock">
+      <div id="time" class="time">--:--</div>
+      <div id="date" class="date"></div>
+    </div>
+    <div class="topbar-right">
+      <div class="weather" id="weather" title="Vejr (kommer senere)">
+        <span class="weather-icon">⛅</span><span class="weather-temp">--°</span>
+      </div>
+      <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card card-calendar" aria-labelledby="h-cal">
+      <div class="card-head">
+        <h2 id="h-cal">📅 Familiens kalender</h2>
+        <div class="seg">
+          <button class="seg-btn active" data-view="week">Uge</button>
+          <button class="seg-btn" data-view="today">I dag</button>
+        </div>
+      </div>
+      <div class="card-body" id="calendar"></div>
+      <div class="placeholder-note">Pladsholder · kobles på familiens kalender senere</div>
+    </section>
+
+    <section class="card card-meals" aria-labelledby="h-meals">
+      <div class="card-head"><h2 id="h-meals">🍽️ Madplan</h2></div>
+      <div class="card-body" id="meals"></div>
+      <div class="placeholder-note">Pladsholder · gemmes i Supabase senere</div>
+    </section>
+
+    <section class="card card-shopping" aria-labelledby="h-shop">
+      <div class="card-head">
+        <h2 id="h-shop">🛒 Indkøb</h2>
+        <button class="pill-btn" id="clearDone">Ryd købte</button>
+      </div>
+      <form class="add-row" id="addForm" autocomplete="off">
+        <input id="addInput" type="text" placeholder="Tilføj vare…" enterkeyhint="done">
+        <button type="submit" class="add-btn" aria-label="Tilføj">＋</button>
+      </form>
+      <ul class="card-body shop-list" id="shopping"></ul>
+      <div class="placeholder-note">Gemmes lokalt på skærmen indtil Supabase er koblet på</div>
+    </section>
+
+    <section class="card card-home" aria-labelledby="h-home">
+      <div class="card-head">
+        <h2 id="h-home">🏠 Smart home</h2>
+        <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
+      </div>
+      <div class="card-body home-grid" id="home"></div>
+      <div class="placeholder-note">Pladsholder · kobles på Homey Pro senere</div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
