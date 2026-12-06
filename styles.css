@@ -70,11 +70,10 @@ input { -webkit-user-select: text; user-select: text; }
   display: grid;
   gap: var(--gap);
   grid-template-columns: 1.6fr 1fr;
-  grid-template-rows: auto 1.7fr 1fr;
+  grid-template-rows: auto 1fr;
   grid-template-areas:
     "meals meals"
-    "cal   shop"
-    "home  shop";
+    "cal   shop";
 }
 .card-calendar { grid-area: cal; }
 .card-meals { grid-area: meals; }
@@ -195,7 +194,7 @@ input { -webkit-user-select: text; user-select: text; }
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1.3fr 1fr 1fr;
     grid-template-columns: 1fr 1fr; grid-template-rows: auto 1.3fr 1fr 1fr;
-    grid-template-areas: "meals meals" "cal cal" "home shop" "home shop";
+    grid-template-areas: "meals meals" "cal cal" "shop shop" "shop shop";
   }
 }
 
@@ -291,3 +290,14 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .scale-row { display: flex; align-items: center; gap: 14px; }
 .scale-row input[type=range] { flex: 1; accent-color: var(--accent); height: 40px; }
 .scale-row b { min-width: 4ch; text-align: right; }
+
+/* Faner */
+.tabs { display: flex; gap: 6px; background: var(--card); padding: 5px; border-radius: 999px; margin-left: 32px;
+  box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 4px 14px rgba(20,30,50,.05); }
+.tab { min-height: var(--touch); padding: 0 calc(22px * var(--scale)); border-radius: 999px; font-weight: 650; font-size: 1.1rem; color: var(--muted); }
+.tab.active { background: var(--accent); color: #fff; }
+.grid[data-tab="hjem"] .card-home { display: none; }
+.grid[data-tab="smarthome"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "home"; }
+.grid[data-tab="smarthome"] > .card:not(.card-home) { display: none; }
+.grid[data-tab="smarthome"] .home-grid { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); }
+.grid[data-tab="smarthome"] .device { min-height: 8rem; }

@@ -206,6 +206,20 @@
     Homey.save(homeyCfg);
   });
 
+  /* ---------- Faner ---------- */
+  let tabTimer;
+  function showTab(name) {
+    $('main.grid').dataset.tab = name;
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    clearTimeout(tabTimer);
+    if (name !== 'hjem') tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); // tilbage til Hjem efter 5 min
+    if (name === 'smarthome') refreshHomey();
+  }
+  $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) showTab(t.dataset.tab); });
+  document.addEventListener('pointerdown', () => {
+    if ($('main.grid').dataset.tab !== 'hjem') { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
+  });
+
   /* ---------- Fuldskærm og touch ---------- */
   $('#fullscreenBtn').addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen();
