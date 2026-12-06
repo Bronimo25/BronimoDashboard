@@ -185,11 +185,39 @@
     renderPicker();
   });
 
+  // Størrelse på hele dashboardet, gemmes pr. skærm
+  const SCALE_KEY = 'bronimo.scale';
+  const applyScale = (v) => {
+    document.documentElement.style.setProperty('--scale', v / 100);
+    $('#scaleRange').value = v;
+    $('#scaleVal').textContent = `${v}%`;
+  };
+  applyScale(Number(localStorage.getItem(SCALE_KEY)) || 100);
+  $('#scaleRange').addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    localStorage.setItem(SCALE_KEY, v);
+    applyScale(v);
+  });
+
   $('#logoutBtn').addEventListener('click', () => window.Auth.signOut());
 
   $('#devicePicker').addEventListener('change', () => {
     homeyCfg.selected = [...$('#devicePicker').querySelectorAll('input:checked')].map((i) => i.value);
     Homey.save(homeyCfg);
+  });
+
+  /* ---------- Faner ---------- */
+  let tabTimer;
+  function showTab(name) {
+    $('main.grid').dataset.tab = name;
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    clearTimeout(tabTimer);
+    if (name !== 'hjem') tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); // tilbage til Hjem efter 5 min
+    if (name === 'smarthome') refreshHomey();
+  }
+  $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) showTab(t.dataset.tab); });
+  document.addEventListener('pointerdown', () => {
+    if ($('main.grid').dataset.tab !== 'hjem') { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
   });
 
   /* ---------- Fuldskærm og touch ---------- */

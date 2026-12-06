@@ -11,6 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
+  <script>try{var s=localStorage.getItem("bronimo.scale");if(s)document.documentElement.style.setProperty("--scale",s/100)}catch(e){}</script>
 </head>
 <body class="locked">
   <div class="login" id="login" hidden>
@@ -28,6 +29,11 @@
       <div id="time" class="time">--:--</div>
       <div id="date" class="date"></div>
     </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="hjem">🏠 Hjem</button>
+      <button class="tab" data-tab="smarthome">💡 Smarthome</button>
+    </nav>
+    <div class="waste" id="waste" hidden></div>
     <div class="topbar-right">
       <div class="weather" id="weather" title="Vejr (kommer senere)">
         <span class="weather-icon">⛅</span><span class="weather-temp">--°</span>
@@ -37,7 +43,7 @@
     </div>
   </header>
 
-  <main class="grid">
+  <main class="grid" data-tab="hjem">
     <section class="card card-meals" aria-labelledby="h-meals">
       <div class="card-head"><h2 id="h-meals">🍽️ Madplan</h2></div>
       <div class="card-body" id="meals"></div>
@@ -89,6 +95,13 @@
       <div class="settings-actions">
         <span class="hint" id="accountInfo"></span>
         <button type="button" class="pill-btn" id="logoutBtn">Log ud</button>
+      </div>
+      <h3>Størrelse</h3>
+      <div class="scale-row">
+        <span class="hint">Mindre</span>
+        <input type="range" id="scaleRange" min="70" max="140" step="5" value="100">
+        <span class="hint">Større</span>
+        <b id="scaleVal">100%</b>
       </div>
       <h3>Apple-kalender</h3>
       <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
