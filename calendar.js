@@ -30,27 +30,40 @@
       : ev.s < next && (ev.e > day || sameDay(ev.s, day))));
   }
 
+  // Én kolonne pr. kalender ved siden af hinanden; hver kolonne viser dagene lodret.
   function render() {
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const days = view === 'today' ? 1 : DAYS;
-    let html = status ? `<div class="cal-empty">${esc(status)}</div>` : '';
-    for (let i = 0; i < days; i++) {
-      const d = addDays(today, i);
-      const list = eventsOn(d).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s));
-      const name = i === 0 ? 'I dag' : i === 1 ? 'I morgen'
-        : cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' }));
-      html += `<div class="cal-day${i === 0 ? ' today' : ''}"><div class="cal-day-name">${esc(name)}</div>`;
-      html += list.length ? list.map((e) => {
-        const time = e.allDay ? 'Hele dagen'
-          : sameDay(e.s, d) ? e.s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'Fortsat';
-        return `<div class="event" style="--c:${esc(e.color)}">
-          <span class="event-time">${esc(time)}</span>
-          <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span>
-          <span class="event-who">${esc(e.calendar)}</span></div>`;
-      }).join('') : '<div class="cal-empty">Ingen aftaler</div>';
-      html += '</div>';
+    const cols = calendars.filter((c) => c.name.trim().toLowerCase() !== MEAL_CAL && !hidden.has(c.name));
+    if (status || !cols.length) {
+      $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Tryk på ⚙️.')}</div>`;
+      $('#calendar').classList.remove('cal-cols');
+      renderMeals(today);
+      return;
     }
-    $('#calendar').innerHTML = html;
+    $('#calendar').classList.add('cal-cols');
+    $('#calendar').style.setProperty('--cols', cols.length);
+    $('#calendar').innerHTML = cols.map((cal) => {
+      let body = '';
+      for (let i = 0; i < days; i++) {
+        const d = addDays(today, i);
+        const list = eventsOn(d).filter((e) => e.calendar === cal.name).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s));
+        if (!list.length && i > 0) continue;
+        const name = i === 0 ? 'I dag' : i === 1 ? 'I morgen'
+          : cap(d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }));
+        body += `<div class="cal-day${i === 0 ? ' today' : ''}"><div class="cal-day-name">${esc(name)}</div>`;
+        body += list.length ? list.map((e) => {
+          const time = e.allDay ? 'Hele dagen'
+            : sameDay(e.s, d) ? e.s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'Fortsat';
+          return `<div class="event" style="--c:${esc(cal.color)}">
+            <span class="event-time">${esc(time)}</span>
+            <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span></div>`;
+        }).join('') : '<div class="cal-empty">Ingen aftaler</div>';
+        body += '</div>';
+      }
+      return `<div class="cal-col"><div class="cal-col-head"><span class="cal-dot" style="background:${esc(cal.color)}"></span>${esc(cal.name)}</div>
+        <div class="cal-col-body">${body}</div></div>`;
+    }).join('');
     renderMeals(today);
   }
 
