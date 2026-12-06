@@ -127,21 +127,25 @@
   }
 
   async function load() {
+    window.Dash.cardStatus('cal', 'loading');
     try {
       const data = await call({ path: 'kalender?days=31' }); // 31 dage, så næste tømning altid er med
       if (!data.configured) {
         events = []; calendars = [];
         status = 'Kalenderen er ikke sat op endnu. Tryk på ⚙️ for at forbinde iCloud.';
+        window.Dash.cardStatus('cal', 'ok');
         $('#calNote').textContent = '';
       } else {
         events = (data.events || []).map(parse);
         calendars = data.calendars || [];
         status = data.errors && data.errors.length ? `Kunne ikke hente: ${data.errors.join(', ')}` : '';
+        window.Dash.cardStatus('cal', data.errors && data.errors.length ? 'error' : 'ok', data.errors && data.errors.length ? 'Nogle kalendere kunne ikke hentes' : '', load);
         $('#calNote').textContent = `Opdateret ${new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`;
       }
     } catch (e) {
       if (!events.length) status = e.message;
-      $('#calNote').textContent = 'Kalenderen kunne ikke opdateres';
+      $('#calNote').textContent = '';
+      window.Dash.cardStatus('cal', 'error', 'Kalenderen svarer ikke', load);
     }
     render();
   }

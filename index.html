@@ -51,6 +51,7 @@
     <section class="card card-calendar" aria-labelledby="h-cal">
       <div class="card-head">
         <h2 id="h-cal">📅 Familiens kalender</h2>
+        <span class="card-status" data-status="cal"></span>
         <div class="seg">
           <button class="seg-btn active" data-view="week">Uge</button>
           <button class="seg-btn" data-view="today">I dag</button>
@@ -64,6 +65,7 @@
     <section class="card card-shopping" aria-labelledby="h-shop">
       <div class="card-head">
         <h2 id="h-shop">🛒 Indkøb</h2>
+        <span class="card-status" data-status="shop"></span>
       </div>
       <div class="chips" id="shopLists"></div>
       <button class="add-open" id="addOpen">＋ Tilføj vare</button>
@@ -72,14 +74,15 @@
     </section>
 
     <section class="card card-chores-mini" aria-labelledby="h-chm">
-      <div class="card-head"><h2 id="h-chm">⭐ Dagens opgaver</h2></div>
+      <div class="card-head"><h2 id="h-chm">⭐ Dagens opgaver</h2><span class="card-status" data-status="chores"></span></div>
       <div class="card-body chores-mini" id="choresMini"></div>
     </section>
 
     <section class="card card-chores" aria-labelledby="h-chores">
       <div class="card-head">
         <h2 id="h-chores">⭐ Opgaver og belønninger</h2>
-        <button class="pill-btn" id="choresEditBtn">✏️ Rediger</button>
+        <span class="card-status" data-status="chores"></span>
+        <button class="pill-btn hold-btn" id="choresEditBtn" title="Hold fingeren nede for at redigere"><span class="hold-fill"></span>✏️ Hold for at redigere</button>
       </div>
       <div class="card-body chores" id="chores"></div>
     </section>
@@ -87,6 +90,7 @@
     <section class="card card-home" aria-labelledby="h-home">
       <div class="card-head">
         <h2 id="h-home">💡 Smarthome</h2>
+        <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
       </div>
       <div class="stats" id="homeOverview"></div>

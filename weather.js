@@ -49,7 +49,12 @@
       el.innerHTML = '<span class="weather-now"><span class="weather-icon">⛅</span><span class="weather-hint">Vælg by under ⚙️</span></span>';
       return;
     }
-    if (!data) { el.innerHTML = `<span class="weather-now"><span class="weather-icon">⛅</span><span class="weather-temp">${failed ? '–' : '…'}</span></span>`; return; }
+    if (!data) {
+      el.innerHTML = failed
+        ? '<button type="button" class="weather-now weather-err" title="Vejret svarer ikke. Tryk for at prøve igen."><span class="weather-icon">⚠️</span><span class="weather-temp">↻</span></button>'
+        : '<span class="weather-now"><i class="spin"></i></span>';
+      return;
+    }
     const cur = data.current || {};
     const [icon, text] = wmo(cur.weather_code, cur.is_day !== 0);
     const d = data.daily || {};
@@ -108,6 +113,7 @@
     msg(place ? `Vejret vises for ${place.name}.` : 'Ingen by valgt endnu.');
   });
 
+  $('#weather').addEventListener('click', (e) => { if (e.target.closest('.weather-err')) { failed = false; render(); load(); } });
   load();
   setInterval(load, 30 * 60 * 1000);
   window.Weather = { load, wmo };

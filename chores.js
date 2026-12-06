@@ -24,6 +24,7 @@
   }
 
   async function loadAll() {
+    window.Dash.cardStatus('chores', 'loading');
     const day = todayStr();
     const [k, t, r, d, b] = await Promise.all([
       sb().from('chores_kids').select('*').order('position'),
@@ -33,7 +34,11 @@
       sb().from('chores_balance').select('*'),
     ]);
     const err = [k, t, r, d, b].find((x) => x.error);
-    if (err) { status = `Kunne ikke hente opgaver: ${err.error.message}`; render(); return; }
+    if (err) {
+      if (!kids.length) status = 'Kunne ikke hente opgaver.';
+      window.Dash.cardStatus('chores', 'error', 'Opgaverne svarer ikke', loadAll); render(); return;
+    }
+    window.Dash.cardStatus('chores', 'ok');
     kids = k.data; tasks = t.data; rewards = r.data; done = d.data;
     balance = Object.fromEntries(b.data.map((x) => [x.kid_id, Number(x.stars) || 0]));
     status = kids.length ? '' : 'Ingen børn endnu. Tryk på Rediger for at tilføje.';
@@ -50,7 +55,7 @@
     el.innerHTML = kids.map((kid) => {
       const ts = todaysTasks(kid);
       const n = ts.filter((t) => isDone(t, kid)).length;
-      return `<div class="cm-kid" style="--c:${esc(kid.color)}">
+      return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(kid.color)}">
         <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span><span class="cm-stars">⭐ ${starsOf(kid)}</span><span class="cm-count">${n}/${ts.length}</span></div>
         <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}">${esc(t.emoji)}<span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
       </div>`;
@@ -75,6 +80,7 @@
         </header>
         <div class="ch-goal"><div class="ch-bar"><i style="width:${pct}%"></i></div><span>${goal}</span></div>
         <div class="ch-sub">I dag · ${ts.filter((t) => isDone(t, kid)).length} af ${ts.length}</div>
+        ${ts.length && ts.every((t) => isDone(t, kid)) ? '<div class="ch-alldone">🎉 Alle opgaver klaret i dag. Godt gået!</div>' : ''}
         <div class="ch-tasks">${ts.map((t) => {
           const d = isDone(t, kid);
           return `<button class="ch-task${d ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}">
@@ -106,6 +112,7 @@
         const row = { task_id: taskId, kid_id: kidId, day: todayStr(), stars: t ? t.stars : 1, created_by: me && me.displayName };
         done.push({ ...row, id: 'tmp' }); balance[kidId] = (balance[kidId] || 0) + row.stars; render();
         celebrate(kidId, row.stars, srcEl);
+        setTimeout(() => document.querySelectorAll(`.ch-stars[data-kid="${CSS.escape(kidId)}"], .cm-kid[data-kid="${CSS.escape(kidId)}"] .cm-stars`).forEach((el) => el.classList.add('bump')), 700);
         const { data, error } = await sb().from('chores_done').insert(row).select('id').single();
         if (error) throw error;
         const d = done.find((x) => x.id === 'tmp' && x.task_id === taskId && x.kid_id === kidId); if (d) d.id = data.id;
@@ -283,7 +290,16 @@
     if (row && row[i.dataset.field] !== v) update(i.dataset.table, i.dataset.id, { [i.dataset.field]: v });
   });
   $('#editTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-et]'); if (b) { editTab = b.dataset.et; $('#editMsg').textContent = ''; renderEditor(); } });
-  $('#choresEditBtn').addEventListener('click', () => { renderEditor(); $('#choresEdit').showModal(); });
+  // Redigér-tilstand: hold fingeren nede i ca. 1 sekund, så børn ikke ændrer noget ved et uheld
+  const editBtn = $('#choresEditBtn');
+  let holdTimer = null;
+  const cancelHold = () => { clearTimeout(holdTimer); editBtn.classList.remove('holding'); };
+  editBtn.addEventListener('pointerdown', () => {
+    editBtn.classList.add('holding');
+    holdTimer = setTimeout(() => { cancelHold(); editTab = 'tasks'; renderEditor(); $('#choresEdit').showModal(); }, 900);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => editBtn.addEventListener(ev, cancelHold));
+  editBtn.addEventListener('contextmenu', (e) => e.preventDefault());
   $('#choresEditClose').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); $('#choresEdit').close(); });
 
   render();
