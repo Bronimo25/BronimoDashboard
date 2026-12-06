@@ -157,6 +157,21 @@
     $('#addCats').innerHTML = base.concat(cats.map((c) => [c.name, `${c.emoji} ${c.name}`]))
       .map(([k, label]) => `<button class="chip${pickCat === k ? ' active' : ''}" data-cat="${esc(k)}">${esc(label)}</button>`).join('');
   }
+  // Sortering under "Ofte købt" og "Alle": mest købt, A–Å eller grupperet efter kategori (huskes på skærmen)
+  const SORT_KEY = 'bronimo.shop.sort';
+  let sortMode = localStorage.getItem(SORT_KEY) || 'mest';
+  const SORTS = [['mest', '🔥 Mest købt'], ['az', '🔤 A–Å'], ['kat', '🗂️ Kategori']];
+  function renderSort(show) {
+    const el = $('#addSort');
+    el.hidden = !show;
+    if (show) el.innerHTML = '<span class="chips-label">Sortér:</span>' + SORTS.map(([k, l]) => `<button class="chip${sortMode === k ? ' active' : ''}" data-sort="${k}">${l}</button>`).join('');
+  }
+  $('#addSort').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-sort]'); if (!b) return;
+    sortMode = b.dataset.sort; localStorage.setItem(SORT_KEY, sortMode); renderGrid();
+    $('#addGrid').scrollTop = 0;
+  });
+
   function renderGrid() {
     const q = query.trim().toLowerCase();
     $('#addQuery').textContent = query;
@@ -168,15 +183,29 @@
     else if (pickCat !== 'alle') list = list.filter((c) => c.category === pickCat);
     // Varer der plejer at købes i den valgte butik kommer først
     const inStore = (c) => (pickStore && ((c.store_counts && c.store_counts[pickStore]) || c.last_store === pickStore) ? 1 : 0);
-    list = [...list].sort((a, b) => (inStore(b) - inStore(a)) || (b.favorite - a.favorite) || ((b.use_count || 0) - (a.use_count || 0)) || a.name.localeCompare(b.name, LOCALE)).slice(0, 120);
+    const sortable = !q && (pickCat === 'ofte' || pickCat === 'alle');
+    renderSort(sortable);
+    const mode = sortable ? sortMode : 'mest';
+    const byUse = (a, b) => (inStore(b) - inStore(a)) || (b.favorite - a.favorite) || ((b.use_count || 0) - (a.use_count || 0)) || a.name.localeCompare(b.name, LOCALE);
+    const byName = (a, b) => a.name.localeCompare(b.name, LOCALE);
+    list = [...list].sort(mode === 'az' ? byName : mode === 'kat' ? (a, b) => (catPos(a.category || 'Andet') - catPos(b.category || 'Andet')) || (a.category || 'Andet').localeCompare(b.category || 'Andet', LOCALE) || byUse(a, b) : byUse)
+      .slice(0, mode === 'mest' ? 120 : 400);
     let html = '';
     if (q && !catalog.some((c) => c.name_key === q)) {
       html += `<button class="prod new" data-new="1"><span class="prod-name">＋ Tilføj "${esc(query.trim())}"</span><span class="prod-cat">Ny vare${cats.some((c) => c.name === pickCat) ? ` · ${esc(pickCat)}` : ' · vælg evt. kategori først'}</span></button>`;
     }
+    let lastHead = null;
     html += list.map((c) => {
       const cat = catOf(c.category);
       const has = onList.has(c.name_key);
-      return `<button class="prod${has ? ' has' : ''}" data-key="${esc(c.name_key)}">
+      // Overskrift: kategori (Kategori) eller forbogstav (A–Å)
+      const headKey = mode === 'kat' ? (c.category || 'Andet') : mode === 'az' ? (c.name[0] || '#').toLocaleUpperCase(LOCALE) : null;
+      let head = '';
+      if (headKey !== null && headKey !== lastHead) {
+        lastHead = headKey;
+        head = `<div class="add-head">${mode === 'kat' ? `${esc(cat ? cat.emoji : '📦')} ${esc(headKey)}` : esc(headKey)}</div>`;
+      }
+      return head + `<button class="prod${has ? ' has' : ''}" data-key="${esc(c.name_key)}">
         <span class="prod-name">${esc(c.name)}</span>
         <span class="prod-cat">${has ? '✓ På listen' : `${esc(cat ? cat.emoji : '📦')} ${esc(c.category || 'Andet')}`}</span></button>`;
     }).join('');
