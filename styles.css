@@ -462,6 +462,8 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .settings .ed-in { min-height: calc(44px * var(--scale)); padding: 0 14px; border-radius: 12px; font-size: 1.1rem; flex: 1; min-width: 12rem; background: var(--card); }
 .ed-emoji { width: calc(44px * var(--scale)); height: calc(44px * var(--scale)); border-radius: 12px; background: var(--card); font-size: 1.5rem; }
 .ed-step { display: flex; align-items: center; gap: 6px; }
+.ed-move { display: flex; gap: 4px; }
+.ed-move .pill-btn:disabled { opacity: .3; }
 .ed-step b { min-width: 3.5rem; text-align: center; }
 .ed-days { display: flex; gap: 3px; }
 .day { width: calc(36px * var(--scale)); height: calc(36px * var(--scale)); border-radius: 10px; background: var(--card); color: var(--muted); font-weight: 650; }
@@ -580,6 +582,24 @@ button:focus:not(:focus-visible) { outline: none; }
 .goal-opt { display: flex; align-items: center; gap: 14px; min-height: calc(64px * var(--scale)); padding: 0 16px; border-radius: var(--radius-sm); background: var(--card-2); font-size: 1.2rem; text-align: left; color: var(--text); }
 .goal-opt.on { outline: 3px solid var(--c); background: color-mix(in srgb, var(--c) 12%, var(--card)); }
 .goal-opt.auto { font-size: 1rem; color: var(--muted); }
+
+.ch-family { grid-column: 1 / -1; background: var(--card-2); border-radius: var(--radius); padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; border-top: 6px solid #ffc83c; }
+.ch-family.ready { background: #fff3d1; outline: 3px solid var(--amber); }
+.ch-family.done { border-top-color: var(--green); }
+.chf-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.chf-title { font-size: 1.5rem; font-weight: 700; }
+.chf-num { color: var(--muted); font-size: 1.1rem; }
+.chf-num b { color: var(--text); }
+.chf-go { margin-left: auto; }
+.fam-bar { display: flex; height: 20px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.fam-bar i { display: block; height: 100%; transition: width .4s; }
+.fam-bar i + i { box-shadow: inset 2px 0 0 rgba(255,255,255,.7); }
+.fam-bar.small { flex: 1; height: 8px; }
+.chf-legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: .95rem; color: var(--muted); font-weight: 600; }
+.chf-legend i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .35em; vertical-align: -.05em; }
+.cm-family { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: var(--radius-sm); background: var(--card-2); font-size: .95rem; font-weight: 700; white-space: nowrap; flex: none; }
+.cm-family.ready { background: #fff3d1; outline: 2px solid var(--amber); }
+.cm-fam-num { color: var(--muted); font-weight: 650; }
 
 /* ---------- Redigér-tilstand: hold for at åbne ---------- */
 .hold-btn { overflow: hidden; isolation: isolate; user-select: none; -webkit-user-select: none; touch-action: none; }
@@ -740,3 +760,18 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .ep-e:active { background: var(--accent); }
 .ep-e img.emo { width: 1.25em; height: 1.25em; vertical-align: 0; margin: 0; }
 .emoji-picker .osk { margin-top: 0; }
+
+/* Kompakt Dagens opgaver på Hjem (fire personer) */
+.chores-mini { gap: 6px; }
+.cm-kid { padding: 5px 10px 6px 16px; }
+.cm-name { font-size: 1.1rem; gap: 10px; }
+.cm-name > span:first-child { white-space: nowrap; }
+.cm-stars { font-size: 1.1rem; }
+.cm-flame { font-size: 1rem; }
+.cm-count { margin-left: 0; font-size: 1rem; }
+.cm-goal { flex: 1; margin-top: 0; min-width: 0; font-size: .85rem; }
+.cm-tasks { margin-top: 4px; gap: 5px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); }
+.cm-task { min-height: calc(36px * var(--scale)); font-size: .98rem; gap: 8px; padding: 0 10px; }
+.cm-emoji { font-size: 1.2rem; }
+.cm-family { padding: 4px 10px; font-size: .9rem; }
+.cm-task span:not(.cm-emoji) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -8,7 +8,8 @@
   const COLORS = ['#d94f8f', '#2f6fe4', '#22a55a', '#c27c00', '#7c4dd9', '#e0662f'];
 
   let kids = []; let tasks = []; let rewards = []; let done = []; let balance = {};
-  let history = []; // afkrydsninger før i dag (til streaks og badges)
+  let history = [];
+  let fgoal = null; // aktivt fælles familiemål (chores_family_goals) // afkrydsninger før i dag (til streaks og badges)
   const STREAK_EVERY = 7; const STREAK_BONUS = 5; // bonusstjerner for hver 7. dag i træk
   const BONUS_TITLE = 'Bonus'; const STREAK_TITLE = 'Streak-bonus';
   const SOUND_KEY = 'bronimo.chores.sound';
@@ -17,7 +18,8 @@
 
   const todayStr = () => new Date().toLocaleDateString('sv-SE');
   const isoDow = () => ((new Date().getDay() + 6) % 7) + 1;
-  const forKid = (row, kid) => !row.kid_id || row.kid_id === kid.id;
+  // Uden kid_id gælder en opgave/belønning alle børn. Voksne får kun det, der er sat direkte på dem.
+  const forKid = (row, kid) => (row.kid_id ? row.kid_id === kid.id : !kid.adult);
   const todaysTasks = (kid) => tasks.filter((t) => t.active && forKid(t, kid) && (!t.weekdays || !t.weekdays.length || t.weekdays.includes(isoDow())));
   const isDone = (t, kid) => done.some((d) => d.task_id === t.id && d.kid_id === kid.id);
   const starsOf = (kid) => balance[kid.id] || 0;
@@ -92,6 +94,32 @@
     return list;
   }
 
+  /* ---------- Fælles familiemål: alle stjerner optjent siden målet startede ---------- */
+  function familyProgress() {
+    if (!fgoal) return null;
+    const since = new Date(fgoal.started_at).getTime();
+    const per = {}; let total = 0;
+    history.concat(done).forEach((d) => {
+      if (!d.created_at || new Date(d.created_at).getTime() < since) return;
+      const n = Number(d.stars) || 0; per[d.kid_id] = (per[d.kid_id] || 0) + n; total += n;
+    });
+    return { per, total, target: fgoal.target, ready: total >= fgoal.target };
+  }
+  function familyBar(fp, cls) {
+    let acc = 0;
+    return `<div class="${cls}">${kids.map((k) => {
+      const v = fp.per[k.id] || 0; if (!v || acc >= fp.target) return '';
+      const w = Math.min(v, fp.target - acc); acc += w;
+      return `<i style="width:${(w / fp.target * 100).toFixed(2)}%;background:${esc(k.color)}" title="${esc(k.name)}: ${v} ⭐"></i>`;
+    }).join('')}</div>`;
+  }
+  async function loadFamilyGoal() {
+    const { data, error } = await sb().from('chores_family_goals').select('*').order('started_at', { ascending: false }).limit(1);
+    if (error) { console.warn('Familiemål:', error.message); return; }
+    fgoal = data && data[0] ? data[0] : null;
+    render(); if ($('#choresEdit').open) renderEditor();
+  }
+
   async function loadHistory() {
     const day = todayStr(); let all = [];
     for (let from = 0; ; from += 1000) {
@@ -131,14 +159,15 @@
   function renderMini() {
     const el = $('#choresMini');
     if (status) { el.innerHTML = `<div class="cal-empty">${esc(status)}</div>`; return; }
-    el.innerHTML = kids.map((kid) => {
+    const fp = familyProgress();
+    const fam = fp && !fgoal.done_at ? `<div class="cm-family${fp.ready ? ' ready' : ''}"><span>👨‍👩‍👧‍👦 ${esc(fgoal.emoji)} ${esc(fgoal.title)}</span>${familyBar(fp, 'fam-bar small')}<span class="cm-fam-num">${Math.min(fp.total, fp.target)}/${fp.target}</span></div>` : '';
+    el.innerHTML = fam + kids.filter((k) => !k.adult || todaysTasks(k).length).map((kid) => {
       const ts = todaysTasks(kid);
       const n = ts.filter((t) => isDone(t, kid)).length;
       const st = statsOf(kid); const g = goalOf(kid); const s = starsOf(kid);
       const pct = g ? Math.min(100, Math.round((s / g.cost) * 100)) : 0;
       return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(kid.color)}">
-        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${flame(st.streak, 'cm-flame')}<span class="cm-stars">⭐ <b>${s}</b></span><span class="cm-count">${n}/${ts.length}</span></div>
-        ${g ? `<div class="cm-goal${s >= g.cost ? ' ready' : ''}"><div class="cm-bar"><i style="width:${pct}%"></i></div><span>${esc(g.emoji)} ${Math.min(s, g.cost)}/${g.cost}</span></div>` : ''}
+        <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${flame(st.streak, 'cm-flame')}<span class="cm-stars">⭐ <b>${s}</b></span>${g ? `<div class="cm-goal${s >= g.cost ? ' ready' : ''}"><div class="cm-bar"><i style="width:${pct}%"></i></div><span>${esc(g.emoji)} ${Math.min(s, g.cost)}/${g.cost}</span></div>` : '<span class="cm-goal"></span>'}<span class="cm-count">${n}/${ts.length}</span></div>
         <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}"><span class="cm-emoji">${esc(t.emoji)}</span><span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
       </div>`;
     }).join('');
@@ -156,7 +185,20 @@
     const el = $('#chores');
     if (status) { el.innerHTML = `<div class="cal-empty">${esc(status)}</div>`; return; }
     el.style.setProperty('--cols', kids.length || 1);
-    el.innerHTML = kids.map((kid) => {
+    const fp = familyProgress();
+    let fam = '';
+    if (fp && !fgoal.done_at) {
+      fam = `<section class="ch-family${fp.ready ? ' ready' : ''}">
+        <div class="chf-head"><span class="chf-title">👨‍👩‍👧‍👦 Familiemål: ${esc(fgoal.emoji)} ${esc(fgoal.title)}</span>
+          <span class="chf-num"><b>${Math.min(fp.total, fp.target)} af ${fp.target} ⭐</b>${fp.ready ? '' : ` · ${fp.target - fp.total} mangler`}</span>
+          ${fp.ready ? '<button type="button" class="add-btn chf-go" data-family-done>🎉 Vi klarede det!</button>' : ''}</div>
+        ${familyBar(fp, 'fam-bar')}
+        <div class="chf-legend">${kids.map((k) => `<span><i style="background:${esc(k.color)}"></i>${esc(k.name)} ${fp.per[k.id] || 0}</span>`).join('')}</div>
+      </section>`;
+    } else if (fgoal && fgoal.done_at) {
+      fam = `<section class="ch-family done"><div class="chf-head"><span class="chf-title">👨‍👩‍👧‍👦 ${esc(fgoal.emoji)} ${esc(fgoal.title)} er klaret! Vælg et nyt familiemål under ✏️ Rediger.</span></div></section>`;
+    }
+    el.innerHTML = fam + kids.map((kid) => {
       const s = starsOf(kid);
       const ts = todaysTasks(kid);
       const nr = goalOf(kid); const st = statsOf(kid);
@@ -380,6 +422,16 @@
     });
   }
 
+  async function familyDone() {
+    if (!fgoal) return;
+    const ok = await ask(`Fejr ${fgoal.emoji} ${fgoal.title} sammen? Målet bliver markeret som klaret. En voksen trykker Ja.`, 'Ja, vi fejrer det');
+    if (!ok) return;
+    fgoal.done_at = new Date().toISOString(); render();
+    confetti('#ffc83c'); toast({ emoji: '👨‍👩‍👧‍👦', name: 'Hele familien', color: '#ffc83c' }, [`🎉 ${fgoal.emoji} ${fgoal.title}!`, 'Godt klaret alle sammen!']);
+    const { error } = await sb().from('chores_family_goals').update({ done_at: fgoal.done_at }).eq('id', fgoal.id);
+    if (error) { console.warn('Familiemål:', error.message); loadFamilyGoal(); }
+  }
+
   async function redeem(rewardId, kidId) {
     const r = rewards.find((x) => x.id === rewardId); const kid = kids.find((x) => x.id === kidId);
     if (!r || !kid) return;
@@ -397,6 +449,7 @@
   document.addEventListener('click', (e) => {
     const t = e.target.closest('.ch-task, .cm-task');
     if (t) { toggle(t.dataset.task, t.dataset.kid, t); return; }
+    if (e.target.closest('[data-family-done]')) { familyDone(); return; }
     const g = e.target.closest('[data-goal]');
     if (g) { pickGoal(g.dataset.goal); return; }
     const r = e.target.closest('.ch-reward');
@@ -404,17 +457,17 @@
   });
 
   /* ---------- Rediger opgaver, belønninger og børn ---------- */
-  const EDIT_TABS = { tasks: 'Opgaver', rewards: 'Belønninger', kids: 'Børn' };
+  const EDIT_TABS = { tasks: 'Opgaver', rewards: 'Belønninger', family: 'Familiemål', kids: 'Familie' };
   let editTab = 'tasks';
 
   function kidChips(row, table) {
-    return `<div class="ed-chips"><button type="button" class="chip${!row.kid_id ? ' active' : ''}" data-act="kid" data-table="${table}" data-id="${row.id}" data-kid="">Alle</button>${
+    return `<div class="ed-chips"><button type="button" class="chip${!row.kid_id ? ' active' : ''}" data-act="kid" data-table="${table}" data-id="${row.id}" data-kid="">Alle børn</button>${
       kids.map((k) => `<button type="button" class="chip${row.kid_id === k.id ? ' active' : ''}" data-act="kid" data-table="${table}" data-id="${row.id}" data-kid="${k.id}">${esc(k.emoji)} ${esc(k.name)}</button>`).join('')}</div>`;
   }
   function stepper(table, id, field, v, min = 1) {
     return `<div class="ed-step"><button type="button" class="pill-btn" data-act="step" data-table="${table}" data-id="${id}" data-field="${field}" data-d="-1" data-min="${min}">−</button><b>${v} ⭐</b><button type="button" class="pill-btn" data-act="step" data-table="${table}" data-id="${id}" data-field="${field}" data-d="1" data-min="${min}">+</button></div>`;
   }
-  const EMOJIS = ['⭐','🛏️','🦷','🍽️','🧺','📚','🫧','🧹','🗑️','🐶','🐱','🪴','👕','🧦','🎒','🚿','🛁','🥦','🍎','🎹','⚽','🚲','🧸','📝','🌟','🎁','🍬','🍦','🍿','🎬','📱','🎮','💰','🪙','🛝','🏊','🌸','🚀','🦄','🐻','🦊','🐯','🙂','😎'];
+  const EMOJIS = ['⭐','🛏️','🦷','🍽️','🧺','📚','🫧','🧹','🗑️','🐶','🐱','🪴','👕','🧦','🎒','🚿','🛁','🥦','🍎','🎹','⚽','🚲','🧸','📝','🌟','🎁','🍬','🍦','🍿','🎬','📱','🎮','💰','🪙','🛝','🏊','🌸','🚀','🦄','🐻','🦊','🐯','🙂','😎','🏋️','🏃','🧘','🚴','🥗','💧','😴','🍕','🍔','🎳','🏖️','🍷','💆','👨‍👩‍👧‍👦'];
   const emojiBtn = (table, id, v) => `<button type="button" class="ed-emoji" data-act="emoji" data-table="${table}" data-id="${id}">${esc(v)}</button>`;
   const textIn = (table, id, field, v, cls = '') => `<input type="text" class="ed-in ${cls}" data-table="${table}" data-id="${id}" data-field="${field}" value="${esc(v)}">`;
   const delBtn = (table, id, name) => `<button type="button" class="pill-btn ed-del" data-act="del" data-table="${table}" data-id="${id}" data-name="${esc(name)}">Slet</button>`;
@@ -446,20 +499,32 @@
         <button type="button" class="pill-btn" data-act="active" data-table="chores_rewards" data-id="${r.id}">${r.active ? 'Pause' : 'Aktivér'}</button>
         ${delBtn('chores_rewards', r.id, r.title)}</div>`).join('');
       html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_rewards">＋ Ny belønning</button>';
+    } else if (editTab === 'family') {
+      if (fgoal) {
+        html = `<div class="ed-row">
+          ${emojiBtn('chores_family_goals', fgoal.id, fgoal.emoji)}${textIn('chores_family_goals', fgoal.id, 'title', fgoal.title)}
+          <div class="ed-step"><button type="button" class="pill-btn" data-act="step" data-table="chores_family_goals" data-id="${fgoal.id}" data-field="target" data-d="-10" data-min="10" data-max="5000">−10</button><b>${fgoal.target} ⭐</b><button type="button" class="pill-btn" data-act="step" data-table="chores_family_goals" data-id="${fgoal.id}" data-field="target" data-d="10" data-min="10" data-max="5000">+10</button></div>
+          <span class="hint">${fgoal.done_at ? 'Klaret' : `Startet ${new Date(fgoal.started_at).toLocaleDateString('da-DK', { day: 'numeric', month: 'short' })}`}</span></div>`;
+      }
+      html += '<p class="hint">Alle stjerner, som hele familien optjener efter start, tæller mod målet. De trækkes ikke fra den enkeltes egne stjerner.</p>';
+      html += '<button type="button" class="add-btn wide" data-act="newfamily">＋ Start nyt familiemål</button>';
     } else {
-      html = kids.map((k) => `<div class="ed-row">
+      html = kids.map((k, i) => `<div class="ed-row">
+        <div class="ed-move"><button type="button" class="pill-btn" data-act="move" data-id="${k.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Flyt op">↑</button><button type="button" class="pill-btn" data-act="move" data-id="${k.id}" data-d="1" ${i < kids.length - 1 ? '' : 'disabled'} aria-label="Flyt ned">↓</button></div>
         ${emojiBtn('chores_kids', k.id, k.emoji)}${textIn('chores_kids', k.id, 'name', k.name)}
+        <div class="ed-chips"><button type="button" class="chip${k.adult ? '' : ' active'}" data-act="adult" data-id="${k.id}" data-v="0">Barn</button><button type="button" class="chip${k.adult ? ' active' : ''}" data-act="adult" data-id="${k.id}" data-v="1">Voksen</button></div>
         <div class="ed-colors">${COLORS.map((c) => `<button type="button" class="swatch${k.color === c ? ' on' : ''}" style="--c:${c}" data-act="color" data-id="${k.id}" data-color="${c}" aria-label="Farve"></button>`).join('')}</div>
         <span class="hint">⭐ ${starsOf(k)}</span>
         <button type="button" class="pill-btn" data-act="adjust" data-id="${k.id}" data-d="1">+1 ⭐</button>
         <button type="button" class="pill-btn" data-act="adjust" data-id="${k.id}" data-d="-1">−1 ⭐</button>
         ${delBtn('chores_kids', k.id, k.name)}</div>`).join('');
-      html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_kids">＋ Tilføj barn</button>';
+      html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_kids">＋ Tilføj person</button>';
+      html += '<p class="hint">Voksne får kun opgaver og belønninger, der er sat direkte på dem, ikke dem for "Alle børn".</p>';
     }
     $('#editList').innerHTML = html;
   }
 
-  const listOf = (table) => ({ chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids })[table];
+  const listOf = (table) => ({ chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids, chores_family_goals: fgoal ? [fgoal] : [] })[table];
   async function update(table, id, patch) {
     const row = listOf(table).find((x) => x.id === id); if (row) Object.assign(row, patch);
     render(); renderEditor();
@@ -473,11 +538,28 @@
     if (act === 'emoji') { window.EmojiPicker.open(EMOJIS).then((e) => { if (e) update(table, id, { emoji: e }); }); return; }
     if (act === 'step') {
       const row = listOf(table).find((x) => x.id === id);
-      const v = Math.max(Number(b.dataset.min), Math.min(100, row[b.dataset.field] + Number(b.dataset.d)));
+      const v = Math.max(Number(b.dataset.min), Math.min(Number(b.dataset.max || 100), row[b.dataset.field] + Number(b.dataset.d)));
       update(table, id, { [b.dataset.field]: v });
     } else if (act === 'kid') update(table, id, { kid_id: b.dataset.kid || null });
     else if (act === 'active') { const row = listOf(table).find((x) => x.id === id); update(table, id, { active: !row.active }); }
     else if (act === 'color') update('chores_kids', id, { color: b.dataset.color });
+    else if (act === 'move') {
+      const i = kids.findIndex((k) => k.id === id); const j = i + Number(b.dataset.d);
+      if (i < 0 || j < 0 || j >= kids.length) return;
+      [kids[i], kids[j]] = [kids[j], kids[i]];
+      const changed = kids.map((k, n) => ({ k, n })).filter(({ k, n }) => k.position !== n);
+      changed.forEach(({ k, n }) => { k.position = n; });
+      render(); renderEditor();
+      const res = await Promise.all(changed.map(({ k, n }) => sb().from('chores_kids').update({ position: n }).eq('id', k.id)));
+      const err = res.find((r) => r.error); if (err) { $('#editMsg').textContent = `Kunne ikke gemme: ${err.error.message}`; reload(); }
+    } else if (act === 'adult') update('chores_kids', id, { adult: b.dataset.v === '1' });
+    else if (act === 'newfamily') {
+      if (fgoal && !fgoal.done_at && !(await ask(`Start et nyt familiemål? ${fgoal.emoji} ${fgoal.title} afsluttes, og optællingen starter forfra.`, 'Start nyt'))) return;
+      const { data, error } = await sb().from('chores_family_goals').insert({ title: 'Nyt familiemål', emoji: '🎉', target: fgoal ? fgoal.target : 150, created_by: me && me.displayName }).select().single();
+      if (error) { $('#editMsg').textContent = `Kunne ikke oprette: ${error.message}`; return; }
+      fgoal = data; render(); renderEditor();
+      const inp = $('#editList').querySelector(`.ed-in[data-id="${data.id}"]`); if (inp) { inp.focus(); inp.select(); }
+    }
     else if (act === 'day') {
       const t = tasks.find((x) => x.id === id);
       let days = t.weekdays && t.weekdays.length ? [...t.weekdays] : [1, 2, 3, 4, 5, 6, 7];
@@ -542,11 +624,12 @@
   render();
   window.Auth.onReady((user) => {
     me = user;
-    loadAll(); loadHistory();
+    loadAll(); loadHistory(); loadFamilyGoal();
     let ch = sb().channel('dashboard-chores');
     ['chores_kids', 'chores_tasks', 'chores_done', 'chores_rewards', 'chores_redemptions'].forEach((t) => {
       ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, reload);
     });
+    ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'chores_family_goals' }, () => loadFamilyGoal());
     ch.subscribe((s) => { if (s === 'SUBSCRIBED') loadAll(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadHistory(); } });
     let day = todayStr();
