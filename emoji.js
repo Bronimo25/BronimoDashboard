@@ -72,5 +72,5 @@
     mo.observe(document.body, { childList: true, subtree: true, characterData: true });
   };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
-  window.bronimoEmoji = { scan };
+  window.bronimoEmoji = { scan, file };
 })();
