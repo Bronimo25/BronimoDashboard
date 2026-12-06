@@ -136,22 +136,45 @@
     return out;
   }
 
-  // Energi i dag: meter_power (kWh) er en tæller, så vi gemmer målerstanden ved første aflæsning hver dag.
+  // Hovedmåler (fx P1/HAN-måler, som Homey markerer energy.cumulative). Findes den, bruges kun den,
+  // så stik med egen måling ikke tælles med to gange.
+  const METER_KEYS = ['meter_power.imported', 'meter_power.consumed', 'meter_power.delivered', 'meter_power'];
+  const meterOf = (d) => { for (const k of METER_KEYS) { const v = val(d, k); if (v != null && isFinite(v)) return Number(v); } return null; };
+  const mainMeters = (devs) => devs.filter((d) => d.energy && d.energy.cumulative === true && (meterOf(d) != null || val(d, 'measure_power') != null));
+  function powerNow(devs) {
+    const main = mainMeters(devs).filter((d) => val(d, 'measure_power') != null);
+    const list = main.length ? main : devs.filter((d) => val(d, 'measure_power') != null && val(d, 'onoff') !== false);
+    return list.reduce((s, d) => s + Number(val(d, 'measure_power')), 0);
+  }
+
+  // Energi i dag: meter_power (kWh) er en tæller for hele enhedens levetid. Vi gemmer derfor hver
+  // enheds målerstand første gang, den ses i dag, og lægger kun forbruget siden da sammen.
+  // (Før blev summen af alle målere gemt én gang; kom en enhed med senere, talte hele dens levetid med.)
   function energyToday(devs) {
-    const meters = devs.filter((d) => val(d, 'meter_power') != null);
+    const main = mainMeters(devs).filter((d) => meterOf(d) != null);
+    const meters = main.length ? main : devs.filter((d) => meterOf(d) != null);
     if (!meters.length) return null;
-    const total = meters.reduce((s, d) => s + Number(val(d, 'meter_power')), 0);
-    const key = 'bronimo.energy.base';
+    const key = 'bronimo.energy.base2';
     const day = new Date().toDateString();
     let base = null;
     try { base = JSON.parse(localStorage.getItem(key)); } catch { /* ignorer */ }
-    if (!base || base.day !== day || total < base.kwh) { base = { day, kwh: total }; localStorage.setItem(key, JSON.stringify(base)); }
-    return total - base.kwh;
+    if (!base || base.day !== day || !base.dev) base = { day, dev: {} };
+    let total = 0;
+    for (const d of meters) {
+      const now = meterOf(d);
+      const b = base.dev[d.id];
+      // Ny enhed i dag, nulstillet måler eller et urealistisk spring: start forfra for den enhed
+      if (b == null || now < b || now - b > 200) { base.dev[d.id] = now; continue; }
+      total += now - b;
+    }
+    localStorage.setItem(key, JSON.stringify(base));
+    localStorage.removeItem('bronimo.energy.base');
+    return total;
   }
 
   function renderOverview(devs) {
     const lightsOn = devs.filter((d) => d.class === 'light' && val(d, 'onoff') === true);
-    const power = devs.reduce((s, d) => s + (val(d, 'measure_power') != null && val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0), 0);
+    const power = powerNow(devs);
     const kwh = energyToday(devs);
     const open = devs.filter((d) => val(d, 'alarm_contact') === true);
     const motion = devs.filter((d) => val(d, 'alarm_motion') === true);
@@ -168,7 +191,7 @@
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
     html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm' : '')
       .replace('</div></div>', `</div>${lightsOn.length ? '<button class="pill-btn stat-btn" id="allLightsOff">Sluk alt lys</button>' : ''}</div>`);
-    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag` : '');
+    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag${mainMeters(devs).length ? '' : ' (målte enheder)'}` : '');
     if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '');
     html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn' : 'ok');
     if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '');
@@ -231,7 +254,7 @@
       homeyError = '';
       const devs = Object.values(homeyDevices);
       if (window.Energy && devs.some((d) => val(d, 'measure_power') != null)) {
-        window.Energy.recordPower(devs.reduce((s, d) => s + (val(d, 'measure_power') != null && val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0), 0));
+        window.Energy.recordPower(powerNow(devs));
       }
       cardStatus('homey', 'ok');
     } catch (e) {
