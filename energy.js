@@ -13,7 +13,9 @@
   const ymd = (d) => d.toLocaleDateString('sv-SE');
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const fmt = (n, dec = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: dec, minimumFractionDigits: dec });
-  const priceOf = (dkkPerMwh) => { let ore = dkkPerMwh / 10 + Number(cfg.addOre || 0); if (cfg.vat) ore *= 1.25; return ore; };
+  // Pris i kr/kWh: spot (DKK/MWh) / 1000 + tillæg (gemt i øre), evt. + moms
+  const priceOf = (dkkPerMwh) => { let kr = dkkPerMwh / 1000 + Number(cfg.addOre || 0) / 100; if (cfg.vat) kr *= 1.25; return kr; };
+  const kr = (v) => fmt(v, 2);
 
   // Timepriser (DKK/MWh) ud fra 15-minutters eller timepriser: gennemsnit pr. time
   function toHours(rows) {
@@ -95,10 +97,9 @@
     return out;
   }
 
-  // Billigste sammenhængende vindue på n timer fra nu og frem
-  function cheapest(list, n) {
-    const now = new Date(); now.setMinutes(0, 0, 0);
-    const fut = list.filter((p) => p.t >= now);
+  // Billigste sammenhængende vindue på n timer mellem from og to
+  function cheapest(list, n, from, to) {
+    const fut = list.filter((p) => p.t >= from && p.t < to);
     let best = null;
     for (let i = 0; i + n <= fut.length; i++) {
       const avg = fut.slice(i, i + n).reduce((s, p) => s + priceOf(p.dkk), 0) / n;
@@ -140,7 +141,13 @@
     else if (!prices.length) priceHtml = '<div class="cal-empty">Henter strømpriser…</div>';
     else {
       const cur = prices.find((p) => p.t.getTime() === new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours()).getTime());
-      const best = cheapest(prices, 3);
+      const hourNow = new Date(now); hourNow.setMinutes(0, 0, 0);
+      const midnight = addDays(new Date(now.getFullYear(), now.getMonth(), now.getDate()), 1);
+      const bestToday = cheapest(prices, 3, hourNow, midnight);
+      const bestTomorrow = cheapest(prices, 3, midnight, addDays(midnight, 1));
+      const bests = [bestToday, bestTomorrow].filter(Boolean);
+      const span = (b) => `${String(b.from.getHours()).padStart(2, '0')}–${String(b.to.getHours()).padStart(2, '0')}`;
+      const fact = (label, b) => (b ? `<div><span class="stat-label">${label}</span><b class="cheap">${span(b)}</b><span class="stat-sub">${kr(b.avg)} kr/kWh</span></div>` : '');
       // Dyre timer: øverste fjerdedel af de viste priser
       const sorted = prices.map((p) => priceOf(p.dkk)).sort((a, b) => a - b);
       const dearFrom = sorted[Math.floor(sorted.length * 0.75)];
@@ -150,12 +157,13 @@
         tick: p.t.getHours() % 6 === 0 ? (p.t.getHours() === 0 ? p.t.toLocaleDateString(LOCALE, { weekday: 'short' }) : String(p.t.getHours())) : '',
       }));
       priceHtml = `<div class="energy-facts">
-          <div><span class="stat-label">Pris nu</span><b>${cur ? `${fmt(priceOf(cur.dkk))} øre` : '–'}</b></div>
-          ${best ? `<div><span class="stat-label">Billigste 3 timer</span><b>${best.from.toLocaleDateString(LOCALE, { weekday: 'short' })} ${String(best.from.getHours()).padStart(2, '0')}–${String(best.to.getHours()).padStart(2, '0')}</b><span class="stat-sub">${fmt(best.avg)} øre/kWh</span></div>` : ''}
+          <div><span class="stat-label">Pris nu</span><b>${cur ? `${kr(priceOf(cur.dkk))} kr` : '–'}</b></div>
+          ${fact('Billigste 3 timer i dag', bestToday)}
+          ${fact('Billigste 3 timer i morgen', bestTomorrow)}
         </div>` + barChart(pts, {
-        unit: 'øre/kWh', dec: 0, ariaLabel: 'Strømpris pr. time',
+        unit: 'kr/kWh', dec: 2, ariaLabel: 'Strømpris pr. time',
         highlight: (p) => cur && p.t.getTime() === cur.t.getTime(),
-        mark: (p) => best && p.t >= best.from && p.t < best.to,
+        mark: (p) => bests.some((b) => p.t >= b.from && p.t < b.to),
         warn: (p) => p.v >= dearFrom,
       });
     }
@@ -166,14 +174,14 @@
       ? `<div class="energy-facts"><div><span class="stat-label">Målt i dag</span><b>${fmt(total, 1)} kWh</b><span class="stat-sub">fra enheder med strømmåling</span></div></div>` +
         barChart(usePts, { unit: 'kWh', dec: 1, ariaLabel: 'Forbrug pr. time i dag', highlight: (p) => p.h === now.getHours() })
       : '<div class="cal-empty">Forbruget måles, når Homey er forbundet. Grafen fyldes op i løbet af dagen.</div>';
-    el.innerHTML = `<div class="energy-col"><div class="energy-title">Strømpris i dag og i morgen <span>· øre/kWh, ${esc(cfg.area)}${cfg.addOre || cfg.vat ? '' : ', spotpris uden afgifter'}</span></div>${priceHtml}</div>
+    el.innerHTML = `<div class="energy-col"><div class="energy-title">Strømpris i dag og i morgen <span>· kr/kWh, ${esc(cfg.area)}${cfg.addOre || cfg.vat ? '' : ', spotpris uden afgifter'}</span></div>${priceHtml}</div>
       <div class="energy-col"><div class="energy-title">Forbrug i dag <span>· kWh pr. time</span></div>${useHtml}</div>`;
   }
 
   // Indstillinger
   function fillSettings() {
     document.querySelectorAll('#priceAreaSeg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.area === cfg.area));
-    $('#priceAddVal').textContent = `${fmt(cfg.addOre || 0)} øre`;
+    $('#priceAddVal').textContent = `${kr((cfg.addOre || 0) / 100)} kr`;
     $('#priceVat').checked = !!cfg.vat;
   }
   function saveSettings() {
