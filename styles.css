@@ -515,6 +515,8 @@ body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .ed-move { display: flex; gap: 4px; }
 .ed-move .pill-btn:disabled { opacity: .3; }
 .ed-step b { min-width: 3.5rem; text-align: center; }
+.ed-label { font-weight: 700; }
+.mo-set .ed-label + .ed-step { margin-right: 14px; }
 .ed-days { display: flex; gap: 3px; }
 .day { width: calc(36px * var(--scale)); height: calc(36px * var(--scale)); border-radius: 10px; background: var(--card); color: var(--muted); font-weight: 650; }
 .day.on { background: var(--accent); color: #fff; }
@@ -856,6 +858,36 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .chores-mini .cm-tasks { flex: 1; grid-auto-rows: 1fr; align-content: stretch; }
 .chores-mini .cm-task { min-height: calc(36px * var(--scale)); height: 100%; }
 
+/* Hjem: morgen-checklisten står ved siden af strømprisen, hvor "Forbrug i dag" stod (forbruget ses stadig på Smarthome).
+   Listerne fylder den højde, kortet har (contain: size), så de ikke gør bundrækken højere. */
+.card-energy-home:has(#morning) { flex-direction: row; gap: 12px; }
+.card-energy-home .energy:has(+ #morning) { flex: 1.4 1 0; min-width: 0; grid-template-columns: 1fr; }
+.card-energy-home .morning { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.mo-title { display: flex; align-items: baseline; gap: 10px; }
+.energy-title.mo-title > span:first-child { color: var(--text); font-weight: 700; font-size: inherit; }
+.mo-dl { margin-left: auto; font-size: .9rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.mo-dl.soon { color: var(--amber); }
+.mo-dl.over { color: var(--red); }
+.card-energy-home .morning > .mo-kids { margin-top: 0; }
+.mo-kids { flex: 1 1 auto; min-height: 0; contain: size; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.mo-kid { display: flex; flex-direction: column; min-height: 0; padding: 8px 8px 8px 14px; border-radius: var(--radius-sm); background: var(--card); box-shadow: inset 6px 0 0 var(--c); transition: background .3s var(--ease); }
+.mo-kid.all { background: #e6f6ec; }
+.mo-name { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 1.1rem; margin-bottom: 6px; white-space: nowrap; }
+.mo-name > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.mo-count { margin-left: auto; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.mo-tag { font-size: .85rem; color: var(--amber); font-weight: 700; }
+.mo-tag.ok { margin-left: auto; color: var(--green); font-size: .95rem; }
+.mo-items { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(calc(28px * var(--scale)), 1fr); gap: 5px; overflow-y: auto; scrollbar-width: none; }
+.mo-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; border-radius: 10px; background: var(--card-2); font-size: .98rem; font-weight: 600; color: var(--text); text-align: left; }
+.mo-item:active { transform: scale(.98); }
+.mo-check { flex: none; width: 1.15em; height: 1.15em; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; font-size: .8em; color: #fff; }
+.mo-item.done .mo-check { background: var(--green); border-color: var(--green); }
+.mo-item.done .mo-check::after { content: "✓"; font-weight: 800; }
+.mo-item.done { background: #dff3e6; }
+.mo-item.done .mo-text { text-decoration: line-through; color: var(--muted); }
+.mo-emoji { flex: none; font-size: 1.15rem; }
+.mo-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* ==========================================================================
    Mobil (telefon, skærme under 768 px bredde)
    Alt herunder gælder KUN på smalle skærme. Køkkenskærmen (2560×1440) og
@@ -957,6 +989,12 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   /* Strøm */
   .energy { grid-template-columns: 1fr; }
   .energy-facts { gap: 18px; flex-wrap: wrap; }
+  .card-energy-home:has(#morning) { flex-direction: column; }
+  .card-energy-home .energy:has(+ #morning) { flex: none; }
+  .card-energy-home .morning { flex: none; }
+  .mo-kids { contain: none; grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+  .mo-items { grid-auto-rows: auto; }
+  .mo-item { min-height: 40px; }
 
   /* Opgaver-fanen: én person pr. række */
   .chores { grid-template-columns: 1fr; }
