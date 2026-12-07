@@ -101,6 +101,7 @@
         <h2 id="h-home">💡 Smarthome</h2>
         <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
+        <button type="button" class="pill-btn icon-edit-btn" id="layoutEdit">✏️ Rediger</button>
         <button type="button" class="pill-btn icon-edit-btn" id="iconEdit">🎨 Ikoner</button>
       </div>
       <div class="stats" id="homeOverview"></div>
@@ -112,7 +113,13 @@
         <button type="button" class="pill-btn ib-go" data-ib="pick" disabled>Vælg ikon</button>
         <button type="button" class="pill-btn" data-ib="done">Færdig</button>
       </div>
-      <div class="card-body zones" id="home"></div>
+      <div class="icon-bar layout-bar" id="layoutBar" hidden>
+        <span class="ib-text">Træk kortene for at flytte dem, også til en anden sektion. Tryk på et kort for at skjule det eller vælge sektion.</span>
+        <button type="button" class="pill-btn" data-lb="new">＋ Ny sektion</button>
+        <button type="button" class="pill-btn" data-lb="reset">Nulstil</button>
+        <button type="button" class="pill-btn ib-go" data-lb="done">Færdig</button>
+      </div>
+      <div class="card-body sh-sections" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
   </main>
