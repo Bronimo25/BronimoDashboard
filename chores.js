@@ -12,7 +12,7 @@
   let customBadges = []; // egne badges (chores_badges)
   let fgoal = null; // aktivt fælles familiemål (chores_family_goals) // afkrydsninger før i dag (til streaks og badges)
   const STREAK_EVERY = 7; const STREAK_BONUS = 5; // bonusstjerner for hver 7. dag i træk
-  const BONUS_TITLE = 'Bonus'; const STREAK_TITLE = 'Streak-bonus';
+  const BONUS_TITLE = 'Bonus'; const STREAK_TITLE = 'Streak-bonus'; const MORNING_TITLE = 'Morgen-checkliste';
   const SOUND_KEY = 'bronimo.chores.sound';
   let me = null;
   let status = 'Henter opgaver…';
@@ -40,7 +40,7 @@
   const addDays = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
   const dowOf = (day) => ((new Date(`${day}T12:00:00`).getDay() + 6) % 7) + 1;
   const localDay = (ts) => new Date(ts).toLocaleDateString('sv-SE');
-  const isInternal = (t) => !t.active && (t.title === BONUS_TITLE || t.title === STREAK_TITLE);
+  const isInternal = (t) => !t.active && (t.title === BONUS_TITLE || t.title === STREAK_TITLE || t.title === MORNING_TITLE);
 
   function statsOf(kid) {
     const today = todayStr();
@@ -321,7 +321,7 @@
     }).join('');
   }
 
-  function render() { renderMini(); renderTab(); requestAnimationFrame(fitMini); }
+  function render() { renderMini(); renderTab(); renderMorning(); requestAnimationFrame(fitMini); }
 
   /* ---------- Handlinger ---------- */
   const busy = new Set();
@@ -462,6 +462,125 @@
     el.onclick = () => el.classList.remove('show');
   }
 
+  /* ---------- Morgen-checkliste (Hjem, tabellerne morning_*) ----------
+     Afkrydsninger gemmes pr. dag, så listen er tom igen hver morgen. Klarer et barn hele listen inden tidsfristen,
+     gives stjerner som afkrydsning af en skjult opgave (ligesom streak-bonus), så de tæller med i saldo og familiemål. */
+  let mItems = []; let mDone = []; let mCfg = { id: 1, deadline: '07:45:00', stars: 3 };
+  let mReady = false; let mStatus = 'Henter morgenlisten…';
+  const mBusy = new Set();
+  const mToday = (kid) => mItems.filter((i) => i.active && forKid(i, kid) && (!i.weekdays || !i.weekdays.length || i.weekdays.includes(isoDow())));
+  const mIsDone = (i, kid) => mDone.some((d) => d.item_id === i.id && d.kid_id === kid.id);
+  const mAllDone = (kid) => { const is = mToday(kid); return is.length > 0 && is.every((i) => mIsDone(i, kid)); };
+  const hhmm = (t) => (t ? t.slice(0, 5).replace(':', '.') : '');
+  function mDeadline() {
+    if (!mCfg.deadline) return null;
+    const [h, m] = mCfg.deadline.split(':').map(Number);
+    const d = new Date(); d.setHours(h, m, 0, 0); return d;
+  }
+  const mBonusTask = () => tasks.find((t) => t.title === MORNING_TITLE && !t.active);
+  const mBonusRow = (kid) => { const t = mBonusTask(); return t ? done.find((d) => d.task_id === t.id && d.kid_id === kid.id) : null; };
+
+  function renderMorning() {
+    const el = document.getElementById('morning'); if (!el) return;
+    const dl = mDeadline();
+    let when = '';
+    if (dl && mReady) {
+      const left = Math.ceil((dl - new Date()) / 60000);
+      when = left > 0
+        ? `<span class="mo-dl${left <= 15 ? ' soon' : ''}">⏰ Inden ${hhmm(mCfg.deadline)} · ${left >= 60 ? `${Math.floor(left / 60)} t ${left % 60} min` : `${left} min`}</span>`
+        : `<span class="mo-dl over">⏰ ${hhmm(mCfg.deadline)} er gået</span>`;
+    }
+    const list = kids.filter((k) => mToday(k).length);
+    let body;
+    if (mStatus) body = `<div class="cal-empty">${esc(mStatus)}</div>`;
+    else if (!list.length) body = `<div class="cal-empty">${mItems.some((i) => i.active) ? 'Ingen morgenliste i dag 🎉' : 'Tilføj punkter under ⭐ Opgaver → ✏️ Rediger → Morgen.'}</div>`;
+    else {
+      body = `<div class="mo-kids">${list.map((kid) => {
+        const is = mToday(kid); const n = is.filter((i) => mIsDone(i, kid)).length;
+        const bonus = mBonusRow(kid);
+        const tag = n === is.length
+          ? `<span class="mo-tag ok">✓ ${bonus ? `+${bonus.stars} ⭐` : 'Klaret'}</span>`
+          : `<span class="mo-count">${n}/${is.length}</span>${mCfg.stars > 0 && (!dl || new Date() <= dl) ? `<span class="mo-tag">+${mCfg.stars} ⭐</span>` : ''}`;
+        return `<div class="mo-kid${n === is.length ? ' all' : ''}" style="--c:${esc(kid.color)}">
+          <div class="mo-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${tag}</div>
+          <div class="mo-items">${is.map((i) => `<button type="button" class="mo-item${mIsDone(i, kid) ? ' done' : ''}" data-mitem="${esc(i.id)}" data-kid="${esc(kid.id)}"><span class="mo-check"></span><span class="mo-emoji">${esc(i.emoji)}</span><span class="mo-text">${esc(i.title)}</span></button>`).join('')}</div>
+        </div>`;
+      }).join('')}</div>`;
+    }
+    el.innerHTML = `<div class="energy-title mo-title"><span>🌅 Morgen-checkliste</span>${when}</div>${body}`;
+  }
+
+  async function loadMorning() {
+    const [i, d, c] = await Promise.all([
+      sb().from('morning_items').select('*').order('position').order('created_at'),
+      sb().from('morning_done').select('id,item_id,kid_id,day,created_at').eq('day', todayStr()),
+      sb().from('morning_settings').select('*').eq('id', 1).maybeSingle(),
+    ]);
+    const err = [i, d, c].find((x) => x.error);
+    if (err) {
+      console.warn('Morgenliste:', err.error.message);
+      if (!mReady) mStatus = /exist|schema cache|relation/i.test(err.error.message) ? 'Morgen-checklisten er ikke sat op i databasen endnu.' : 'Kunne ikke hente morgenlisten.';
+      renderMorning(); return;
+    }
+    mItems = i.data; mDone = d.data; if (c.data) mCfg = c.data;
+    mReady = true; mStatus = '';
+    renderMorning();
+    if ($('#choresEdit').open && editTab === 'morning') renderEditor();
+  }
+  let mTimer = null;
+  const mReload = () => { clearTimeout(mTimer); mTimer = setTimeout(loadMorning, 250); };
+
+  async function toggleMorning(itemId, kidId) {
+    const key = `${itemId}|${kidId}`;
+    if (mBusy.has(key)) return; mBusy.add(key);
+    const kid = kids.find((k) => k.id === kidId);
+    const ex = mDone.find((d) => d.item_id === itemId && d.kid_id === kidId);
+    const wasAll = kid ? mAllDone(kid) : false;
+    try {
+      if (ex) {
+        mDone = mDone.filter((d) => d !== ex); renderMorning();
+        const { error } = await sb().from('morning_done').delete().eq('id', ex.id);
+        if (error) throw error;
+        if (wasAll && kid) await removeMorningStars(kid);
+      } else {
+        const row = { item_id: itemId, kid_id: kidId, day: todayStr(), created_by: me && me.displayName };
+        const tmp = { ...row, id: 'tmp', created_at: new Date().toISOString() };
+        mDone.push(tmp); renderMorning();
+        const { data, error } = await sb().from('morning_done').insert(row).select('id').single();
+        if (error) throw error;
+        tmp.id = data.id;
+        if (kid && !wasAll && mAllDone(kid)) await morningComplete(kid);
+      }
+    } catch (e) {
+      console.warn('Morgenliste:', e.message); mReload();
+    } finally { mBusy.delete(key); }
+  }
+  async function morningComplete(kid) {
+    const dl = mDeadline(); const inTime = !dl || new Date() <= dl;
+    const got = inTime && mCfg.stars > 0 && await addMorningStars(kid);
+    confetti(kid.color);
+    toast(kid, [got ? `🌅 Morgenen er klaret! +${mCfg.stars} ⭐` : '🌅 Morgenen er klaret!']
+      .concat(dl && !inTime && mCfg.stars > 0 ? [`Det blev efter ${hhmm(mCfg.deadline)}, så ingen stjerner i dag.`] : []));
+  }
+  async function addMorningStars(kid) {
+    const t = await internalTask(MORNING_TITLE, '🌅'); if (!t) return false;
+    if (done.some((d) => d.task_id === t.id && d.kid_id === kid.id)) return false;
+    const row = { task_id: t.id, kid_id: kid.id, day: todayStr(), stars: mCfg.stars, created_by: 'Morgen' };
+    const tmp = { ...row, id: 'tmp-morning', created_at: new Date().toISOString() };
+    done.push(tmp); balance[kid.id] = starsOf(kid) + row.stars; render();
+    const { data, error } = await sb().from('chores_done').insert(row).select('id').single();
+    if (error) { console.warn('Morgenliste:', error.message); reload(); return false; }
+    tmp.id = data.id;
+    setTimeout(() => glowStars(kid.id, row.stars), 900);
+    return true;
+  }
+  async function removeMorningStars(kid) {
+    const t = mBonusTask(); const ex = mBonusRow(kid); if (!t || !ex) return;
+    done = done.filter((d) => d !== ex); balance[kid.id] = starsOf(kid) - ex.stars; render();
+    await sb().from('chores_done').delete().eq('task_id', t.id).eq('kid_id', kid.id).eq('day', todayStr());
+  }
+  setInterval(renderMorning, 30 * 1000); // nedtællingen til tidsfristen
+
   /* ---------- Vælg sparemål ---------- */
   function goalDialog() {
     let d = document.getElementById('choresGoal');
@@ -529,6 +648,8 @@
   }
 
   document.addEventListener('click', (e) => {
+    const mi = e.target.closest('.mo-item');
+    if (mi) { toggleMorning(mi.dataset.mitem, mi.dataset.kid); return; }
     const t = e.target.closest('.ch-task, .cm-task');
     if (t) { toggle(t.dataset.task, t.dataset.kid, t); return; }
     if (e.target.closest('[data-family-done]')) { familyDone(); return; }
@@ -539,7 +660,7 @@
   });
 
   /* ---------- Rediger opgaver, belønninger og børn ---------- */
-  const EDIT_TABS = { tasks: 'Opgaver', rewards: 'Belønninger', badges: 'Badges', family: 'Familiemål', kids: 'Familie' };
+  const EDIT_TABS = { tasks: 'Opgaver', morning: 'Morgen', rewards: 'Belønninger', badges: 'Badges', family: 'Familiemål', kids: 'Familie' };
   const BADGE_KINDS = { task: 'Gange en opgave', stars: 'Stjerner optjent', streak: 'Dage i træk', days: 'Aktive dage', training: 'Træninger', weekend: 'Weekenddage' };
   let editTab = 'tasks';
 
@@ -566,14 +687,34 @@
     $('#editTabs').innerHTML = Object.entries(EDIT_TABS).map(([k, v]) => `<button type="button" class="seg-btn${k === editTab ? ' active' : ''}" data-et="${k}">${v}</button>`).join('');
     let html = '';
     if (editTab === 'tasks') {
-      html = tasks.map((t) => `<div class="ed-row${t.active ? '' : ' off'}">
+      html = tasks.filter((t) => !isInternal(t)).map((t) => `<div class="ed-row${t.active ? '' : ' off'}">
         ${emojiBtn('chores_tasks', t.id, t.emoji)}${textIn('chores_tasks', t.id, 'title', t.title)}
         ${stepper('chores_tasks', t.id, 'stars', t.stars)}
-        <div class="ed-days">${DAYS.map((d, i) => `<button type="button" class="day${!t.weekdays || !t.weekdays.length || t.weekdays.includes(i + 1) ? ' on' : ''}" data-act="day" data-id="${t.id}" data-day="${i + 1}" title="${DAY_NAMES[i]}">${d}</button>`).join('')}</div>
+        <div class="ed-days">${DAYS.map((d, i) => `<button type="button" class="day${!t.weekdays || !t.weekdays.length || t.weekdays.includes(i + 1) ? ' on' : ''}" data-act="day" data-table="chores_tasks" data-id="${t.id}" data-day="${i + 1}" title="${DAY_NAMES[i]}">${d}</button>`).join('')}</div>
         ${kidChips(t, 'chores_tasks')}
         <button type="button" class="pill-btn" data-act="active" data-table="chores_tasks" data-id="${t.id}">${t.active ? 'Pause' : 'Aktivér'}</button>
         ${delBtn('chores_tasks', t.id, t.title)}</div>`).join('');
       html += '<button type="button" class="add-btn wide" data-act="add" data-table="chores_tasks">＋ Ny opgave</button>';
+    } else if (editTab === 'morning') {
+      if (!mReady) html = `<p class="hint">${esc(mStatus || 'Henter morgenlisten…')} Tabellerne morning_* skal oprettes i Supabase først.</p>`;
+      else {
+        const dl = mCfg.deadline;
+        html = `<div class="ed-row mo-set">
+          <span class="ed-label">⏰ Tidsfrist</span>
+          <div class="ed-step"><button type="button" class="pill-btn" data-act="mdl" data-d="-15" ${dl ? '' : 'disabled'}>−15</button><button type="button" class="pill-btn" data-act="mdl" data-d="-5" ${dl ? '' : 'disabled'}>−5</button><b>${dl ? `kl. ${hhmm(dl)}` : 'Ingen'}</b><button type="button" class="pill-btn" data-act="mdl" data-d="5" ${dl ? '' : 'disabled'}>+5</button><button type="button" class="pill-btn" data-act="mdl" data-d="15" ${dl ? '' : 'disabled'}>+15</button></div>
+          <button type="button" class="pill-btn" data-act="mdloff">${dl ? 'Ingen tidsfrist' : 'Sæt tidsfrist'}</button>
+          <span class="ed-label">Stjerner for en klaret morgen</span>
+          ${stepper('morning_settings', '1', 'stars', mCfg.stars, 0)}</div>
+          <p class="hint">Når et barn har krydset hele sin liste af${dl ? ` inden kl. ${hhmm(dl)}` : ''}, kommer der konfetti og ${mCfg.stars} ⭐. Listen nulstilles hver morgen. Dagene M–S vælger, hvornår et punkt er med, og "Alle børn" gælder ikke de voksne.</p>`;
+        html += mItems.map((it, n) => `<div class="ed-row${it.active ? '' : ' off'}">
+          <div class="ed-move"><button type="button" class="pill-btn" data-act="mmove" data-id="${it.id}" data-d="-1" ${n ? '' : 'disabled'} aria-label="Flyt op">↑</button><button type="button" class="pill-btn" data-act="mmove" data-id="${it.id}" data-d="1" ${n < mItems.length - 1 ? '' : 'disabled'} aria-label="Flyt ned">↓</button></div>
+          ${emojiBtn('morning_items', it.id, it.emoji)}${textIn('morning_items', it.id, 'title', it.title)}
+          <div class="ed-days">${DAYS.map((d, i) => `<button type="button" class="day${!it.weekdays || !it.weekdays.length || it.weekdays.includes(i + 1) ? ' on' : ''}" data-act="day" data-table="morning_items" data-id="${it.id}" data-day="${i + 1}" title="${DAY_NAMES[i]}">${d}</button>`).join('')}</div>
+          ${kidChips(it, 'morning_items')}
+          <button type="button" class="pill-btn" data-act="active" data-table="morning_items" data-id="${it.id}">${it.active ? 'Pause' : 'Aktivér'}</button>
+          ${delBtn('morning_items', it.id, it.title)}</div>`).join('');
+        html += '<button type="button" class="add-btn wide" data-act="add" data-table="morning_items">＋ Nyt punkt på morgenlisten</button>';
+      }
     } else if (editTab === 'rewards') {
       html = rewards.map((r) => `<div class="ed-row${r.active ? '' : ' off'}">
         ${emojiBtn('chores_rewards', r.id, r.emoji)}${textIn('chores_rewards', r.id, 'title', r.title)}
@@ -618,12 +759,12 @@
     $('#editList').innerHTML = html;
   }
 
-  const listOf = (table) => ({ chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids, chores_family_goals: fgoal ? [fgoal] : [], chores_badges: customBadges })[table];
+  const listOf = (table) => ({ morning_items: mItems, morning_settings: [mCfg], chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids, chores_family_goals: fgoal ? [fgoal] : [], chores_badges: customBadges })[table];
   async function update(table, id, patch) {
-    const row = listOf(table).find((x) => x.id === id); if (row) Object.assign(row, patch);
+    const row = listOf(table).find((x) => String(x.id) === String(id)); if (row) Object.assign(row, patch);
     render(); renderEditor();
     const { error } = await sb().from(table).update(patch).eq('id', id);
-    if (error) { $('#editMsg').textContent = `Kunne ikke gemme: ${error.message}`; reload(); }
+    if (error) { $('#editMsg').textContent = `Kunne ikke gemme: ${error.message}`; if (table.startsWith('morning')) mReload(); else reload(); }
   }
 
   $('#editList').addEventListener('click', async (e) => {
@@ -631,11 +772,11 @@
     const { act, table, id } = b.dataset;
     if (act === 'emoji') { window.EmojiPicker.open(EMOJIS).then((e) => { if (e) update(table, id, { emoji: e }); }); return; }
     if (act === 'step') {
-      const row = listOf(table).find((x) => x.id === id);
+      const row = listOf(table).find((x) => String(x.id) === String(id));
       const v = Math.max(Number(b.dataset.min), Math.min(Number(b.dataset.max || 100), row[b.dataset.field] + Number(b.dataset.d)));
       update(table, id, { [b.dataset.field]: v });
     } else if (act === 'kid') update(table, id, { kid_id: b.dataset.kid || null });
-    else if (act === 'active') { const row = listOf(table).find((x) => x.id === id); update(table, id, { active: !row.active }); }
+    else if (act === 'active') { const row = listOf(table).find((x) => String(x.id) === String(id)); update(table, id, { active: !row.active }); }
     else if (act === 'color') update('chores_kids', id, { color: b.dataset.color });
     else if (act === 'move') {
       const i = kids.findIndex((k) => k.id === id); const j = i + Number(b.dataset.d);
@@ -656,13 +797,31 @@
       fgoal = data; render(); renderEditor();
       const inp = $('#editList').querySelector(`.ed-in[data-id="${data.id}"]`); if (inp) { inp.focus(); inp.select(); }
     }
-    else if (act === 'day') {
-      const t = tasks.find((x) => x.id === id);
+    else if (act === 'mdl' || act === 'mdloff') {
+      let v = null;
+      if (act === 'mdloff') v = mCfg.deadline ? null : '07:45:00';
+      else {
+        const [h, m] = (mCfg.deadline || '07:45').split(':').map(Number);
+        const mins = Math.max(0, Math.min(23 * 60 + 55, h * 60 + m + Number(b.dataset.d)));
+        v = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}:00`;
+      }
+      update('morning_settings', '1', { deadline: v });
+    } else if (act === 'mmove') {
+      const i = mItems.findIndex((x) => x.id === id); const j = i + Number(b.dataset.d);
+      if (i < 0 || j < 0 || j >= mItems.length) return;
+      [mItems[i], mItems[j]] = [mItems[j], mItems[i]];
+      const changed = mItems.map((x, n) => ({ x, n })).filter(({ x, n }) => x.position !== n);
+      changed.forEach(({ x, n }) => { x.position = n; });
+      renderMorning(); renderEditor();
+      const res = await Promise.all(changed.map(({ x, n }) => sb().from('morning_items').update({ position: n }).eq('id', x.id)));
+      const err = res.find((r) => r.error); if (err) { $('#editMsg').textContent = `Kunne ikke gemme: ${err.error.message}`; mReload(); }
+    } else if (act === 'day') {
+      const t = listOf(table || 'chores_tasks').find((x) => x.id === id);
       let days = t.weekdays && t.weekdays.length ? [...t.weekdays] : [1, 2, 3, 4, 5, 6, 7];
       const d = Number(b.dataset.day);
       days = days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort();
       if (!days.length) return; // mindst én dag
-      update('chores_tasks', id, { weekdays: days.length === 7 ? null : days });
+      update(table || 'chores_tasks', id, { weekdays: days.length === 7 ? null : days });
     } else if (act === 'adjust') {
       const kid = kids.find((x) => x.id === id); const d = Number(b.dataset.d);
       if (d > 0) {
@@ -685,10 +844,11 @@
       if (!(await ask(`Slet "${b.dataset.name}"?${extra}`, 'Slet'))) return;
       const { error } = await sb().from(table).delete().eq('id', id);
       if (error) $('#editMsg').textContent = `Kunne ikke slette: ${error.message}`;
-      reload();
+      if (table.startsWith('morning')) mReload(); else reload();
     } else if (act === 'add') {
       const pos = listOf(table).length;
-      const row = table === 'chores_tasks' ? { title: 'Ny opgave', emoji: '⭐', stars: 1, position: pos }
+      const row = table === 'morning_items' ? { title: 'Nyt punkt', emoji: '✅', weekdays: [1, 2, 3, 4, 5], position: pos }
+        : table === 'chores_tasks' ? { title: 'Ny opgave', emoji: '⭐', stars: 1, position: pos }
         : table === 'chores_rewards' ? { title: 'Ny belønning', emoji: '🎁', cost: 10, position: pos }
         : table === 'chores_badges' ? { title: 'Nyt badge', emoji: '🏅', kind: 'task', task_id: (tasks.find((t) => t.active && !isInternal(t)) || {}).id || null, need: 10, position: pos }
           : { name: 'Navn', emoji: '🙂', color: COLORS[pos % COLORS.length], position: pos };
@@ -721,15 +881,16 @@
   render();
   window.Auth.onReady((user) => {
     me = user;
-    loadAll(); loadHistory(); loadFamilyGoal();
+    loadAll(); loadHistory(); loadFamilyGoal(); loadMorning();
     let ch = sb().channel('dashboard-chores');
     ['chores_kids', 'chores_tasks', 'chores_done', 'chores_rewards', 'chores_redemptions', 'chores_badges'].forEach((t) => {
       ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, reload);
     });
     ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: 'chores_family_goals' }, () => loadFamilyGoal());
-    ch.subscribe((s) => { if (s === 'SUBSCRIBED') loadAll(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadHistory(); } });
+    ['morning_items', 'morning_done', 'morning_settings'].forEach((t) => { ch = ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, mReload); });
+    ch.subscribe((s) => { if (s === 'SUBSCRIBED') { loadAll(); loadMorning(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadHistory(); loadMorning(); } });
     let day = todayStr();
-    setInterval(() => { if (todayStr() !== day) { day = todayStr(); loadAll(); loadHistory(); } }, 60 * 1000); // ny dag = nye opgaver
+    setInterval(() => { if (todayStr() !== day) { day = todayStr(); loadAll(); loadHistory(); loadMorning(); } }, 60 * 1000); // ny dag = nye opgaver
   });
 })();
