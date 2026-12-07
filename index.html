@@ -97,9 +97,17 @@
         <h2 id="h-home">💡 Smarthome</h2>
         <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
+        <button type="button" class="pill-btn icon-edit-btn" id="iconEdit">🎨 Ikoner</button>
       </div>
       <div class="stats" id="homeOverview"></div>
       <div class="energy" id="energy"></div>
+      <div class="icon-bar" id="iconBar" hidden>
+        <span class="ib-text" id="iconBarText">Tryk på de enheder, der skal have nyt ikon</span>
+        <button type="button" class="pill-btn" data-ib="all">Vælg alle</button>
+        <button type="button" class="pill-btn" data-ib="reset" disabled>Standardikon</button>
+        <button type="button" class="pill-btn ib-go" data-ib="pick" disabled>Vælg ikon</button>
+        <button type="button" class="pill-btn" data-ib="done">Færdig</button>
+      </div>
       <div class="card-body zones" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
