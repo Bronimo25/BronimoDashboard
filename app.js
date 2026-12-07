@@ -99,7 +99,11 @@
   const devicesNow = () => homeyDevices || demoDevices;
   const zonesNow = () => (homeyDevices ? homeyZones : demoZones);
   const zoneName = (d) => (zonesNow()[d.zone] && zonesNow()[d.zone].name) || '';
-  const iconOf = (d) => {
+  // Egne ikoner valgt under 🎨 Ikoner (tabellen homey_device_icons, lokal kopi i localStorage).
+  const ICON_KEY = 'bronimo.homey.icons';
+  let customIcons = (() => { try { return JSON.parse(localStorage.getItem(ICON_KEY)) || {}; } catch (_) { return {}; } })();
+  const iconOf = (d) => customIcons[d.id] || defaultIconOf(d);
+  const defaultIconOf = (d) => {
     if (val(d, 'alarm_contact') != null) return val(d, 'alarm_contact') ? '🚪' : '🚪';
     if (val(d, 'alarm_motion') != null) return '🏃';
     if (val(d, 'alarm_smoke') != null) return '🔥';
@@ -243,12 +247,13 @@
     if (on && on.value) cls.push('on');
     if (!isToggle(d)) cls.push('sensor');
     if (busy.has(d.id)) cls.push('busy');
+    if (iconMode && iconSel.has(d.id)) cls.push('picked');
     if (d.available === false) cls.push('offline');
     if (val(d, 'alarm_contact') === true || val(d, 'alarm_smoke') || val(d, 'alarm_water')) cls.push('alert');
     if (val(d, 'alarm_motion') === true) cls.push('motion');
     const bat = val(d, 'measure_battery');
     return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}">
-      <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : ''}<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">ⓘ</span></span>
+      ${iconMode ? `<span class="pick-mark" aria-hidden="true">${iconSel.has(d.id) ? '✓' : ''}</span>` : ''}<span class="device-top"><span class="device-icon">${iconOf(d)}</span>${bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : ''}<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">ⓘ</span></span>
       <span><div class="device-name">${esc(d.name)}</div><div class="device-state">${deviceState(d)}</div></span></button>`;
   }
 
@@ -268,12 +273,14 @@
       const zn = (zonesNow()[z] && zonesNow()[z].name) || 'Uden zone';
       const lightsOn = list.filter((d) => d.class === 'light' && val(d, 'onoff')).length;
       return `<section class="zone">
-        <div class="zone-head"><span class="zone-name">${esc(zn)}</span>
+        <div class="zone-head"><span class="zone-name">${esc(zn)}</span>${iconMode ? `<button type="button" class="pill-btn zone-pick" data-zone="${esc(z)}">${list.every((d) => iconSel.has(d.id)) ? 'Fravælg rum' : 'Vælg rum'}</button>` : ''}
           <span class="zone-info">${t ? `🌡️ ${fmt(val(t, 'measure_temperature'))}°` : ''}${h ? ` · 💧 ${fmt(val(h, 'measure_humidity'), 0)}%` : ''}${lightsOn ? ` · 💡 ${lightsOn}` : ''}</span></div>
         <div class="zone-devices">${list.map(deviceHtml).join('')}</div></section>`;
     }).join('');
     if (homeyDevices && !devs.length) html += '<div class="cal-empty">Ingen enheder at vise. Tryk på ⚙️ for at vælge.</div>';
     $('#home').innerHTML = html;
+    $('#home').classList.toggle('icon-mode', iconMode);
+    if (iconMode) renderIconBar();
 
     const status = $('#homeyStatus');
     const connected = homeyDevices && !homeyError;
@@ -323,13 +330,14 @@
   // Tryk på en lampe/kontakt tænder og slukker. ⓘ, et langt tryk eller tryk på en sensor åbner detaljer.
   let pressTimer = null; let longPressed = false;
   $('#home').addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.device'); if (!btn) return;
+    const btn = e.target.closest('.device'); if (!btn || iconMode) return;
     longPressed = false;
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => { longPressed = true; openDevice(btn.dataset.id); }, 650);
   });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#home').addEventListener(ev, () => clearTimeout(pressTimer)));
   $('#home').addEventListener('click', async (e) => {
+    if (iconMode) { iconClick(e); return; }
     const btn = e.target.closest('.device');
     if (!btn) return;
     if (longPressed) { longPressed = false; return; }
@@ -355,6 +363,104 @@
     clearTimeout(undoTimer); undoTimer = setTimeout(() => { lightsUndo = null; renderHome(); }, 8000);
     await Promise.all(on.map((d) => setOnOff(d, false)));
     renderHome();
+  });
+
+  /* ---------- Egne ikoner (🎨 Ikoner) ---------- */
+  // Tryk på 🎨 Ikoner, markér en eller flere enheder (eller et helt rum) og vælg ét ikon til dem alle.
+  let iconMode = false;
+  const iconSel = new Set();
+  const ICON_SUGG = ['💡', '🪔', '🕯️', '🏮', '🔦', '✨', '⭐', '🌟', '🎄', '🔌', '📺', '🖥️', '💻', '🎮', '🔊', '🎵', '📻', '🌡️', '❄️', '🔥', '♨️', '🌀', '💨', '💧',
+    '🚪', '🪟', '🔒', '🔑', '🔔', '📷', '🚨', '🏃', '🍽️', '☕', '🫖', '🍳', '🧊', '🧺', '🧹', '🛏️', '🛋️', '🪑', '🚿', '🛁', '🚽', '🪴', '🌳', '🌷',
+    '🚗', '🔋', '⚡', '☀️', '🌙', '🐶', '🐱', '👶', '🧸', '🏠', '🏡', '🛠️', '📟', '🎛️', '🔘', '⚙️'];
+
+  function saveIconsLocal() { try { localStorage.setItem(ICON_KEY, JSON.stringify(customIcons)); } catch (_) {} }
+  async function loadIcons() {
+    if (!window.sb) return;
+    const { data, error } = await window.sb.from('homey_device_icons').select('device_id,emoji');
+    if (error) { console.warn('Ikoner:', error.message); return; }
+    customIcons = Object.fromEntries((data || []).map((r) => [r.device_id, r.emoji]));
+    saveIconsLocal();
+    if (!$('#settings').open) renderHome();
+    if (openDevId) renderDevice();
+  }
+  async function setIcons(ids, emoji) {
+    const prev = { ...customIcons };
+    ids.forEach((id) => { if (emoji) customIcons[id] = emoji; else delete customIcons[id]; });
+    saveIconsLocal(); renderHome(); if (openDevId) renderDevice();
+    if (!homeyDevices || !window.sb) return; // demo: kun lokalt
+    const me = window.Auth && window.Auth.user;
+    const q = window.sb.from('homey_device_icons');
+    const { error } = emoji
+      ? await q.upsert(ids.map((id) => ({ device_id: id, emoji, updated_by: me && me.displayName, updated_at: new Date().toISOString() })))
+      : await q.delete().in('device_id', ids);
+    if (error) {
+      customIcons = prev; saveIconsLocal(); renderHome(); if (openDevId) renderDevice();
+      cardStatus('homey', 'error', 'Kunne ikke gemme ikonet', null);
+    }
+  }
+  async function pickIcon(ids) {
+    if (!ids.length || !window.EmojiPicker) return;
+    const current = [...new Set(ids.map((id) => devicesNow()[id]).filter(Boolean).map(iconOf))];
+    const e = await window.EmojiPicker.open([...current, ...ICON_SUGG.filter((x) => !current.includes(x))]);
+    if (e) await setIcons(ids, e);
+    return e;
+  }
+
+  function setIconMode(on) {
+    iconMode = on;
+    iconSel.clear();
+    $('#iconBar').hidden = !on;
+    $('#iconEdit').classList.toggle('active', on);
+    $('#iconEdit').textContent = on ? '✓ Færdig' : '🎨 Ikoner';
+    renderHome();
+  }
+  function renderIconBar() {
+    const n = iconSel.size;
+    const all = shownDevices();
+    $('#iconBarText').textContent = n ? `${n} ${n === 1 ? 'enhed' : 'enheder'} valgt` : 'Tryk på de enheder, der skal have nyt ikon';
+    $('#iconBar [data-ib="pick"]').disabled = !n;
+    $('#iconBar [data-ib="reset"]').disabled = !n || ![...iconSel].some((id) => customIcons[id]);
+    $('#iconBar [data-ib="all"]').textContent = all.length && all.every((d) => iconSel.has(d.id)) ? 'Fravælg alle' : 'Vælg alle';
+  }
+  function iconClick(e) {
+    const zb = e.target.closest('.zone-pick');
+    if (zb) {
+      const list = shownDevices().filter((d) => String(d.zone) === zb.dataset.zone);
+      const allOn = list.every((d) => iconSel.has(d.id));
+      list.forEach((d) => (allOn ? iconSel.delete(d.id) : iconSel.add(d.id)));
+      renderHome(); return;
+    }
+    const btn = e.target.closest('.device'); if (!btn) return;
+    const id = btn.dataset.id;
+    if (iconSel.has(id)) iconSel.delete(id); else iconSel.add(id);
+    renderHome();
+  }
+  // index.html kan være ældre end app.js (GitHub Pages-cache): så findes knapperne ikke endnu.
+  if ($('#iconEdit')) $('#iconEdit').addEventListener('click', () => setIconMode(!iconMode));
+  if ($('#iconBar')) $('#iconBar').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ib]'); if (!b || b.disabled) return;
+    const act = b.dataset.ib;
+    if (act === 'done') setIconMode(false);
+    else if (act === 'all') {
+      const all = shownDevices();
+      if (all.every((d) => iconSel.has(d.id))) iconSel.clear(); else all.forEach((d) => iconSel.add(d.id));
+      renderHome();
+    } else if (act === 'reset') { await setIcons([...iconSel], null); iconSel.clear(); renderHome(); }
+    else if (act === 'pick') { if (await pickIcon([...iconSel])) { iconSel.clear(); renderHome(); } }
+  });
+  // Ikonet i enhedens popup kan også trykkes på for at skifte ikon for netop den enhed.
+  $('#detailTitle').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-pick-icon]') || !openDevId) return;
+    pickIcon([openDevId]);
+  });
+  window.addEventListener('load', () => {
+    if (!window.Auth) return;
+    window.Auth.onReady(() => {
+      loadIcons();
+      window.sb.channel('dashboard-homey-icons')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'homey_device_icons' }, () => loadIcons())
+        .subscribe();
+    });
   });
 
   /* ---------- Detaljer for en enhed ---------- */
@@ -474,7 +580,7 @@
       const label = k.includes('.') && c.title ? c.title : name;
       return `<div class="dv-row"><span>${icon}</span><span>${esc(label)}</span><b>${capValue(k.split('.')[0], c)}</b><small>${esc(ago(c.lastUpdated))}</small></div>`;
     }).join('') + approxRow(d);
-    $('#detailTitle').innerHTML = `${iconOf(d)} ${esc(d.name)}`;
+    $('#detailTitle').innerHTML = `<button type="button" class="dv-icon-btn" data-pick-icon title="Skift ikon">${iconOf(d)}</button> ${esc(d.name)}`;
     $('#detailBody').innerHTML = `<div class="dt-sub">${sub}</div>${controlsHtml(d)}<div class="dv-grid"><div class="dv-rows">${rows || '<div class="dt-sub">Ingen værdier.</div>'}</div><div class="dv-graph">${graphHtml(d)}</div></div>`;
   }
   function openDevice(id) {
