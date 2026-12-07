@@ -1,4 +1,4 @@
-// Vejr: nu + 3 dage frem fra Open-Meteo (gratis, ingen nøgle). Placering gemmes pr. skærm.
+// Vejr: fast kort på Hjem (nu, timer, 6 dage) + lille vejr i toppen på de andre faner fra Open-Meteo (gratis, ingen nøgle). Placering gemmes pr. skærm.
 (() => {
   'use strict';
   const { $, esc, LOCALE } = window.Dash;
@@ -29,9 +29,10 @@
     if (!place) { render(); return; }
     const u = new URL('https://api.open-meteo.com/v1/forecast');
     u.search = new URLSearchParams({
-      latitude: place.lat, longitude: place.lon, timezone: 'Europe/Copenhagen', forecast_days: '4',
-      current: 'temperature_2m,weather_code,is_day,wind_speed_10m',
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max',
+      latitude: place.lat, longitude: place.lon, timezone: 'Europe/Copenhagen', forecast_days: '7',
+      current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m',
+      hourly: 'temperature_2m,weather_code,precipitation,is_day',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,sunrise,sunset',
       wind_speed_unit: 'ms',
     }).toString();
     try {
@@ -43,7 +44,70 @@
     render();
   }
 
+  // Temperatur -> farve til bjælkerne (koldt blå, mildt grønt, varmt orange/rødt)
+  const STOPS = [[-10, [94, 129, 244]], [0, [86, 182, 232]], [6, [76, 195, 138]], [13, [184, 210, 74]], [19, [255, 200, 60]], [25, [255, 138, 60]], [32, [233, 79, 79]]];
+  function tColor(t) {
+    if (t <= STOPS[0][0]) return `rgb(${STOPS[0][1]})`;
+    for (let i = 1; i < STOPS.length; i++) {
+      const [t1, c1] = STOPS[i]; const [t0, c0] = STOPS[i - 1];
+      if (t <= t1) { const f = (t - t0) / (t1 - t0); return `rgb(${c0.map((v, j) => Math.round(v + (c1[j] - v) * f)).join(',')})`; }
+    }
+    return `rgb(${STOPS[STOPS.length - 1][1]})`;
+  }
+  const mm = (n) => String(Math.round(n * 10) / 10).replace('.', ',');
+
+  function renderCard() {
+    const el = $('#weatherCard');
+    if (!el) return; // ældre index.html i cache
+    if (!place) { el.innerHTML = '<div class="wx-empty"><span class="wx-icon">⛅</span> Vælg by under ⚙️ → Vejr</div>'; return; }
+    if (!data) {
+      el.innerHTML = failed
+        ? '<button type="button" class="wx-empty weather-err">⚠️ Vejret svarer ikke. Tryk for at prøve igen ↻</button>'
+        : '<div class="wx-empty"><i class="spin"></i> Henter vejret…</div>';
+      return;
+    }
+    const cur = data.current || {};
+    const d = data.daily || {};
+    const h = data.hourly || {};
+    const [icon, text] = wmo(cur.weather_code, cur.is_day !== 0);
+    const hm = (x) => (x ? x.slice(11, 16).replace(':', '.') : '');
+    const now = Date.now();
+    const hrs = (h.time || []).map((t, i) => ({ t: new Date(t), i })).filter((x) => x.t.getTime() > now - 3600000).slice(0, 8);
+    const hours = hrs.map(({ t, i }, n) => {
+      const [ic] = wmo(h.weather_code[i], h.is_day[i] !== 0);
+      const p = h.precipitation[i];
+      return `<div class="wx-h"><span class="wd-name">${n === 0 ? 'Nu' : String(t.getHours()).padStart(2, '0')}</span><span class="wd-icon">${ic}</span><b>${deg(n === 0 ? cur.temperature_2m : h.temperature_2m[i])}</b><span class="wd-rain">${p >= 0.1 ? mm(p) : ''}</span></div>`;
+    }).join('');
+    const n = Math.min(6, (d.time || []).length);
+    const lo = Math.min(...d.temperature_2m_min.slice(0, n), cur.temperature_2m);
+    const hi = Math.max(...d.temperature_2m_max.slice(0, n), cur.temperature_2m);
+    const pos = (t) => (hi > lo ? ((t - lo) / (hi - lo)) * 100 : 50);
+    const days = d.time.slice(0, n).map((t, k) => {
+      const [ic, tx] = wmo(d.weather_code[k]);
+      const name = k === 0 ? 'I dag' : window.Dash.cap(new Date(`${t}T12:00`).toLocaleDateString(LOCALE, { weekday: 'short' }).replace('.', ''));
+      const mn = d.temperature_2m_min[k]; const mx = d.temperature_2m_max[k];
+      const rain = d.precipitation_sum[k] >= 0.5 ? `${mm(d.precipitation_sum[k])} mm` : '';
+      const dot = k === 0 ? `<em style="left:${pos(cur.temperature_2m)}%"></em>` : '';
+      return `<div class="wx-day${k === 0 ? ' today' : ''}" title="${esc(tx)}"><span class="wx-day-name">${esc(name)}</span><span class="wd-icon">${ic}</span><span class="wd-rain">${rain}</span>
+        <span class="wx-lo">${deg(mn)}</span><span class="wx-bar"><i style="left:${pos(mn)}%;right:${100 - pos(mx)}%;background:linear-gradient(90deg,${tColor(mn)},${tColor(mx)})"></i>${dot}</span><span class="wx-hi">${deg(mx)}</span></div>`;
+    }).join('');
+    const feels = cur.apparent_temperature != null ? ` · Føles som ${deg(cur.apparent_temperature)}` : '';
+    const meta = [
+      cur.wind_speed_10m != null ? `💨 ${Math.round(cur.wind_speed_10m)} m/s` : '',
+      cur.relative_humidity_2m != null ? `💧 ${Math.round(cur.relative_humidity_2m)} %` : '',
+      d.sunrise ? `🌅 ${hm(d.sunrise[0])}` : '', d.sunset ? `🌇 ${hm(d.sunset[0])}` : '',
+    ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
+    el.innerHTML = `<div class="wx-left">
+        <div class="wx-main"><span class="wx-icon">${icon}</span><div>
+          <div class="wx-temp">${deg(cur.temperature_2m)}</div></div>
+          <div><div class="wx-text">${esc(text)}</div><div class="wx-hl">${esc(place.name)} · H ${deg(d.temperature_2m_max[0])} L ${deg(d.temperature_2m_min[0])}${feels}</div></div></div>
+        <div class="wx-meta">${meta}</div>
+        <div class="wx-hours">${hours}</div>
+      </div><div class="wx-days">${days}</div>`;
+  }
+
   function render() {
+    renderCard();
     const el = $('#weather');
     if (!place) {
       el.innerHTML = '<span class="weather-now"><span class="weather-icon">⛅</span><span class="weather-hint">Vælg by under ⚙️</span></span>';
@@ -147,10 +211,14 @@
     }).join('');
     window.Dash.detail(`⛅ Vejr · ${esc(place.name)}`, `<div class="dt-sub">De næste 24 timer · regn i mm</div><div class="wh-row">${hourly}</div><div class="dt-sub">8 dage</div><div class="wdl-list">${daily}</div>`);
   }
-  $('#weather').addEventListener('click', (e) => {
-    if (e.target.closest('.weather-err')) { failed = false; render(); load(); return; }
-    showDetail();
-  });
+  for (const id of ['#weather', '#weatherCard']) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('.weather-err')) { failed = false; render(); load(); return; }
+      showDetail();
+    });
+  }
   load();
   setInterval(load, 30 * 60 * 1000);
   window.Weather = { load, wmo };

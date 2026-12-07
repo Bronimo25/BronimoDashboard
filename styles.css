@@ -86,12 +86,14 @@ input { -webkit-user-select: text; user-select: text; }
   display: grid;
   gap: var(--gap);
   grid-template-columns: 1.6fr 1fr;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     "meals meals"
+    "cal   wx"
     "cal   shop"
     "pwr   chm";
 }
+.card-weather { grid-area: wx; }
 .card-calendar { grid-area: cal; }
 .card-meals { grid-area: meals; }
 .card-shopping { grid-area: shop; }
@@ -221,7 +223,7 @@ input { -webkit-user-select: text; user-select: text; }
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1.3fr 1fr 1fr;
     grid-template-columns: 1fr 1fr; grid-template-rows: auto 1.3fr 1fr auto;
-    grid-template-areas: "meals meals" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto 1.3fr auto 1fr auto;
+    grid-template-areas: "meals meals" "wx wx" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto auto 1.3fr auto 1fr auto;
   }
 }
 
@@ -358,6 +360,8 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .tab { min-height: var(--touch); padding: 0 calc(22px * var(--scale)); border-radius: 999px; font-weight: 650; font-size: 1.1rem; color: var(--muted); }
 .tab.active { background: var(--accent); color: #fff; }
 .grid[data-tab="hjem"] .card-home, .grid[data-tab="hjem"] .card-chores { display: none; }
+.grid:not([data-tab="hjem"]) .card-weather { display: none; }
+body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .grid:not([data-tab="hjem"]) .card-energy-home { display: none; }
 .grid[data-tab="opgaver"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "chores"; }
 .grid[data-tab="opgaver"] > .card:not(.card-chores) { display: none; }
@@ -839,6 +843,35 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
    Alt herunder gælder KUN på smalle skærme. Køkkenskærmen (2560×1440) og
    desktop-browsere rammes aldrig, så deres udseende er uændret.
    ========================================================================== */
+/* Fast vejrkort på Hjem: nu + timer til venstre, 6 dage med temperaturbjælker til højre */
+.card-weather { padding: calc(10px * var(--scale)) calc(14px * var(--scale)); cursor: pointer; }
+.wx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: calc(16px * var(--scale)); align-items: stretch; }
+.wx-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wx-main { display: flex; align-items: center; gap: 10px; }
+.wx-icon { font-size: 3.2rem; line-height: 1; }
+.wx-temp { font-size: 2.6rem; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+.wx-text { font-size: 1rem; font-weight: 600; }
+.wx-hl { font-size: .85rem; color: var(--muted); }
+.wx-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--muted); }
+.wx-hours { margin-top: auto; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; background: var(--card-2); border-radius: 10px; padding: 6px 4px; }
+.wx-h { display: grid; justify-items: center; gap: 1px; font-size: .8rem; min-width: 0; }
+.wx-h .wd-name { font-size: .75rem; }
+.wx-h .wd-icon { font-size: 1.2rem; }
+.wx-h b { font-weight: 650; }
+.wx-h .wd-rain { font-size: .7rem; min-height: 1em; }
+.wx-days { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; border-left: 1px solid var(--line); padding-left: calc(14px * var(--scale)); min-width: 0; }
+.wx-day { display: grid; grid-template-columns: 3.4rem 1.6rem 3rem 2.2rem minmax(3rem, 1fr) 2.2rem; align-items: center; gap: 6px; font-size: .9rem; }
+.wx-day-name { font-weight: 650; }
+.wx-day.today .wx-day-name { color: var(--accent); }
+.wx-day .wd-icon { font-size: 1.25rem; line-height: 1; }
+.wx-day .wd-rain { font-size: .75rem; }
+.wx-lo { color: var(--muted); text-align: right; }
+.wx-hi { font-weight: 650; }
+.wx-bar { position: relative; height: 6px; border-radius: 3px; background: var(--card-2); }
+.wx-bar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.wx-bar em { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--text); }
+.wx-empty { grid-column: 1 / -1; color: var(--muted); padding: 6px 0; display: flex; align-items: center; gap: 10px; }
+
 @media (max-width: 768px) {
   :root { font-size: calc(14px * var(--scale)); --gap: calc(10px * var(--scale)); --touch: calc(44px * var(--scale)); }
   html, body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: auto; }
@@ -871,6 +904,12 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .grid[data-tab="hjem"] .card-chores-mini { order: 3; }
   .grid[data-tab="hjem"] .card-shopping { order: 4; }
   .grid[data-tab="hjem"] .card-energy-home { order: 5; }
+  /* Vejrkort på mobil: under madplanen, dagene under "nu" */
+  .grid[data-tab="hjem"] .card-weather { order: 1; }
+  .wx { grid-template-columns: 1fr; gap: 10px; }
+  .wx-days { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+  .wx-hours { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .wx-hours .wx-h:nth-child(n+7) { display: none; }
   .card { padding: 12px; }
   .card-body { flex: none; overflow: visible; }
   .card-head { flex-wrap: wrap; row-gap: 6px; }
