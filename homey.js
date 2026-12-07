@@ -118,5 +118,30 @@
   const getInsights = (cfg, deviceId, capability, resolution = 'last24Hours') =>
     request(cfg, `/api/manager/insights/log/homey:device:${encodeURIComponent(deviceId)}/${encodeURIComponent(capability)}/entry?resolution=${resolution}`);
 
-  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights };
+  // Kør et "Så"-kort fra en Homey-app direkte (uden at lave et flow), fx Roborock Cloud-appens "Rengør rum med en bestemt konfiguration".
+  // Kortets præcise id varierer mellem Homey-versioner, så vi slår det op i listen over kort én gang. Kræver at API-nøglen har adgang til Flows.
+  let actionCards = null;
+  const pathPart = (s) => String(s).replace(/[^\w:.\-]/g, encodeURIComponent);
+  async function runAppAction(cfg, appId, cardId, args) {
+    const appUri = `homey:app:${appId}`;
+    let uri = appUri;
+    let id = `${appUri}:${cardId}`;
+    try {
+      if (!actionCards) actionCards = Object.values(await request(cfg, '/api/manager/flow/flowcardaction/') || {});
+      const card = actionCards.find((c) => c && (c.id === id || ((c.uri === appUri || c.ownerUri === appUri) && (c.id === cardId || String(c.id).endsWith(`:${cardId}`)))));
+      if (card) { uri = card.uri || card.ownerUri || appUri; id = card.id; }
+    } catch (e) {
+      if (e instanceof AuthError) { const err = new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows, og sæt den ind under ⚙️.'); err.flowDenied = true; throw err; }
+      // Ellers prøver vi bare med det forventede id.
+    }
+    try {
+      return await request(cfg, `/api/manager/flow/flowcardaction/${pathPart(uri)}/${pathPart(id)}/run`, { method: 'POST', body: JSON.stringify({ args }) });
+    } catch (e) {
+      if (e instanceof AuthError) { const err = new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows, og sæt den ind under ⚙️.'); err.flowDenied = true; throw err; }
+      if (/fejl 404/.test(e.message)) { actionCards = null; const err = new Error(`Fandt ikke kortet "${cardId}" i Homey. Er appen opdateret?`); err.flowDenied = true; throw err; }
+      throw e;
+    }
+  }
+
+  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, runAppAction };
 })();

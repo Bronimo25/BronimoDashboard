@@ -391,6 +391,8 @@
     home.classList.toggle('icon-mode', iconMode);
     home.classList.toggle('sh-edit', editMode);
     if (iconMode) renderIconBar();
+    // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
+    if (window.Robot) window.Robot.update(home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
 
     const status = $('#homeyStatus');
     const connected = homeyDevices && !homeyError;
@@ -404,6 +406,8 @@
 
   const homeyConfigured = (c) => !!(c.token && (c.address || c.cloudId));
   window.addEventListener('homey-route', () => { if (!$('#settings').open) renderHome(); });
+  window.addEventListener('homey-refresh', () => refreshHomey());
+  window.addEventListener('robot-ready', () => { if (!$('#settings').open) renderHome(); });
 
   async function refreshHomey() {
     if (!homeyConfigured(homeyCfg)) { homeyDevices = null; homeyError = ''; cardStatus('homey', 'ok'); renderHome(); return; }
