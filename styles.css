@@ -864,15 +864,16 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .hero .clock { flex: none; display: flex; flex-direction: column; justify-content: center; background: var(--card-2); border-radius: var(--radius-sm); padding: 0 calc(22px * var(--scale)); min-width: 15rem; }
 .hero .time { font-size: 3.6rem; }
 .hero .wx { flex: 1; min-width: 0; cursor: pointer; padding-right: 4px; }
-.topbar-side { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "tabs right" "waste waste"; align-content: space-between; gap: var(--gap); min-width: 0; }
-.topbar-side .tabs { grid-area: tabs; margin: 0; align-self: start; }
-.topbar-side .topbar-right { grid-area: right; justify-content: flex-end; align-self: start; }
-.topbar-side .waste { grid-area: waste; margin: 0; max-width: none; align-self: end; }
+.topbar-side { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: ". tabs right" "waste waste waste"; align-content: space-between; column-gap: calc(14px * var(--scale)); row-gap: var(--gap); min-width: 0; }
+.topbar-side .tabs { grid-area: tabs; margin: 0; align-self: center; }
+.topbar-side .topbar-right { grid-area: right; gap: calc(10px * var(--scale)); align-self: center; }
+.topbar-side .waste { grid-area: waste; margin: 0; max-width: 100%; justify-self: end; align-self: end; padding: 8px 16px; gap: 12px; }
+.topbar-side .waste-icon { font-size: 1.7rem; }
 /* På Opgaver og Smarthome: kun ur + vejret nu, så kassen fylder mindre */
-body:has(.grid:not([data-tab="hjem"])) .hero .wx-hours,
-body:has(.grid:not([data-tab="hjem"])) .hero .wx-days { display: none; }
-body:has(.grid:not([data-tab="hjem"])) .hero .wx { grid-template-columns: 1fr; align-content: center; }
-body:has(.grid:not([data-tab="hjem"])) .hero { justify-self: start; }
+body:has(main.grid:not([data-tab="hjem"])) .hero .wx-hours,
+body:has(main.grid:not([data-tab="hjem"])) .hero .wx-days { display: none; }
+body:has(main.grid:not([data-tab="hjem"])) .hero .wx { grid-template-columns: 1fr; align-content: center; }
+body:has(main.grid:not([data-tab="hjem"])) .hero { justify-self: start; }
 .wx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: calc(16px * var(--scale)); align-items: stretch; }
 .wx-left { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wx-main { display: flex; align-items: center; gap: 10px; }
