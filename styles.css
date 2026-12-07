@@ -276,7 +276,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .chip b { margin-left: 4px; opacity: .8; }
 .shop-group { color: var(--muted); font-weight: 650; font-size: 0.95rem; padding: 10px 4px 2px; }
 .shop-name { flex: 1; }
-.shop-qty { color: var(--muted); font-size: 1rem; }
+.shop-qty { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .shop-item.urgent .shop-name { color: var(--amber); }
 .shop-item.flash { background: var(--card-2); border-radius: 12px; }
 .event-loc { font-size: 0.9rem; color: var(--muted); font-weight: 400; }

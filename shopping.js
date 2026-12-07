@@ -63,9 +63,14 @@
 
   const itemHtml = (it) => `<li class="shop-item${it.checked ? ' done' : ''}${it.urgent ? ' urgent' : ''}" data-id="${esc(it.id)}">
       <span class="check">${it.checked ? '✓' : ''}</span>
-      <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${esc(it.name)}</span>
-      ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${storeIcon(it.store)} ${esc(it.store)}</span>` : ''}
-      ${it.qty ? `<span class="shop-qty">${esc(it.qty)}</span>` : ''}</li>`;
+      <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${qtyHtml(it.qty)}${esc(it.name)}</span>
+      ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${storeIcon(it.store)} ${esc(it.store)}</span>` : ''}</li>`;
+  // Antal står foran varen: et rent tal vises som "2 x" (1 vises ikke), andet som "500 g" skrives som det er.
+  const qtyHtml = (qty) => {
+    const q = String(qty ?? '').trim();
+    if (!q || /^1([.,]0+)?$/.test(q)) return '';
+    return `<span class="shop-qty">${esc(/^\d+([.,]\d+)?$/.test(q) ? `${q} x` : q)}</span> `;
+  };
   // Butikslogoer som i indkøbsappen: de kendte ligger i icons/stores (virker offline), andre hentes som favicon
   // fra butikkens domæne. Kan logoet ikke hentes, vises butikkens emoji.
   const BUNDLED_LOGOS = ['rema1000.dk', 'netto.dk', 'superbrugsen.dk', 'lidl.dk', 'foetex.dk', 'bilka.dk', 'jysk.dk', 'harald-nyborg.dk'];
