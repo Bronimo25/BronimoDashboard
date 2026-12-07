@@ -25,25 +25,20 @@
     </form>
   </div>
   <header class="topbar">
-    <div class="hero card">
-      <div class="clock">
-        <div id="time" class="time">--:--</div>
-        <div id="date" class="date"></div>
-      </div>
-      <div class="wx" id="weatherCard" aria-label="Vejr"></div>
+    <div class="clock">
+      <div id="time" class="time">--:--</div>
+      <div id="date" class="date"></div>
     </div>
-    <div class="topbar-side">
-      <nav class="tabs" id="tabs">
-        <button class="tab active" data-tab="hjem">🏠 Hjem</button>
-        <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
-        <button class="tab" data-tab="smarthome">💡 Smarthome</button>
-      </nav>
-      <div class="topbar-right">
-        <div class="weather" id="weather" hidden></div>
-        <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
-        <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
-      </div>
-      <div class="waste" id="waste" hidden></div>
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="hjem">🏠 Hjem</button>
+      <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
+      <button class="tab" data-tab="smarthome">💡 Smarthome</button>
+    </nav>
+    <div class="waste" id="waste" hidden></div>
+    <div class="topbar-right">
+      <div class="weather" id="weather"></div>
+      <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
+      <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
     </div>
   </header>
 
@@ -53,6 +48,9 @@
       <div class="card-head"><h2 id="h-meals">🍽️ Madplan</h2></div>
       <div class="card-body" id="meals"></div>
       <div class="placeholder-note" id="mealNote"></div>
+    </section>
+    <section class="card card-weather" aria-label="Vejr">
+      <div class="wx" id="weatherCard"></div>
     </section>
     <section class="card card-calendar" aria-labelledby="h-cal">
       <div class="card-head">
