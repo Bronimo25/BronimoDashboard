@@ -112,6 +112,74 @@
     return ICONS[d.class] || '⚙️';
   };
 
+  /* ---------- Sektioner og rækkefølge (✏️ Rediger) ---------- */
+  // Enhederne vises i sektioner efter type. Under ✏️ Rediger kan kortene trækkes i ny rækkefølge,
+  // flyttes til en anden sektion eller skjules. Gemmes i tabellen homey_layout (én række, id 'main'),
+  // så skærm og mobil er ens, med en lokal kopi i localStorage.
+  const LAYOUT_KEY = 'bronimo.homey.layout';
+  const DEF_SECTIONS = [
+    { id: 'lys', name: 'Lys', icon: '💡' }, { id: 'stik', name: 'Stik og kontakter', icon: '🔌' },
+    { id: 'klima', name: 'Klima', icon: '🌡️' }, { id: 'medier', name: 'Medier', icon: '📺' },
+    { id: 'gardiner', name: 'Gardiner', icon: '🪟' }, { id: 'apparater', name: 'Apparater', icon: '🧺' },
+    { id: 'sikkerhed', name: 'Sikkerhed', icon: '🔒' }, { id: 'sensorer', name: 'Sensorer', icon: '📟' },
+    { id: 'andet', name: 'Andet', icon: '⚙️' },
+  ];
+  const isDefSection = (id) => DEF_SECTIONS.some((s) => s.id === id);
+  function normLayout(l) {
+    l = l && typeof l === 'object' ? l : {};
+    const secs = (Array.isArray(l.sections) ? l.sections : []).filter((s) => s && s.id && s.name).map((s) => ({ id: String(s.id), name: String(s.name), icon: s.icon || '' }));
+    DEF_SECTIONS.forEach((s) => { if (!secs.some((x) => x.id === s.id)) secs.push({ ...s }); });
+    return { sections: secs, dev: { ...(l.dev || {}) }, order: { ...(l.order || {}) }, hidden: Array.isArray(l.hidden) ? [...l.hidden] : [...(homeyCfg.hidden || [])] };
+  }
+  const layoutLocal = (() => { try { return JSON.parse(localStorage.getItem(LAYOUT_KEY)); } catch (_) { return null; } })();
+  let layout = normLayout(layoutLocal);
+
+  const MEDIA_RE = /^(tv|speaker|amplifier|mediaplayer|settopbox|receiver|soundbar)$/;
+  const APPLIANCE_RE = /^(washer|dryer|dishwasher|kettle|coffeemachine|vacuumcleaner|evcharger|oven|fridge|freezer|cooktop|microwave)$/;
+  function typeOf(d) {
+    const c = d.class || '';
+    if (c === 'light') return 'lys';
+    if (MEDIA_RE.test(c)) return 'medier';
+    if (/^(windowcoverings|blinds|curtain|sunshade|awning)$/.test(c)) return 'gardiner';
+    if (APPLIANCE_RE.test(c)) return 'apparater';
+    if (/^(lock|homealarm|camera|doorbell)$/.test(c) || ['alarm_smoke', 'alarm_water', 'alarm_co', 'locked'].some((k) => val(d, k) != null)) return 'sikkerhed';
+    if (/^(thermostat|heater|fan|airconditioning|heatpump|boiler)$/.test(c)) return 'klima';
+    if (c === 'socket') return 'stik';
+    if (val(d, 'alarm_motion') != null || val(d, 'alarm_contact') != null) return 'sensorer';
+    if (['measure_temperature', 'measure_humidity', 'measure_co2', 'measure_pm25'].some((k) => val(d, k) != null)) return 'klima';
+    if (c === 'sensor') return 'sensorer';
+    if (capOf(d, 'dim')) return 'lys';
+    if (capOf(d, 'onoff')) return 'stik';
+    return 'andet';
+  }
+  const sectionOf = (d) => { const s = layout.dev[d.id]; return s && layout.sections.some((x) => x.id === s) ? s : typeOf(d); };
+  // Stort kort med skyder for alt, der kan dæmpes. Resten får et lille kort.
+  const isDimmable = (d) => isToggle(d) && capOf(d, 'dim') && capOf(d, 'dim').setable !== false;
+
+  function saveLayoutLocal() { try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (_) {} }
+  let layoutSaveTimer = null;
+  function saveLayout() {
+    saveLayoutLocal();
+    homeyCfg.hidden = layout.hidden; Homey.save(homeyCfg); // ældre kopi, så en gammel app.js stadig skjuler de samme
+    if (!homeyDevices || !window.sb) return; // demo: kun lokalt
+    clearTimeout(layoutSaveTimer);
+    layoutSaveTimer = setTimeout(async () => {
+      const me = window.Auth && window.Auth.user;
+      if (!me) return;
+      const { error } = await window.sb.from('homey_layout').upsert({ id: 'main', layout, updated_by: me.displayName, updated_at: new Date().toISOString() });
+      if (error) console.warn('Smarthome-layout gemmes kun på denne skærm:', error.message);
+    }, 500);
+  }
+  async function loadLayout() {
+    if (!window.sb) return;
+    const { data, error } = await window.sb.from('homey_layout').select('layout').eq('id', 'main').maybeSingle();
+    if (error) { console.warn('Smarthome-layout:', error.message); return; }
+    if (!data) { if (layoutLocal && homeyDevices) saveLayout(); return; } // første gang: flyt det lokale op
+    layout = normLayout(data.layout);
+    saveLayoutLocal();
+    if (!$('#settings').open) renderHome();
+  }
+
   // Tilstand som små ikon-mærker (tekst i title til skærmlæsere/hover)
   function deviceState(d) {
     const st = (icon, text, title, cls = '') => `<span class="st ${cls}" title="${esc(title)}">${icon}${text ? `<b>${esc(text)}</b>` : ''}</span>`;
@@ -142,7 +210,7 @@
   }
 
   function shownDevices() {
-    const hidden = new Set(homeyCfg.hidden || []);
+    const hidden = new Set(layout.hidden || []);
     return Object.values(devicesNow()).filter((d) => !hidden.has(d.id));
   }
 
@@ -243,7 +311,8 @@
 
   function deviceHtml(d) {
     const on = capOf(d, 'onoff');
-    const cls = ['device'];
+    const big = isDimmable(d);
+    const cls = ['device', big ? 'big' : 'compact'];
     if (on && on.value) cls.push('on');
     if (!isToggle(d)) cls.push('sensor');
     if (busy.has(d.id)) cls.push('busy');
@@ -252,34 +321,75 @@
     if (val(d, 'alarm_contact') === true || val(d, 'alarm_smoke') || val(d, 'alarm_water')) cls.push('alert');
     if (val(d, 'alarm_motion') === true) cls.push('motion');
     const bat = val(d, 'measure_battery');
-    return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}">
-      ${iconMode ? `<span class="pick-mark" aria-hidden="true">${iconSel.has(d.id) ? '✓' : ''}</span>` : ''}<span class="device-top"><span class="device-icon">${iconOf(d)}</span>${bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : ''}<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">ⓘ</span></span>
-      <span><div class="device-name">${esc(d.name)}</div><div class="device-state">${deviceState(d)}</div></span></button>`;
+    const pick = iconMode ? `<span class="pick-mark" aria-hidden="true">${iconSel.has(d.id) ? '✓' : ''}</span>` : '';
+    const batHtml = bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : '';
+    const info = `<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">ⓘ</span>`;
+    const zn = zoneName(d);
+    if (big) {
+      const lit = on && on.value;
+      const dim = val(d, 'dim');
+      const pct = lit ? Math.round((dim != null ? dim : 1) * 100) : 0;
+      const extra = [zn && esc(zn), lit && hasPower(d) ? deviceState(d).replace(/<span class="st on"[\s\S]*?<\/span>/, '') : ''].filter(Boolean).join(' ');
+      return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}" style="--dim:${pct}%">${pick}
+        <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${batHtml}<span class="dev-pct">${lit ? `${pct}%` : 'Slukket'}</span>${info}</span>
+        <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-sub">${extra}</span></span>
+        <span class="dim-track" role="slider" aria-label="Lysstyrke ${esc(d.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="dim-fill"></span></span></button>`;
+    }
+    return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}" title="${esc(zn)}">${pick}
+      <span class="device-icon">${iconOf(d)}</span>
+      <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-state">${zn ? `<span class="dev-zone">${esc(zn)}</span>` : ''}${deviceState(d)}</span></span>
+      <span class="dev-side">${batHtml}${info}</span></button>`;
   }
 
+  // Rækkefølgen i en sektion: den gemte rækkefølge, nye enheder bagerst (tændbare først, så efter navn).
+  function sortSection(secId, list) {
+    const ord = layout.order[secId] || [];
+    const pos = (d) => { const i = ord.indexOf(d.id); return i < 0 ? 1e6 : i; };
+    const rank = (d) => (isDimmable(d) ? 0 : isToggle(d) ? 1 : 2);
+    return list.sort((a, b) => pos(a) - pos(b) || rank(a) - rank(b) || a.name.localeCompare(b.name, LOCALE));
+  }
+
+  let renderPending = false;
   function renderHome() {
+    if (dimDrag || (cardDrag && cardDrag.started)) { renderPending = true; return; }
+    renderPending = false;
     const devs = shownDevices();
     renderOverview(devs);
-    const byZone = {};
-    devs.forEach((d) => { (byZone[d.zone] ||= []).push(d); });
-    const order = zoneOrder().filter((z) => byZone[z]);
-    Object.keys(byZone).forEach((z) => { if (!order.includes(z)) order.push(z); });
-    const rank = (d) => (isToggle(d) ? 0 : 1);
-    let html = '';
-    html += order.map((z) => {
-      const list = byZone[z].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, LOCALE));
-      const t = list.find((d) => val(d, 'measure_temperature') != null && d.class !== 'thermostat');
-      const h = list.find((d) => val(d, 'measure_humidity') != null);
-      const zn = (zonesNow()[z] && zonesNow()[z].name) || 'Uden zone';
-      const lightsOn = list.filter((d) => d.class === 'light' && val(d, 'onoff')).length;
-      return `<section class="zone">
-        <div class="zone-head"><span class="zone-name">${esc(zn)}</span>${iconMode ? `<button type="button" class="pill-btn zone-pick" data-zone="${esc(z)}">${list.every((d) => iconSel.has(d.id)) ? 'Fravælg rum' : 'Vælg rum'}</button>` : ''}
-          <span class="zone-info">${t ? `🌡️ ${fmt(val(t, 'measure_temperature'))}°` : ''}${h ? ` · 💧 ${fmt(val(h, 'measure_humidity'), 0)}%` : ''}${lightsOn ? ` · 💡 ${lightsOn}` : ''}</span></div>
-        <div class="zone-devices">${list.map(deviceHtml).join('')}</div></section>`;
+    const bySec = {};
+    devs.forEach((d) => { (bySec[sectionOf(d)] ||= []).push(d); });
+    const secs = layout.sections;
+    const section = (s, list, i) => {
+      const units = list.reduce((n, d) => n + (isDimmable(d) ? 2 : 1), 0);
+      const cols = Math.max(editMode ? 2 : 1, Math.min(8, Math.ceil(units / 2)));
+      const onN = list.filter((d) => isToggle(d) && val(d, 'onoff') === true).length;
+      const openN = list.filter((d) => val(d, 'alarm_contact') === true).length;
+      const info = [onN ? `${onN} tændt` : '', openN ? `${openN} åben` : ''].filter(Boolean).join(' · ');
+      let tools = '';
+      if (iconMode && list.length) tools = `<button type="button" class="pill-btn sec-pick" data-sec="${esc(s.id)}">${list.every((d) => iconSel.has(d.id)) ? 'Fravælg' : 'Vælg alle'}</button>`;
+      if (editMode && s.id !== '__hidden') {
+        tools = `<span class="sec-tools"><button type="button" class="sec-btn" data-sm="left" aria-label="Flyt sektionen frem"${i === 0 ? ' disabled' : ''}>◀</button>`
+          + `<button type="button" class="sec-btn" data-sm="right" aria-label="Flyt sektionen tilbage"${i === secs.length - 1 ? ' disabled' : ''}>▶</button>`
+          + `<button type="button" class="sec-btn" data-sm="edit" aria-label="Omdøb sektionen">✏️</button></span>`;
+      }
+      return `<section class="sh-sec${list.length ? '' : ' empty'}${s.id === '__hidden' ? ' hidden-sec' : ''}" data-sec="${esc(s.id)}" style="--cols:${cols}">
+        <div class="sh-head"><span class="sh-name">${s.icon ? `${s.icon} ` : ''}${esc(s.name)}</span><span class="sh-info">${info}</span>${tools}</div>
+        <div class="sh-grid">${list.map(deviceHtml).join('')}${!list.length && editMode ? '<div class="sh-drop">Træk kort hertil</div>' : ''}</div></section>`;
+    };
+    let html = secs.map((s, i) => {
+      const list = sortSection(s.id, bySec[s.id] || []);
+      return list.length || editMode ? section(s, list, i) : '';
     }).join('');
-    if (homeyDevices && !devs.length) html += '<div class="cal-empty">Ingen enheder at vise. Tryk på ⚙️ for at vælge.</div>';
-    $('#home').innerHTML = html;
-    $('#home').classList.toggle('icon-mode', iconMode);
+    // Enheder i sektioner, der ikke findes mere (fx en slettet sektion), havner via sectionOf i deres typesektion.
+    if (editMode) {
+      const hidden = new Set(layout.hidden || []);
+      const hid = Object.values(devicesNow()).filter((d) => hidden.has(d.id)).sort((a, b) => a.name.localeCompare(b.name, LOCALE));
+      html += section({ id: '__hidden', name: 'Skjult på Smarthome', icon: '🙈' }, hid, -1);
+    }
+    if (homeyDevices && !devs.length && !editMode) html += '<div class="cal-empty">Ingen enheder at vise. Tryk på ✏️ Rediger for at vise skjulte.</div>';
+    const home = $('#home');
+    home.innerHTML = html;
+    home.classList.toggle('icon-mode', iconMode);
+    home.classList.toggle('sh-edit', editMode);
     if (iconMode) renderIconBar();
 
     const status = $('#homeyStatus');
@@ -336,7 +446,7 @@
   // Tryk på en lampe/kontakt tænder og slukker. ⓘ, et langt tryk eller tryk på en sensor åbner detaljer.
   let pressTimer = null; let longPressed = false;
   $('#home').addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.device'); if (!btn || iconMode) return;
+    const btn = e.target.closest('.device'); if (!btn || iconMode || editMode || e.target.closest('.dim-track')) return;
     longPressed = false;
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => { longPressed = true; openDevice(btn.dataset.id); }, 650);
@@ -344,9 +454,11 @@
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#home').addEventListener(ev, () => clearTimeout(pressTimer)));
   $('#home').addEventListener('click', async (e) => {
     if (iconMode) { iconClick(e); return; }
+    if (editMode) { editClick(e); return; }
     const btn = e.target.closest('.device');
     if (!btn) return;
     if (longPressed) { longPressed = false; return; }
+    if (Date.now() < dimClickUntil) return;
     const d = devicesNow()[btn.dataset.id];
     if (!d) return;
     if (e.target.closest('.dev-info') || !isToggle(d)) { openDevice(d.id); return; }
@@ -413,6 +525,7 @@
   }
 
   function setIconMode(on) {
+    if (on && editMode) setEditMode(false);
     iconMode = on;
     iconSel.clear();
     $('#iconBar').hidden = !on;
@@ -429,9 +542,9 @@
     $('#iconBar [data-ib="all"]').textContent = all.length && all.every((d) => iconSel.has(d.id)) ? 'Fravælg alle' : 'Vælg alle';
   }
   function iconClick(e) {
-    const zb = e.target.closest('.zone-pick');
+    const zb = e.target.closest('.sec-pick');
     if (zb) {
-      const list = shownDevices().filter((d) => String(d.zone) === zb.dataset.zone);
+      const list = shownDevices().filter((d) => sectionOf(d) === zb.dataset.sec);
       const allOn = list.every((d) => iconSel.has(d.id));
       list.forEach((d) => (allOn ? iconSel.delete(d.id) : iconSel.add(d.id)));
       renderHome(); return;
@@ -465,6 +578,275 @@
       loadIcons();
       window.sb.channel('dashboard-homey-icons')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'homey_device_icons' }, () => loadIcons())
+        .subscribe();
+    });
+  });
+
+  /* ---------- Lysskyder på kortene ---------- */
+  // Træk i (eller tryk på) skyderen i bunden af et lyskort for at dæmpe. Tryk andre steder på kortet tænder/slukker.
+  let dimDrag = null; let dimClickUntil = 0; // klikket, der følger efter et træk i skyderen, må ikke tænde/slukke
+  function dimAt(e) {
+    const r = dimDrag.rect;
+    const v = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 100) / 100;
+    dimDrag.v = v;
+    const el = dimDrag.el;
+    el.style.setProperty('--dim', `${v * 100}%`);
+    el.classList.toggle('on', v > 0);
+    const p = el.querySelector('.dev-pct'); if (p) p.textContent = v > 0 ? `${Math.round(v * 100)}%` : 'Slukket';
+  }
+  $('#home').addEventListener('pointerdown', (e) => {
+    const tr = e.target.closest('.dim-track');
+    if (!tr || iconMode || editMode) return;
+    const el = tr.closest('.device'); const d = el && devicesNow()[el.dataset.id];
+    if (!d || busy.has(d.id) || d.available === false) return;
+    e.preventDefault();
+    dimDrag = { d, el, rect: tr.getBoundingClientRect(), v: null };
+    el.classList.add('dimming');
+    try { tr.setPointerCapture(e.pointerId); } catch (_) {}
+    dimAt(e);
+  });
+  $('#home').addEventListener('pointermove', (e) => { if (dimDrag) dimAt(e); });
+  const dimEnd = async (e) => {
+    if (!dimDrag) return;
+    const { d, v, el } = dimDrag;
+    dimDrag = null;
+    el.classList.remove('dimming');
+    if (e.type === 'pointerup') dimClickUntil = Date.now() + 350;
+    if (v == null) { renderHome(); return; }
+    await setDim(d, v);
+  };
+  $('#home').addEventListener('pointerup', dimEnd);
+  $('#home').addEventListener('pointercancel', dimEnd);
+
+  async function setDim(d, v) {
+    if (v <= 0.005) { await setOnOff(d, false); renderHome(); return; }
+    const on = capOf(d, 'onoff');
+    const wasOn = on && on.value;
+    if (on) on.value = true;
+    await setCap(d, 'dim', v);
+    // De fleste lamper tænder selv, når lysstyrken sættes; ellers tændes de her.
+    if (on && !wasOn && homeyDevices) {
+      try { await Homey.setCapability(homeyCfg, d.id, 'onoff', true); } catch (_) { /* næste opdatering viser den rigtige tilstand */ }
+    }
+    renderHome();
+  }
+
+  /* ---------- ✏️ Rediger: træk kort, flyt sektion, skjul ---------- */
+  let editMode = false;
+  let cardDrag = null;
+  let editClickUntil = 0;
+
+  function setEditMode(on) {
+    if (on && iconMode) setIconMode(false);
+    editMode = on;
+    const bar = $('#layoutBar'); if (bar) bar.hidden = !on;
+    const btn = $('#layoutEdit');
+    if (btn) { btn.classList.toggle('active', on); btn.textContent = on ? '✓ Færdig' : '✏️ Rediger'; }
+    renderHome();
+  }
+  if ($('#layoutEdit')) $('#layoutEdit').addEventListener('click', () => setEditMode(!editMode));
+  if ($('#layoutBar')) $('#layoutBar').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lb]'); if (!b) return;
+    if (b.dataset.lb === 'done') setEditMode(false);
+    else if (b.dataset.lb === 'new') sectionDialog(null);
+    else if (b.dataset.lb === 'reset') resetDialog();
+  });
+
+  // Rækkefølgen læses fra skærmen, når et kort er sluppet.
+  function layoutFromDom() {
+    const hidden = new Set(layout.hidden || []);
+    document.querySelectorAll('#home .sh-sec').forEach((sec) => {
+      const id = sec.dataset.sec;
+      const ids = [...sec.querySelectorAll('.device')].map((x) => x.dataset.id);
+      if (id === '__hidden') { ids.forEach((x) => hidden.add(x)); return; }
+      layout.order[id] = ids;
+      ids.forEach((x) => {
+        hidden.delete(x);
+        const d = devicesNow()[x];
+        if (d && typeOf(d) === id) delete layout.dev[x]; else layout.dev[x] = id;
+      });
+    });
+    layout.hidden = [...hidden];
+    saveLayout();
+  }
+
+  function dragAutoScroll(y) {
+    const box = $('#home');
+    const sc = box.scrollHeight > box.clientHeight + 2 ? box : document.scrollingElement;
+    const r = sc === box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const edge = 70;
+    if (y < r.top + edge) sc.scrollTop -= 14; else if (y > r.bottom - edge) sc.scrollTop += 14;
+  }
+  $('#home').addEventListener('pointerdown', (e) => {
+    if (!editMode || e.button > 0) return;
+    const el = e.target.closest('.device'); if (!el) return;
+    cardDrag = { el, x0: e.clientX, y0: e.clientY, started: false };
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  $('#home').addEventListener('pointermove', (e) => {
+    const c = cardDrag; if (!c) return;
+    if (!c.started) {
+      if (Math.hypot(e.clientX - c.x0, e.clientY - c.y0) < 10) return;
+      const r = c.el.getBoundingClientRect();
+      c.started = true; c.dx = c.x0 - r.left; c.dy = c.y0 - r.top;
+      // Kopien ligger i en .sh-ghost, så den får samme udseende som kortene i #home (se styles.css)
+      c.ghost = document.createElement('div');
+      c.ghost.className = 'sh-ghost';
+      const clone = c.el.cloneNode(true);
+      Object.assign(clone.style, { width: `${r.width}px`, height: `${r.height}px` });
+      c.ghost.appendChild(clone);
+      document.body.appendChild(c.ghost);
+      c.el.classList.add('drag-src');
+      document.body.classList.add('sh-dragging');
+    }
+    c.ghost.style.transform = `translate(${e.clientX - c.dx}px, ${e.clientY - c.dy}px) rotate(2deg)`;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const tgt = under && under.closest('#home .device');
+    if (tgt && tgt !== c.el) {
+      const r = tgt.getBoundingClientRect();
+      const after = e.clientX > r.left + r.width / 2;
+      tgt.parentNode.insertBefore(c.el, after ? tgt.nextSibling : tgt);
+    } else if (!tgt) {
+      const sec = under && under.closest('#home .sh-sec');
+      const grid = sec && sec.querySelector('.sh-grid');
+      if (grid && !grid.contains(c.el)) { const drop = grid.querySelector('.sh-drop'); if (drop) drop.remove(); grid.appendChild(c.el); }
+    }
+    dragAutoScroll(e.clientY);
+  });
+  const cardEnd = (e) => {
+    const c = cardDrag; if (!c) return;
+    cardDrag = null;
+    if (!c.started) return; // et almindeligt tryk: håndteres som klik
+    c.ghost.remove();
+    document.body.classList.remove('sh-dragging');
+    editClickUntil = Date.now() + 350;
+    if (e.type === 'pointerup') layoutFromDom();
+    renderHome();
+  };
+  $('#home').addEventListener('pointerup', cardEnd);
+  $('#home').addEventListener('pointercancel', cardEnd);
+
+  function editClick(e) {
+    if (Date.now() < editClickUntil) return;
+    const sb = e.target.closest('.sec-btn');
+    if (sb) {
+      const id = sb.closest('.sh-sec').dataset.sec;
+      const i = layout.sections.findIndex((s) => s.id === id);
+      if (sb.dataset.sm === 'edit') { sectionDialog(id); return; }
+      const j = i + (sb.dataset.sm === 'left' ? -1 : 1);
+      if (i < 0 || j < 0 || j >= layout.sections.length) return;
+      const [s] = layout.sections.splice(i, 1); layout.sections.splice(j, 0, s);
+      saveLayout(); renderHome(); return;
+    }
+    const btn = e.target.closest('.device');
+    if (btn) deviceMenu(btn.dataset.id);
+  }
+
+  // Tryk på et kort i redigér-tilstand: vælg sektion eller skjul.
+  let menuDevId = null;
+  function deviceMenu(id) {
+    const d = devicesNow()[id]; if (!d) return;
+    openDevId = null; menuDevId = id;
+    const cur = sectionOf(d);
+    const isHidden = (layout.hidden || []).includes(id);
+    const chips = layout.sections.map((s) => `<button type="button" class="chip${!isHidden && s.id === cur ? ' active' : ''}" data-lm-sec="${esc(s.id)}">${s.icon ? `${s.icon} ` : ''}${esc(s.name)}${s.id === typeOf(d) ? ' <small>(standard)</small>' : ''}</button>`).join('');
+    detail(`${iconOf(d)} ${esc(d.name)}`, `<div class="lm">
+      <div class="dt-day-name">Vis i sektion</div><div class="lm-chips">${chips}<button type="button" class="chip" data-lm="new">＋ Ny sektion</button></div>
+      <div class="lm-row"><button type="button" class="pill-btn" data-lm="hide">${isHidden ? '👁️ Vis på Smarthome' : '🙈 Skjul på Smarthome'}</button>
+      <button type="button" class="pill-btn" data-lm="first">⏫ Flyt først i sektionen</button></div>
+      <p class="hint">Du kan også trække kortene direkte på skærmen.</p></div>`);
+  }
+  function moveDevice(id, secId, first = false) {
+    const d = devicesNow()[id]; if (!d) return;
+    layout.hidden = (layout.hidden || []).filter((x) => x !== id);
+    if (typeOf(d) === secId) delete layout.dev[id]; else layout.dev[id] = secId;
+    Object.keys(layout.order).forEach((k) => { layout.order[k] = layout.order[k].filter((x) => x !== id); });
+    const ord = layout.order[secId] || (layout.order[secId] = sortSection(secId, shownDevices().filter((x) => x.id !== id && sectionOf(x) === secId)).map((x) => x.id));
+    if (first) ord.unshift(id); else ord.push(id);
+    saveLayout(); renderHome();
+  }
+  $('#detailBody').addEventListener('click', (e) => {
+    if (menuDevId && $('#detail').open) {
+      const id = menuDevId;
+      const sec = e.target.closest('[data-lm-sec]');
+      const act = e.target.closest('[data-lm]');
+      if (sec) { moveDevice(id, sec.dataset.lmSec); $('#detail').close(); return; }
+      if (!act) return;
+      if (act.dataset.lm === 'hide') {
+        const h = new Set(layout.hidden || []);
+        if (h.has(id)) h.delete(id); else h.add(id);
+        layout.hidden = [...h]; saveLayout(); renderHome(); $('#detail').close();
+      } else if (act.dataset.lm === 'first') { moveDevice(id, sectionOf(devicesNow()[id]), true); $('#detail').close(); }
+      else if (act.dataset.lm === 'new') sectionDialog(null, id);
+      return;
+    }
+    if (secDlg && $('#detail').open) secDialogClick(e);
+  });
+  $('#detail').addEventListener('close', () => { menuDevId = null; secDlg = null; });
+
+  // Ny sektion / omdøb sektion. Egne sektioner kan slettes; enhederne går så tilbage til deres standardsektion.
+  let secDlg = null;
+  function sectionDialog(secId, moveId = null) {
+    const s = secId ? layout.sections.find((x) => x.id === secId) : null;
+    openDevId = null; menuDevId = null;
+    secDlg = { secId, moveId, icon: s ? s.icon : '📦' };
+    detail(s ? 'Rediger sektion' : 'Ny sektion', `<div class="lm">
+      <div class="lm-row"><button type="button" class="lm-icon" data-sd="icon" aria-label="Vælg ikon">${secDlg.icon || '📦'}</button>
+      <input id="secName" type="text" maxlength="30" placeholder="Navn, fx Børneværelser" value="${s ? esc(s.name) : ''}" spellcheck="false"></div>
+      <div class="lm-row"><button type="button" class="add-btn wide" data-sd="save">${s ? 'Gem' : 'Opret'}</button>
+      ${s && !isDefSection(s.id) ? '<button type="button" class="pill-btn" data-sd="delete">🗑️ Slet sektion</button>' : ''}
+      ${s && isDefSection(s.id) ? '<button type="button" class="pill-btn" data-sd="default">Standardnavn</button>' : ''}</div></div>`);
+    setTimeout(() => { const i = $('#secName'); if (i) i.focus(); }, 50);
+  }
+  async function secDialogClick(e) {
+    const b = e.target.closest('[data-sd]'); if (!b) return;
+    const st = secDlg;
+    if (b.dataset.sd === 'icon') {
+      if (!window.EmojiPicker) return;
+      const em = await window.EmojiPicker.open(['📦', '🛋️', '🍽️', '🛏️', '🧸', '🚿', '🌳', '🚗', '🧺', '💡', '🔌', '🌡️', '📺', '🔒', '🎄', '⭐']);
+      if (em) { st.icon = em; const ib = document.querySelector('[data-sd="icon"]'); if (ib) ib.textContent = em; }
+      return;
+    }
+    if (b.dataset.sd === 'default') {
+      const def = DEF_SECTIONS.find((x) => x.id === st.secId);
+      const s = layout.sections.find((x) => x.id === st.secId);
+      if (def && s) { s.name = def.name; s.icon = def.icon; saveLayout(); renderHome(); }
+      $('#detail').close(); return;
+    }
+    if (b.dataset.sd === 'delete') {
+      layout.sections = layout.sections.filter((x) => x.id !== st.secId);
+      Object.keys(layout.dev).forEach((k) => { if (layout.dev[k] === st.secId) delete layout.dev[k]; });
+      delete layout.order[st.secId];
+      saveLayout(); renderHome(); $('#detail').close(); return;
+    }
+    const name = ($('#secName').value || '').trim();
+    if (!name) { $('#secName').focus(); return; }
+    if (st.secId) {
+      const s = layout.sections.find((x) => x.id === st.secId);
+      if (s) { s.name = name; s.icon = st.icon; }
+    } else {
+      const id = `s${Date.now().toString(36)}`;
+      layout.sections.unshift({ id, name, icon: st.icon });
+      if (st.moveId) { $('#detail').close(); moveDevice(st.moveId, id); return; }
+    }
+    saveLayout(); renderHome(); $('#detail').close();
+  }
+  function resetDialog() {
+    openDevId = null; menuDevId = null; secDlg = null;
+    detail('Nulstil Smarthome?', `<div class="lm"><p>Sektioner, rækkefølge og egne sektioner sættes tilbage til standard. Skjulte enheder forbliver skjulte, og egne ikoner bevares.</p>
+      <div class="lm-row"><button type="button" class="add-btn wide" id="layoutResetGo">Nulstil</button></div></div>`);
+    $('#layoutResetGo').addEventListener('click', () => {
+      layout = normLayout({ hidden: layout.hidden });
+      saveLayout(); renderHome(); $('#detail').close();
+    });
+  }
+
+  window.addEventListener('load', () => {
+    if (!window.Auth) return;
+    window.Auth.onReady(() => {
+      loadLayout();
+      window.sb.channel('dashboard-homey-layout')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'homey_layout' }, () => { if (!cardDrag) loadLayout(); })
         .subscribe();
     });
   });
@@ -665,7 +1047,7 @@
     const wrap = $('#devicePickerWrap');
     if (!homeyDevices) { wrap.hidden = true; return; }
     wrap.hidden = false;
-    const hiddenSet = new Set(homeyCfg.hidden || []);
+    const hiddenSet = new Set(layout.hidden || []);
     const byZone = {};
     Object.values(homeyDevices).forEach((d) => { (byZone[zoneName(d) || 'Uden zone'] ||= []).push(d); });
     $('#devicePicker').innerHTML = Object.keys(byZone).sort((a, b) => a.localeCompare(b, LOCALE)).map((z) =>
@@ -781,8 +1163,8 @@
   $('#logoutBtn').addEventListener('click', () => window.Auth.signOut());
 
   $('#devicePicker').addEventListener('change', () => {
-    homeyCfg.hidden = [...$('#devicePicker').querySelectorAll('input:not(:checked)')].map((i) => i.value);
-    Homey.save(homeyCfg);
+    layout.hidden = [...$('#devicePicker').querySelectorAll('input:not(:checked)')].map((i) => i.value);
+    saveLayout();
   });
 
   /* ---------- Faner ---------- */
@@ -800,7 +1182,7 @@
   const TAB_ORDER = [...document.querySelectorAll('.tab')].map((t) => t.dataset.tab);
   let swipe = null;
   $('main.grid').addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.chips, .chart, input, .seg, .ed-list')) { swipe = null; return; }
+    if (e.target.closest('.chips, .chart, input, .seg, .ed-list, .dim-track, .sh-edit')) { swipe = null; return; }
     // Ikke fane-swipe, når fingeren starter i noget, der kan scrolle sidelæns (fx madplanen på mobil)
     for (let n = e.target; n && n !== e.currentTarget; n = n.parentElement) {
       if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) { swipe = null; return; }
