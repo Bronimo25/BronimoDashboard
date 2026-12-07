@@ -336,6 +336,15 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .add-top { display: flex; gap: 12px; align-items: center; }
 .add-search { flex: 1; min-height: var(--touch); display: flex; align-items: center; padding: 0 18px; border-radius: 14px; border: 2px solid var(--line); background: var(--card-2); font-size: 1.3rem; }
 .add-search .ph { color: var(--muted); }
+.add-qty { display: flex; align-items: center; gap: 8px; flex: none; }
+.add-qty b { min-width: 1.6em; text-align: center; font-size: 1.3rem; }
+.add-qty.active b { color: var(--accent); }
+.qty-btn { width: var(--touch); height: var(--touch); border-radius: 50%; background: var(--card-2); font-size: 1.4rem; font-weight: 700; }
+.qty-btn:active { background: var(--accent); color: #fff; }
+.qty-big { justify-content: center; gap: 24px; margin: 18px 0; }
+.qty-big b { font-size: 2rem; min-width: 2em; }
+.qty-big .qty-btn { width: calc(var(--touch) * 1.3); height: calc(var(--touch) * 1.3); font-size: 1.8rem; }
+.shop-item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .add-search .caret { width: 2px; height: 1.4em; background: var(--accent); margin: 0 2px; animation: caret 1.6s ease-in-out infinite; }
 @keyframes caret { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 .add-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 10px; align-content: start; scrollbar-width: none; }
@@ -875,6 +884,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   }
   .add-dialog, .emoji-picker { height: 100dvh; }
   .confirm { width: min(92vw, 640px); margin: auto; border-radius: var(--radius); }
+  dialog.qty-dialog { height: fit-content; margin: auto; border-radius: var(--radius); }
   .settings-inner { padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px); gap: 12px; }
   .detail .settings-inner { max-height: 100dvh; }
   .settings-actions { flex-wrap: wrap; gap: 10px; }
@@ -883,6 +893,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .device-picker { grid-template-columns: 1fr; }
   .osk { display: none !important; } /* telefonen har sit eget tastatur */
   .add-top { flex-wrap: wrap; }
+  .add-top .add-search { flex-basis: 100%; }
   .add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kb { padding: 6px; gap: 5px; }
   .kb-row { gap: 4px; }

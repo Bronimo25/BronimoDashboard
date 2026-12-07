@@ -127,6 +127,7 @@
       </div>
       <div class="add-top">
         <div class="add-search" id="addSearch"><span id="addQuery"></span><span class="caret"></span><span class="ph" id="addPh">Søg eller skriv en ny vare…</span></div>
+        <div class="add-qty" id="addQty"><span class="chips-label">Antal:</span><button class="qty-btn" data-d="-1" aria-label="Færre">−</button><b id="addQtyVal">1</b><button class="qty-btn" data-d="1" aria-label="Flere">＋</button></div>
         <button class="pill-btn" id="kbToggle">⌨️ Tastatur</button>
       </div>
       <div class="chips" id="addStores"></div>
@@ -148,6 +149,17 @@
       <p class="hint">Ændringer gemmes med det samme. Tryk på et felt for at skrive. Dagene M–S vælger, hvornår en opgave vises.</p>
       <div class="ed-list" id="editList"></div>
       <p class="hint" id="editMsg"></p>
+    </div>
+  </dialog>
+
+  <dialog id="qtyDialog" class="settings confirm qty-dialog">
+    <div class="settings-inner">
+      <p>Antal <b id="qtyName"></b></p>
+      <div class="add-qty qty-big" id="qtyStep"><button type="button" class="qty-btn" data-d="-1" aria-label="Færre">−</button><b id="qtyVal">1</b><button type="button" class="qty-btn" data-d="1" aria-label="Flere">＋</button></div>
+      <div class="settings-actions">
+        <button type="button" class="pill-btn" id="qtyCancel">Annullér</button>
+        <button type="button" class="add-btn wide" id="qtyOk">Gem</button>
+      </div>
     </div>
   </dialog>
 
