@@ -176,12 +176,15 @@ input { -webkit-user-select: text; user-select: text; }
   font-size: 1.1rem;
 }
 .shop-item .check {
-  width: calc(28px * var(--scale)); height: calc(28px * var(--scale)); flex: none;
+  position: relative; cursor: pointer;
+  width: calc(32px * var(--scale)); height: calc(32px * var(--scale)); flex: none;
   border-radius: 10px; border: 3px solid var(--line);
   display: grid; place-items: center; font-size: 1.5rem; color: #fff;
 }
 .shop-item.done { color: var(--muted); text-decoration: line-through; }
 .shop-item.done .check { background: var(--green); border-color: var(--green); }
+.shop-item .check::before { content: ''; position: absolute; inset: -8px -10px; } /* større trykflade end selve boksen */
+.shop-item:not(.done) .shop-name { cursor: pointer; }
 .shop-empty { color: var(--muted); opacity: 0.6; padding: 12px 4px; }
 
 /* Smart home */
@@ -344,7 +347,6 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .qty-big { justify-content: center; gap: 24px; margin: 18px 0; }
 .qty-big b { font-size: 2rem; min-width: 2em; }
 .qty-big .qty-btn { width: calc(var(--touch) * 1.3); height: calc(var(--touch) * 1.3); font-size: 1.8rem; }
-.shop-item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .add-search .caret { width: 2px; height: 1.4em; background: var(--accent); margin: 0 2px; animation: caret 1.6s ease-in-out infinite; }
 @keyframes caret { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 .add-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 10px; align-content: start; scrollbar-width: none; }

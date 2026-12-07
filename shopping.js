@@ -147,27 +147,14 @@
     render();
   });
 
-  // Langt tryk på en vare åbner et lille vindue, hvor antallet kan rettes
-  let qtyPress = null; let qtyLong = false; let qtyEdit = null; let qtyN = 1;
+  // Tryk på checkboxen krydser af; tryk på resten af linjen åbner et lille vindue, hvor antallet kan rettes
+  let qtyEdit = null; let qtyN = 1;
   const qtyNum = (q) => { const m = String(q || '').trim().match(/^(\d+)$/); return m ? Number(m[1]) : 1; };
   const setEditQty = (n) => { qtyN = Math.max(1, Math.min(99, n)); $('#qtyVal').textContent = qtyN; };
   function openQty(it) {
     qtyEdit = it; $('#qtyName').textContent = it.name; setEditQty(qtyNum(it.qty));
     $('#qtyDialog').showModal();
   }
-  $('#shopping').addEventListener('pointerdown', (e) => {
-    const li = e.target.closest('.shop-item'); if (!li) return;
-    qtyLong = false; clearTimeout(qtyPress?.t);
-    qtyPress = { x: e.clientX, y: e.clientY, t: setTimeout(() => {
-      const it = items.find((x) => x.id === li.dataset.id);
-      if (it && !it.checked) { qtyLong = true; openQty(it); }
-    }, 600) };
-  });
-  $('#shopping').addEventListener('pointermove', (e) => {
-    if (qtyPress && Math.hypot(e.clientX - qtyPress.x, e.clientY - qtyPress.y) > 10) clearTimeout(qtyPress.t);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#shopping').addEventListener(ev, () => clearTimeout(qtyPress?.t)));
-  $('#shopping').addEventListener('contextmenu', (e) => { if (e.target.closest('.shop-item')) e.preventDefault(); });
   $('#qtyStep').addEventListener('click', (e) => { const b = e.target.closest('.qty-btn'); if (b) setEditQty(qtyN + Number(b.dataset.d)); });
   $('#qtyCancel').addEventListener('click', () => $('#qtyDialog').close());
   $('#qtyOk').addEventListener('click', async () => {
@@ -184,9 +171,9 @@
   $('#shopping').addEventListener('click', async (e) => {
     const li = e.target.closest('.shop-item');
     if (!li) return;
-    if (qtyLong) { qtyLong = false; return; }
     const it = items.find((x) => x.id === li.dataset.id);
     if (!it) return;
+    if (!e.target.closest('.check') && !it.checked) { openQty(it); return; }
     const checked = !it.checked;
     const patch = { checked, checked_at: checked ? new Date().toISOString() : null };
     Object.assign(it, patch);
