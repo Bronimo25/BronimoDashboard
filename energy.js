@@ -268,7 +268,7 @@
       ? `<div class="energy-facts"><div><span class="stat-label">Målt i dag</span><b>${fmt(total, 1)} kWh</b><span class="stat-sub">fra enheder med strømmåling</span></div></div>` +
         barChart(usePts, { unit: 'kWh', dec: 1, ariaLabel: 'Forbrug pr. time i dag', highlight: (p) => p.h === now.getHours() })
       : '<div class="cal-empty">Forbruget måles, når Homey er forbundet. Grafen fyldes op i løbet af dagen.</div>';
-    return `<div class="energy-col" data-more="prices"><div class="energy-title">Strømpris i dag og i morgen <span class="more-hint">›</span> <span>· kr/kWh pr. ${cfg.res === 'hour' ? 'time' : 'kvarter'}, ${esc(cfg.area)}${cfg.vat ? ', inkl. moms og tillæg' : ', uden moms'}</span></div>${priceHtml}</div>
+    return `<div class="energy-col" data-more="prices"><div class="energy-title">Strømpris i dag og i morgen <span class="more-hint">›</span></div>${priceHtml}</div>
       <div class="energy-col"><div class="energy-title">Forbrug i dag <span>· kWh pr. time</span></div>${useHtml}</div>`;
   }
 
