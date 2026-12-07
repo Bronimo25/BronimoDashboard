@@ -670,6 +670,33 @@
     saveLayout();
   }
 
+  // Skraldespand nederst i midten, mens man trækker et kort: slip kortet der for at fjerne det fra siden.
+  // Enheden slettes ikke i Homey; den lægges under "Skjult på Smarthome" og kan vises igen (eller fortrydes).
+  const trash = document.createElement('div');
+  trash.className = 'sh-trash';
+  trash.innerHTML = '<span class="sh-trash-icon">🗑️</span><span>Fjern fra siden</span>';
+  document.body.appendChild(trash);
+  const overTrash = (x, y) => { const r = trash.getBoundingClientRect(); const pad = 30; return x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad; };
+  const undoBox = document.createElement('div');
+  undoBox.className = 'sh-undo';
+  document.body.appendChild(undoBox);
+  let undoT = null;
+  function removeDevice(id) {
+    const d = devicesNow()[id]; if (!d) return;
+    const prev = JSON.parse(JSON.stringify({ hidden: layout.hidden, order: layout.order }));
+    layout.hidden = [...new Set([...(layout.hidden || []), id])];
+    Object.keys(layout.order).forEach((k) => { layout.order[k] = layout.order[k].filter((x) => x !== id); });
+    saveLayout(); renderHome();
+    undoBox.innerHTML = `<span>${iconOf(d)} ${esc(d.name)} er fjernet fra siden</span><button type="button" class="pill-btn">↶ Fortryd</button>`;
+    undoBox.classList.add('show');
+    clearTimeout(undoT); undoT = setTimeout(() => undoBox.classList.remove('show'), 7000);
+    undoBox.querySelector('button').onclick = () => {
+      layout.hidden = prev.hidden; layout.order = prev.order;
+      saveLayout(); renderHome();
+      undoBox.classList.remove('show'); clearTimeout(undoT);
+    };
+  }
+
   function dragAutoScroll(y) {
     const box = $('#home');
     const sc = box.scrollHeight > box.clientHeight + 2 ? box : document.scrollingElement;
@@ -683,7 +710,8 @@
     cardDrag = { el, x0: e.clientX, y0: e.clientY, started: false };
     try { el.setPointerCapture(e.pointerId); } catch (_) {}
   });
-  $('#home').addEventListener('pointermove', (e) => {
+  // Lyttes på document: kortet flyttes rundt i DOM'en under trækket, og så slipper browseren pointer capture.
+  document.addEventListener('pointermove', (e) => {
     const c = cardDrag; if (!c) return;
     if (!c.started) {
       if (Math.hypot(e.clientX - c.x0, e.clientY - c.y0) < 10) return;
@@ -698,8 +726,13 @@
       document.body.appendChild(c.ghost);
       c.el.classList.add('drag-src');
       document.body.classList.add('sh-dragging');
+      trash.classList.add('show');
     }
     c.ghost.style.transform = `translate(${e.clientX - c.dx}px, ${e.clientY - c.dy}px) rotate(2deg)`;
+    c.onTrash = overTrash(e.clientX, e.clientY);
+    trash.classList.toggle('hot', c.onTrash);
+    c.ghost.classList.toggle('to-trash', c.onTrash);
+    if (c.onTrash) return;
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const tgt = under && under.closest('#home .device');
     if (tgt && tgt !== c.el) {
@@ -719,12 +752,14 @@
     if (!c.started) return; // et almindeligt tryk: håndteres som klik
     c.ghost.remove();
     document.body.classList.remove('sh-dragging');
+    trash.classList.remove('show', 'hot');
     editClickUntil = Date.now() + 350;
+    if (e.type === 'pointerup' && c.onTrash) { renderHome(); removeDevice(c.el.dataset.id); return; }
     if (e.type === 'pointerup') layoutFromDom();
     renderHome();
   };
-  $('#home').addEventListener('pointerup', cardEnd);
-  $('#home').addEventListener('pointercancel', cardEnd);
+  document.addEventListener('pointerup', cardEnd);
+  document.addEventListener('pointercancel', cardEnd);
 
   function editClick(e) {
     if (Date.now() < editClickUntil) return;

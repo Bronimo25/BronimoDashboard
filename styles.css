@@ -1102,3 +1102,21 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .layout-bar .ib-text { font-size: .9rem; }
   .sh-edit { padding-bottom: 9rem; }
 }
+/* Skraldespand i ✏️ Rediger: dukker op nederst i midten, mens man trækker et kort */
+.sh-trash { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 90; transform: translate(-50%, 140%); opacity: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 34px; border-radius: 22px; background: #fff; color: var(--muted); font-weight: 650; font-size: .95rem;
+  box-shadow: 0 8px 30px rgba(0,0,0,.18); border: 2px dashed #e0a4a4; transition: transform .2s var(--ease, ease), opacity .2s, background .15s; pointer-events: none; }
+.sh-trash.show { transform: translate(-50%, 0); opacity: 1; }
+.sh-trash-icon { font-size: 2.4rem; line-height: 1; transition: transform .15s; }
+.sh-trash.hot { background: var(--red); color: #fff; border-color: var(--red); transform: translate(-50%, 0) scale(1.12); }
+.sh-trash.hot .sh-trash-icon { transform: rotate(-12deg) scale(1.1); }
+.sh-ghost .device { transition: opacity .15s, transform .15s; }
+.sh-ghost.to-trash .device { opacity: .6; transform: scale(.8) rotate(-4deg); }
+.sh-undo { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 95; transform: translate(-50%, 160%); opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 22px; border-radius: 999px; background: var(--text); color: #fff; font-weight: 600; transition: transform .2s, opacity .2s; }
+.sh-undo.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.sh-undo .pill-btn { background: #fff; color: var(--text); }
+@media (max-width: 768px) {
+  .sh-trash, .sh-undo { bottom: calc(10.5rem + env(safe-area-inset-bottom)); } /* over redigér-bjælken i bunden */
+  .sh-undo { width: max-content; max-width: 92vw; font-size: .9rem; }
+}
