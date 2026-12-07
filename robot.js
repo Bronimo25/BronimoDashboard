@@ -348,8 +348,65 @@
       window.addEventListener('pointercancel', up);
       window.matchMedia('(max-width: 768px)').addEventListener('change', render);
     }
-    if (root.parentNode !== container || container.firstChild !== root) container.prepend(root);
+    if (root.parentNode !== container) container.prepend(root);
   }
+
+  // Hurtigknapper i toppen af Hjem: hele huset med Støvsug eller Støvsug + vask. Første tryk spørger, andet tryk starter.
+  let quickArm = '';
+  let quickTimer = 0;
+  let quickBusy = '';
+  function renderQuick() {
+    const q = document.getElementById('robotQuick');
+    if (!q) return;
+    q.hidden = !live;
+    if (!live) { q.innerHTML = ''; return; }
+    const cleaning = val('is_cleaning') === true || val('pause_clean') === true;
+    const modes = valuesOf('clean_mode');
+    const b = (k, icon, text) => {
+      const armed = quickArm === k;
+      return `<button type="button" class="rq-btn${armed ? ' armed' : ''}" data-q="${k}"${quickBusy ? ' disabled' : ''}>${icon} ${esc(quickBusy === k ? 'Sender …' : armed ? 'Tryk igen for at starte' : text)}</button>`;
+    };
+    if (cleaning) {
+      const [i, t] = stateOf();
+      q.innerHTML = `<span class="rq-state">${i} ${esc(t)}</span>${b('dock', '🏠', 'Stop og kør hjem')}`;
+    } else {
+      q.innerHTML = (!modes || modes.includes('0') ? b('0', '🌀', 'Støvsug hele huset') : '') + (!modes || modes.includes('1') ? b('1', '✨', 'Støvsug + vask hele huset') : '');
+    }
+  }
+  async function quickClick(e) {
+    const btn = e.target.closest('[data-q]');
+    if (!btn || btn.disabled || !live) return;
+    const k = btn.dataset.q;
+    if (quickArm !== k) {
+      quickArm = k; clearTimeout(quickTimer);
+      quickTimer = setTimeout(() => { quickArm = ''; renderQuick(); }, 4000);
+      renderQuick(); return;
+    }
+    quickArm = ''; clearTimeout(quickTimer);
+    quickBusy = k; renderQuick();
+    try {
+      if (k === 'dock') {
+        try { await setCap('clean_full', false); } catch (_) { /* kører hjem alligevel */ }
+        await setCap('dock', true);
+      } else {
+        await setIfNeeded('clean_mode', k);
+        if (has('clean_full')) await setCap('clean_full', true);
+        else await Homey.runAppAction(cfg, APP, 'clean_all', { device: { id: dev.id, name: dev.name } });
+      }
+      quickBusy = '';
+      flash(k === 'dock' ? '✓ Kører hjem til dock' : `✓ Startet: hele huset (${k === '0' ? 'støvsug' : 'støvsug + vask'})`, 'ok');
+      [2500, 8000].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event('homey-refresh')), ms));
+    } catch (err) {
+      quickBusy = '';
+      const q = document.getElementById('robotQuick');
+      if (q) q.innerHTML = `<span class="rq-state bad">${esc(err.message || 'Det lykkedes ikke')}</span>`;
+      setTimeout(renderQuick, 6000);
+      return;
+    }
+    renderQuick();
+  }
+  const quickEl = document.getElementById('robotQuick');
+  if (quickEl) quickEl.addEventListener('click', quickClick);
 
   // Kaldes fra app.js, hver gang Smarthome tegnes. devices = Homeys enheder, eller null i eksempel-tilstand.
   function update(container, devices, homeyCfg, opts = {}) {
@@ -362,6 +419,7 @@
     note = devices && !found ? 'Fandt ingen Roborock i Homey. Installer appen "Roborock Cloud" i Homey og tilføj støvsugeren.' : '';
     root.hidden = !!opts.hidden;
     render();
+    renderQuick();
   }
 
   window.Robot = { update, isRobot };
