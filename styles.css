@@ -689,6 +689,24 @@ button:focus:not(:focus-visible) { outline: none; }
 .dt-meal b.empty { color: var(--muted); font-weight: 400; font-style: italic; }
 .dt-meal.today { outline: 2px solid var(--accent); }
 .dt-week { height: 6px; }
+/* Vejr-popup i samme stil som vejrkortet */
+.wxd { display: flex; flex-direction: column; gap: 10px; }
+.wxd-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; }
+.wxd .wx-icon { font-size: 3.6rem; }
+.wxd .wx-temp { font-size: 3rem; }
+.wxd .wx-meta { font-size: .95rem; }
+.wxd .wxd-hours { grid-template-columns: repeat(24, minmax(0, 1fr)); padding: 8px 6px; margin-top: 0; }
+.wxd-hours .wx-h { font-size: .9rem; }
+.wxd .wxd-hours .wx-h .wd-icon { font-size: 1.35rem; }
+.wxd-days { display: flex; flex-direction: column; gap: 4px; }
+.wxd .wxd-day { grid-template-columns: 9rem 2rem 8rem 4rem 2.6rem minmax(6rem, 1fr) 2.6rem 6rem 9.5rem; font-size: 1rem; background: var(--card-2); border-radius: var(--radius-sm); padding: 7px 14px; gap: 10px; }
+.wxd .wxd-day .wd-icon { font-size: 1.5rem; }
+.wxd-day .wx-day-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wxd-day .wd-rain { font-size: .85rem; }
+.wxd-day .wx-bar { height: 8px; border-radius: 4px; background: var(--card); }
+.wxd-day .wx-bar i { border-radius: 4px; }
+.wxd-day.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wxd-text, .wxd-x { color: var(--muted); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wh-row { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; background: var(--card-2); border-radius: var(--radius-sm); padding: 10px; }
 .wh { display: grid; justify-items: center; gap: 2px; font-size: .9rem; }
 .wh .wd-icon { font-size: 1.3rem; }
@@ -988,6 +1006,12 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .wh-row { grid-template-columns: repeat(24, 3rem); overflow-x: auto; }
   .wdl { grid-template-columns: 1fr auto auto; row-gap: 2px; }
   .wdl > :nth-child(n+4) { grid-column: 1 / -1; }
+  .wxd-top { flex-direction: column; align-items: flex-start; }
+  .wxd .wxd-hours { grid-template-columns: repeat(24, 3rem); overflow-x: auto; scrollbar-width: none; }
+  .wxd .wxd-hours .wx-h { display: grid; }
+  .wxd .wxd-day { grid-template-columns: 6.2rem 1.6rem 3.4rem 2.2rem minmax(3rem, 1fr) 2.2rem; row-gap: 2px; padding: 7px 10px; gap: 6px; font-size: .95rem; }
+  .wxd-day .wxd-text { display: none; }
+  .wxd-day .wxd-x { grid-column: span 3; font-size: .8rem; }
   .pt-days { grid-template-columns: 1fr; }
   .pd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dv-row { grid-template-columns: 2rem 1fr auto; }
