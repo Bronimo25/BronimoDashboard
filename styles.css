@@ -787,3 +787,125 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .chores-mini .cm-kid { flex: 1 0 auto; display: flex; flex-direction: column; }
 .chores-mini .cm-tasks { flex: 1; grid-auto-rows: 1fr; align-content: stretch; }
 .chores-mini .cm-task { min-height: calc(36px * var(--scale)); height: 100%; }
+
+/* ==========================================================================
+   Mobil (telefon, skærme under 768 px bredde)
+   Alt herunder gælder KUN på smalle skærme. Køkkenskærmen (2560×1440) og
+   desktop-browsere rammes aldrig, så deres udseende er uændret.
+   ========================================================================== */
+@media (max-width: 768px) {
+  :root { font-size: calc(14px * var(--scale)); --gap: calc(10px * var(--scale)); --touch: calc(44px * var(--scale)); }
+  html, body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: auto; }
+  body { padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 14px); }
+
+  /* Topbar: ur + vejr/knapper øverst, faner i fuld bredde, affald under */
+  .topbar { flex-wrap: wrap; gap: 10px; padding: 0 2px; }
+  .clock { flex: 1; min-width: 0; }
+  .time { font-size: 2.2rem; }
+  .date { font-size: 1rem; }
+  .topbar-right { gap: 8px; }
+  .weather { padding: 6px 12px; gap: 8px; border-radius: 14px; }
+  .weather-icon { font-size: 1.8rem; }
+  .weather-temp { font-size: 1.5rem; }
+  .weather-days, .weather-sub, .weather-hint { display: none; }
+  #fullscreenBtn { display: none; }
+  .tabs { order: 3; flex: 1 1 100%; margin: 0; }
+  .tab { flex: 1; padding: 0 6px; font-size: 1rem; white-space: nowrap; }
+  .waste { order: 4; flex: 1 1 100%; margin: 0; max-width: none; padding: 8px 14px; }
+  .waste-icon { font-size: 1.6rem; }
+
+  /* Kortene stables i én kolonne og vokser med indholdet; siden scroller */
+  .grid, .grid[data-tab] { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .grid > .card { flex: none; }
+  .grid[data-tab="hjem"] .card-meals { order: 1; }
+  .grid[data-tab="hjem"] .card-calendar { order: 2; }
+  .grid[data-tab="hjem"] .card-chores-mini { order: 3; }
+  .grid[data-tab="hjem"] .card-shopping { order: 4; }
+  .grid[data-tab="hjem"] .card-energy-home { order: 5; }
+  .card { padding: 12px; }
+  .card-body { flex: none; overflow: visible; }
+  .card-head { flex-wrap: wrap; row-gap: 6px; }
+  .card-head h2 { font-size: 1.25rem; }
+  .seg { padding: 4px; }
+  .seg-btn { padding: 0 12px; }
+
+  /* Madplan: vandret række, man kan scrolle sidelæns */
+  .card-meals { flex-direction: column; gap: 8px; padding: 10px 12px; }
+  .card-meals .card-body { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
+  .meal { scroll-snap-align: start; padding: 6px 10px; }
+
+  /* Kalender: kalenderne under hinanden i stedet for side om side */
+  #calendar.cal-cols { display: flex; flex-direction: column; gap: 10px; overflow: visible; }
+  .cal-col-body { flex: none; overflow: visible; }
+
+  /* Dagens opgaver */
+  #choresMini { min-height: 0 !important; }
+  .chores-mini { overflow: visible; }
+  .chores-mini .cm-kid { flex: none; }
+  .chores-mini .cm-tasks { grid-auto-rows: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cm-name { flex-wrap: wrap; row-gap: 4px; }
+  .cm-goal { flex-basis: 100%; order: 9; }
+  .cm-fam-head { flex: 1 1 100%; margin-left: 0; }
+  .cm-fam-head .cm-family { white-space: normal; }
+
+  /* Strøm */
+  .energy { grid-template-columns: 1fr; }
+  .energy-facts { gap: 18px; flex-wrap: wrap; }
+
+  /* Opgaver-fanen: én person pr. række */
+  .chores { grid-template-columns: 1fr; }
+  .ch-name, .ch-stars { font-size: 1.5rem; }
+  .grid[data-tab="opgaver"] .ch-tasks { grid-template-columns: 1fr; }
+  .grid[data-tab="opgaver"] .ch-task { min-height: calc(64px * var(--scale)); font-size: 1.1rem; padding: 0 10px; gap: 8px; }
+  .grid[data-tab="opgaver"] .ch-emoji { font-size: 1.8rem; }
+  .ch-rewards { grid-template-columns: 1fr; }
+  .chf-go { margin-left: 0; }
+
+  /* Smarthome */
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat { padding: 10px; gap: 8px; }
+  .zones { grid-template-columns: 1fr; }
+  .zone-devices, .grid[data-tab="smarthome"] .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid[data-tab="smarthome"] .device, .zone .device { min-height: 5rem; }
+
+  /* Dialoger fylder skærmen */
+  .settings, .add-dialog, .detail, .chores-edit, .emoji-picker, .goal-dialog {
+    width: 100vw; max-width: 100vw; height: auto; max-height: 100dvh; margin: 0; border-radius: 0;
+  }
+  .add-dialog, .emoji-picker { height: 100dvh; }
+  .confirm { width: min(92vw, 640px); margin: auto; border-radius: var(--radius); }
+  .settings-inner { padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px); gap: 12px; }
+  .detail .settings-inner { max-height: 100dvh; }
+  .settings-actions { flex-wrap: wrap; gap: 10px; }
+  .settings-actions .fee input { width: 7rem; }
+  .settings label.pick[style] { margin-left: 0 !important; }
+  .device-picker { grid-template-columns: 1fr; }
+  .osk { display: none !important; } /* telefonen har sit eget tastatur */
+  .add-top { flex-wrap: wrap; }
+  .add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kb { padding: 6px; gap: 5px; }
+  .kb-row { gap: 4px; }
+  .kb-key { min-height: 40px; font-size: 1.05rem; border-radius: 8px; }
+  .ed-row .ed-in { min-width: 0; flex-basis: 100%; }
+  .goal-opt { font-size: 1.05rem; }
+  .chores-toast { width: 90vw; font-size: 1.2rem; padding: 14px 18px; }
+
+  /* Detalje-popups */
+  .dt-row { font-size: 1.05rem; flex-wrap: wrap; }
+  .dt-when { min-width: 0; }
+  .dt-meal { flex-direction: column; gap: 2px; }
+  .dt-meal span { min-width: 0; }
+  .wh-row { grid-template-columns: repeat(24, 3rem); overflow-x: auto; }
+  .wdl { grid-template-columns: 1fr auto auto; row-gap: 2px; }
+  .wdl > :nth-child(n+4) { grid-column: 1 / -1; }
+  .pt-days { grid-template-columns: 1fr; }
+  .pd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dv-row { grid-template-columns: 2rem 1fr auto; }
+  .dv-row small { grid-column: 2 / -1; text-align: left; }
+  .dv-controls label.dv-slider input { min-width: 0; }
+
+  /* Login og natteskærm */
+  .login-card { padding: 28px 20px; }
+  .night-date { font-size: 5vw; }
+  .night-info { font-size: 4.5vw; }
+}

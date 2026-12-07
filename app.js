@@ -665,6 +665,10 @@
   let swipe = null;
   $('main.grid').addEventListener('pointerdown', (e) => {
     if (e.target.closest('.chips, .chart, input, .seg, .ed-list')) { swipe = null; return; }
+    // Ikke fane-swipe, når fingeren starter i noget, der kan scrolle sidelæns (fx madplanen på mobil)
+    for (let n = e.target; n && n !== e.currentTarget; n = n.parentElement) {
+      if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) { swipe = null; return; }
+    }
     swipe = { x: e.clientX, y: e.clientY, t: Date.now() };
   });
   $('main.grid').addEventListener('pointerup', (e) => {
