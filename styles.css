@@ -1182,3 +1182,83 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .sh-trash, .sh-undo { bottom: calc(10.5rem + env(safe-area-inset-bottom)); } /* over redigér-bjælken i bunden */
   .sh-undo { width: max-content; max-width: 92vw; font-size: .9rem; }
 }
+
+/* Støvsuger (robot.js): plantegning med rumvalg + betjening. Ligger forrest i #home blandt sektionerne. */
+.rb { flex: 0 1 100rem; min-width: min(100%, 60rem); display: grid; grid-template-columns: minmax(0, 1fr) 31rem; gap: 14px;
+  background: var(--card-2); border-radius: var(--radius); padding: 12px; }
+.rb[hidden] { display: none; }
+.rb-map { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rb-svg { width: 100%; height: auto; max-height: 30rem; display: block; touch-action: manipulation; filter: drop-shadow(0 2px 6px rgba(20,30,50,.10)); }
+.rb-room { cursor: pointer; }
+.rb-room path { fill: var(--tint); stroke: var(--card-2); stroke-width: 6; stroke-linejoin: round; transition: fill .2s var(--ease); }
+.rb-room text { font-size: 33px; font-weight: 700; fill: #3d4659; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.rb-room:active path { filter: brightness(.94); }
+.rb-room.on path { fill: var(--accent); }
+.rb-room.on text { fill: #fff; }
+.rb-room.missing path { fill: #e9ecf1; stroke-dasharray: 10 8; }
+.rb-room.missing text { fill: #a0a7b5; }
+.rb-room.now path { animation: rb-pulse 1.6s ease-in-out infinite; stroke: var(--green); stroke-width: 7; }
+@keyframes rb-pulse { 50% { fill-opacity: .55; } }
+.rb-check circle { fill: #fff; }
+.rb-check path { fill: none; stroke: var(--accent); stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; }
+.rb-dock circle { fill: #fff; stroke: var(--green); stroke-width: 3; }
+.rb-dock path { fill: var(--green); }
+.rb-dock:not(.home) circle { stroke: var(--muted); }
+.rb-dock:not(.home) path { fill: var(--muted); }
+.rb-maptools { display: flex; gap: 8px; flex-wrap: wrap; }
+.rb-maptools .pill-btn { min-height: calc(40px * var(--scale)); }
+.rb-maptools .pill-btn:disabled { opacity: .45; }
+.rb-extra { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: .95rem; }
+.rb-extra .chip { background: var(--card); }
+.rb-extra .chip.active { background: var(--accent); }
+.rb-side { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.rb-head { display: flex; align-items: center; gap: 8px; }
+.rb-head .rb-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+.rb-title { font-weight: 750; font-size: 1.2rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
+.rb-head .rb-bat { margin-left: 0; }
+.rb-state { font-size: .95rem; font-weight: 650; padding: 3px 10px; border-radius: 999px; background: var(--card); white-space: nowrap; }
+.rb-state.ok { color: var(--green); }
+.rb-state.busy { color: var(--accent); }
+.rb-state.warn { color: var(--amber); }
+.rb-state.bad { color: #fff; background: var(--red); }
+.rb-bat { position: relative; width: 4.2rem; height: 1.6rem; border-radius: 6px; background: var(--card); overflow: hidden; margin-left: auto; box-shadow: inset 0 0 0 1.5px var(--line); }
+.rb-bat i { position: absolute; inset: 0 auto 0 0; background: #c9efd7; }
+.rb-bat.low i { background: #ffd2cc; }
+.rb-bat b { position: relative; display: block; text-align: center; font-size: .9rem; line-height: 1.6rem; font-variant-numeric: tabular-nums; }
+.rb-info { width: 2rem; height: 2rem; border-radius: 50%; background: var(--card); color: var(--muted); font-size: 1.1rem; flex: none; }
+.rb-alerts { display: flex; flex-direction: column; gap: 4px; }
+.rb-alert { background: #ffe9e6; color: #a32b1f; border-radius: 10px; padding: 6px 10px; font-weight: 600; font-size: .95rem; }
+.rb-row { display: flex; align-items: center; gap: 10px; }
+.rb-lbl { width: 6.6rem; flex: none; color: var(--muted); font-size: .95rem; font-weight: 600; }
+.rb-seg { flex: 1; padding: 3px; min-width: 0; background: var(--card); }
+.rb-seg .seg-btn { flex: 1; padding: 0 6px; min-height: calc(38px * var(--scale)); white-space: nowrap; font-size: .95rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rb-start { display: flex; align-items: center; gap: 12px; min-height: calc(64px * var(--scale)); border-radius: var(--radius); background: var(--accent); color: #fff; padding: 6px 16px; text-align: left; }
+.rb-start:active { filter: brightness(.92); }
+.rb-start:disabled { opacity: .6; }
+.rb-play { width: 2.6rem; height: 2.6rem; border-radius: 50%; background: rgba(255,255,255,.22); display: grid; place-items: center; font-size: 1.2rem; flex: none; }
+.rb-start b { display: block; font-size: 1.2rem; }
+.rb-start small { display: block; font-size: .9rem; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-start > span:last-child { min-width: 0; }
+.rb-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.rb-acts .pill-btn { background: var(--card); padding: 0 12px; font-size: .95rem; min-height: calc(40px * var(--scale)); }
+.rb-acts .pill-btn:disabled { opacity: .5; }
+.rb-msg { border-radius: 10px; padding: 6px 10px; font-size: .95rem; font-weight: 600; background: var(--card); }
+.rb-msg.ok { color: var(--green); }
+.rb-msg.bad { color: #a32b1f; background: #ffe9e6; }
+.rb-msg.warn { color: var(--amber); }
+.rb-msg.info { color: var(--accent); }
+.rb-note { color: var(--muted); font-size: .9rem; }
+.rb-table { width: 100%; border-collapse: collapse; font-size: 1.05rem; }
+.rb-table td { padding: 8px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rb-table td:first-child { color: var(--muted); width: 40%; }
+.rb-low { color: var(--red); }
+
+@media (max-width: 768px) {
+  .rb { flex-basis: 100%; min-width: 0; grid-template-columns: 1fr; padding: 8px; }
+  .rb-svg { max-height: 62vh; }
+  .rb-room text { font-size: 34px; }
+  .rb-head { flex-wrap: wrap; }
+  .rb-row { flex-direction: column; align-items: stretch; gap: 4px; }
+  .rb-lbl { width: auto; }
+  .rb-room.small text { font-size: 26px; }
+}
