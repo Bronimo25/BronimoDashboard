@@ -147,11 +147,33 @@
     render();
   });
 
+  // Tryk på checkboxen krydser af; tryk på resten af linjen åbner et lille vindue, hvor antallet kan rettes
+  let qtyEdit = null; let qtyN = 1;
+  const qtyNum = (q) => { const m = String(q || '').trim().match(/^(\d+)$/); return m ? Number(m[1]) : 1; };
+  const setEditQty = (n) => { qtyN = Math.max(1, Math.min(99, n)); $('#qtyVal').textContent = qtyN; };
+  function openQty(it) {
+    qtyEdit = it; $('#qtyName').textContent = it.name; setEditQty(qtyNum(it.qty));
+    $('#qtyDialog').showModal();
+  }
+  $('#qtyStep').addEventListener('click', (e) => { const b = e.target.closest('.qty-btn'); if (b) setEditQty(qtyN + Number(b.dataset.d)); });
+  $('#qtyCancel').addEventListener('click', () => $('#qtyDialog').close());
+  $('#qtyOk').addEventListener('click', async () => {
+    $('#qtyDialog').close();
+    const it = qtyEdit; if (!it) return;
+    const qty = qtyN > 1 ? String(qtyN) : '';
+    // Uændret, eller fx "500 g" som ikke blev rørt: lad det stå
+    if (qty === (it.qty || '') || qtyN === qtyNum(it.qty)) return;
+    const old = it.qty; it.qty = qty; recent.set(it.id, Date.now()); render();
+    const { error } = await sb().from('shopping_items').update({ qty }).eq('id', it.id);
+    if (error) { it.qty = old; render(); alertRow('Kunne ikke rette antallet.'); }
+  });
+
   $('#shopping').addEventListener('click', async (e) => {
     const li = e.target.closest('.shop-item');
     if (!li) return;
     const it = items.find((x) => x.id === li.dataset.id);
     if (!it) return;
+    if (!e.target.closest('.check') && !it.checked) { openQty(it); return; }
     const checked = !it.checked;
     const patch = { checked, checked_at: checked ? new Date().toISOString() : null };
     Object.assign(it, patch);
@@ -167,7 +189,16 @@
     if (!name || !listId) return null;
     const key = name.toLowerCase();
     const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === key);
-    if (existing) return { dup: true, item: existing };
+    if (existing) {
+      // Valgt antal på en vare der allerede står på listen: ret antallet i stedet
+      if (opts.qty && opts.qty !== existing.qty) {
+        const old = existing.qty; existing.qty = opts.qty; render();
+        const { error } = await sb().from('shopping_items').update({ qty: opts.qty }).eq('id', existing.id);
+        if (error) { existing.qty = old; render(); alertRow('Kunne ikke rette antallet.'); return null; }
+        return { updated: true, item: existing };
+      }
+      return { dup: true, item: existing };
+    }
     const known = catalog.find((c) => c.name_key === key);
     const row = {
       id: crypto.randomUUID(), list_id: listId, name: (known && known.name) || name,
@@ -190,6 +221,12 @@
   let query = '';
   let pickCat = 'ofte';
   let pickStore = null; // null = ingen bestemt butik
+  let pickQty = 1; // antal til næste vare; nulstilles til 1 efter hver tilføjelse
+  const setQty = (n) => { pickQty = Math.max(1, Math.min(99, n)); $('#addQtyVal').textContent = pickQty; $('#addQty').classList.toggle('active', pickQty > 1); };
+  const qtyOpt = () => (pickQty > 1 ? String(pickQty) : undefined);
+  const addedMsg = (r) => (r.updated ? `Antal rettet: ${r.item.qty} x ${r.item.name}` : r.dup ? `${r.item.name} står allerede på listen`
+    : `Tilføjet: ${r.item.qty && r.item.qty !== '1' ? `${r.item.qty}${/^\d+$/.test(r.item.qty) ? ' x' : ''} ` : ''}${r.item.name}${pickStore ? ` (${pickStore})` : ''}`);
+  $('#addQty').addEventListener('click', (e) => { const b = e.target.closest('.qty-btn'); if (b) setQty(pickQty + Number(b.dataset.d)); });
   const dlg = $('#addDialog');
 
   function renderStores() {
@@ -301,7 +338,7 @@
   $('#addOpen').addEventListener('click', () => {
     const l = lists.find((x) => x.id === listId);
     $('#addListName').textContent = l ? l.name : 'listen';
-    query = ''; pickCat = 'ofte';
+    query = ''; pickCat = 'ofte'; setQty(1);
     renderStores(); renderCats(); renderGrid();
     dlg.showModal();
   });
@@ -320,12 +357,12 @@
     if (!name) return;
     if (!b.dataset.new) {
       const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === b.dataset.key);
-      if (existing) { removeItem(existing); return; }
+      if (existing && pickQty === 1) { removeItem(existing); return; }
     }
     const newCat = b.dataset.new && cats.some((c) => c.name === pickCat) ? pickCat : undefined;
-    const r = await addItem(name, { store: pickStore, category: newCat });
+    const r = await addItem(name, { store: pickStore, category: newCat, qty: qtyOpt() });
     if (!r) return;
-    toast(r.dup ? `${r.item.name} står allerede på listen` : `Tilføjet: ${r.item.name}${pickStore ? ` (${pickStore})` : ''}`);
+    toast(addedMsg(r)); setQty(1);
     if (b.dataset.new) { query = ''; }
     renderGrid();
   });
@@ -344,8 +381,8 @@
     else if (k === 'ok') {
       if (!query.trim()) return;
       const newCat = cats.some((c) => c.name === pickCat) ? pickCat : undefined;
-      const r = await addItem(query, { store: pickStore, category: newCat });
-      if (r) toast(r.dup ? `${r.item.name} står allerede på listen` : `Tilføjet: ${r.item.name}`);
+      const r = await addItem(query, { store: pickStore, category: newCat, qty: qtyOpt() });
+      if (r) { toast(addedMsg(r)); setQty(1); }
       query = '';
     } else query += k;
     renderGrid();
