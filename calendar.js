@@ -52,6 +52,7 @@
       $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Tryk på ⚙️.')}</div>`;
       $('#calendar').classList.remove('cal-cols');
       renderMeals(today);
+      renderWaste(today);
       return;
     }
     $('#calendar').classList.add('cal-cols');
@@ -82,30 +83,119 @@
   }
 
   // Affald: næste tømning (og den efter) fra tømningskalenderen.
-  function renderWaste(today) {
-    const el = $('#waste');
+  // Fra kl. 15 dagen før (og til kl. 9 på tømningsdagen) bliver kortet orange med "Sæt ud i aften",
+  // og der kommer et banner øverst på Hjem. "Sat ud ✓" gemmes i Supabase (waste_putout), så alle skærme følger med.
+  const ALERT_FROM = 15; // kl. dagen før
+  const ALERT_UNTIL = 9; // kl. på tømningsdagen
+  const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let putout = new Map(); // 'YYYY-MM-DD' -> { done_by, done_at }
+  let putoutLocal = false; // tabellen findes ikke endnu: gem kun på denne skærm
+  const LOCAL_PUTOUT = 'bronimo.waste.putout';
+
+  function wasteDays(today) {
     const byDay = new Map();
     events.filter(isWaste).forEach((e) => {
       const d = new Date(e.s); d.setHours(0, 0, 0, 0);
       if (d < today) return;
       const k = d.getTime();
       if (!byDay.has(k)) byDay.set(k, []);
-      byDay.get(k).push(e.title);
+      if (!byDay.get(k).includes(e.title)) byDay.get(k).push(e.title);
     });
+    return byDay;
+  }
+
+  // Den tømning, der skal sættes ud til nu (eller null).
+  function wasteAlert(now = new Date()) {
+    const today = new Date(now); today.setHours(0, 0, 0, 0);
+    const byDay = wasteDays(today);
+    const h = now.getHours();
+    for (const [k, types] of byDay) {
+      const diff = Math.round((k - today) / 86400000);
+      if ((diff === 1 && h >= ALERT_FROM) || (diff === 0 && h < ALERT_UNTIL)) {
+        const key = dayKey(new Date(k));
+        return { key, types, tonight: diff === 1, done: putout.get(key) || null };
+      }
+    }
+    return null;
+  }
+
+  const typesText = (types) => (types.length > 1 ? `${types.slice(0, -1).join(', ')} og ${types[types.length - 1]}` : types[0] || 'Skrald');
+
+  function renderWaste(today) {
+    const el = $('#waste');
+    const byDay = wasteDays(today);
     const next = [...byDay.keys()].sort((a, b) => a - b).slice(0, 2);
-    if (!next.length) { el.hidden = !calendars.some((c) => isWasteName(c.name)); el.innerHTML = '<div class="waste-when">Ingen tømning de næste 30 dage</div>'; return; }
+    const alert = wasteAlert();
+    renderWasteBanner(alert);
+    el.classList.remove('alert', 'putout');
+    if (!next.length) { el.hidden = !calendars.some((c) => isWasteName(c.name)); el.classList.remove('soon'); el.innerHTML = '<div class="waste-when">Ingen tømning de næste 30 dage</div>'; return; }
     el.hidden = false;
     const label = (k) => {
       const d = new Date(k); const diff = Math.round((k - today) / 86400000);
       return diff === 0 ? 'I dag' : diff === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' }));
     };
     const soon = Math.round((next[0] - today) / 86400000) <= 1;
-    el.classList.toggle('soon', soon);
-    el.innerHTML = `<div class="waste-icon">🗑️</div><div class="waste-text">
+    el.classList.toggle('soon', soon && !alert);
+    const chips = byDay.get(next[0]).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('');
+    const later = next[1] ? `<div class="waste-later">Derefter ${esc(label(next[1]).toLowerCase())}: ${esc(byDay.get(next[1]).join(', '))}</div>` : '';
+    if (alert && alert.done) {
+      el.classList.add('putout');
+      el.innerHTML = `<div class="waste-icon">✅</div><div class="waste-text">
+        <div class="waste-when"><b>Sat ud</b> · tømning ${esc(alert.tonight ? 'i morgen' : 'i dag')}</div>
+        <div class="waste-what">${chips}</div>${later}</div>`;
+    } else if (alert) {
+      el.classList.add('alert');
+      el.innerHTML = `<div class="waste-icon">🗑️</div><div class="waste-text">
+        <div class="waste-when"><b>${alert.tonight ? 'Sæt ud i aften' : 'Sæt ud nu'}</b> · tømning ${esc(alert.tonight ? 'i morgen' : 'i dag')}</div>
+        <div class="waste-what">${chips}</div></div>`;
+    } else {
+      el.innerHTML = `<div class="waste-icon">🗑️</div><div class="waste-text">
         <div class="waste-when">Næste tømning · <b>${esc(label(next[0]))}</b></div>
-        <div class="waste-what">${byDay.get(next[0]).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('')}</div>
-        ${next[1] ? `<div class="waste-later">Derefter ${esc(label(next[1]).toLowerCase())}: ${esc(byDay.get(next[1]).join(', '))}</div>` : ''}
-      </div>`;
+        <div class="waste-what">${chips}</div>${later}</div>`;
+    }
+  }
+
+  function renderWasteBanner(alert) {
+    const b = $('#wasteBanner');
+    if (!b) return; // ældre index.html i cachen
+    const show = !!(alert && !alert.done);
+    b.hidden = !show;
+    if (!show) { b.innerHTML = ''; return; }
+    const what = typesText(alert.types);
+    b.dataset.day = alert.key;
+    b.innerHTML = `<span class="wb-icon">🗑️</span>
+      <span class="wb-text"><b>${alert.tonight ? 'Husk at sætte skraldespanden ud i aften' : 'Skraldespanden skal ud nu'}</b>
+      <span class="wb-what">${esc(what)} tømmes ${alert.tonight ? 'i morgen' : 'i dag'}</span></span>
+      <button class="wb-btn" data-putout="${esc(alert.key)}">Sat ud ✓</button>`;
+  }
+
+  async function loadPutout() {
+    const since = new Date(); since.setDate(since.getDate() - 1);
+    const { data, error } = await window.sb.from('waste_putout').select('pickup_date, done_by, done_at').gte('pickup_date', dayKey(since));
+    if (error) {
+      putoutLocal = true;
+      putout = new Map(Object.entries(JSON.parse(localStorage.getItem(LOCAL_PUTOUT) || '{}')));
+    } else {
+      putoutLocal = false;
+      putout = new Map(data.map((r) => [r.pickup_date, r]));
+    }
+    renderWaste(new Date(new Date().setHours(0, 0, 0, 0)));
+  }
+
+  async function setPutout(key, done) {
+    const me = window.Auth ? window.Auth.user : null;
+    if (done) putout.set(key, { done_by: me && me.displayName, done_at: new Date().toISOString() });
+    else putout.delete(key);
+    renderWaste(new Date(new Date().setHours(0, 0, 0, 0)));
+    if (!putoutLocal) {
+      const q = window.sb.from('waste_putout');
+      const { error } = done
+        ? await q.upsert({ pickup_date: key, done_by: me && me.displayName, done_at: new Date().toISOString() })
+        : await q.delete().eq('pickup_date', key);
+      if (!error) return;
+      putoutLocal = true;
+    }
+    localStorage.setItem(LOCAL_PUTOUT, JSON.stringify(Object.fromEntries(putout)));
   }
 
   // Madplan: én heldagsbegivenhed pr. dag i kalenderen "Madplan"; titlen er dagens ret.
@@ -180,18 +270,30 @@
 
   function wasteDetail() {
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const byDay = new Map();
-    events.filter(isWaste).forEach((e) => {
-      const d = new Date(e.s); d.setHours(0, 0, 0, 0);
-      if (d < today) return;
-      (byDay.get(d.getTime()) || byDay.set(d.getTime(), []).get(d.getTime())).push(e.title);
-    });
+    const byDay = wasteDays(today);
     const keys = [...byDay.keys()].sort((a, b) => a - b);
-    detail('🗑️ Tømning · næste 30 dage', keys.length ? `<div class="dt-rows">${keys.map((k) => `<div class="dt-row"><div class="dt-when">${esc(dayLabel(new Date(k), today))}</div><div class="waste-what">${byDay.get(k).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('')}</div></div>`).join('')}</div>`
-      : '<div class="cal-empty">Ingen tømning de næste 30 dage.</div>');
+    const alert = wasteAlert();
+    let top = '';
+    if (alert && alert.done) {
+      const t = alert.done.done_at ? new Date(alert.done.done_at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '';
+      top = `<div class="wd-status ok">✅ Sat ud${alert.done.done_by ? ` af ${esc(alert.done.done_by)}` : ''}${t ? ` kl. ${esc(t)}` : ''}
+        <button class="pill-btn" data-putout-undo="${esc(alert.key)}">Fortryd</button></div>`;
+    } else if (alert) {
+      top = `<div class="wd-status">🗑️ ${alert.tonight ? 'Sæt ud i aften' : 'Sæt ud nu'}: ${esc(typesText(alert.types))}
+        <button class="wb-btn" data-putout="${esc(alert.key)}">Sat ud ✓</button></div>`;
+    }
+    detail('🗑️ Tømning · næste 30 dage', top + (keys.length ? `<div class="dt-rows">${keys.map((k) => `<div class="dt-row"><div class="dt-when">${esc(dayLabel(new Date(k), today))}</div><div class="waste-what">${byDay.get(k).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('')}</div></div>`).join('')}</div>`
+      : '<div class="cal-empty">Ingen tømning de næste 30 dage.</div>'));
   }
 
   document.addEventListener('click', (e) => {
+    const po = e.target.closest('[data-putout], [data-putout-undo]');
+    if (po) {
+      const done = po.hasAttribute('data-putout');
+      setPutout(done ? po.dataset.putout : po.dataset.putoutUndo, done);
+      if ($('#detail').open && e.target.closest('#detail')) wasteDetail();
+      return;
+    }
     const ev = e.target.closest('.event[data-ev]');
     if (ev && events[Number(ev.dataset.ev)]) { eventDetail(events[Number(ev.dataset.ev)]); return; }
     if (e.target.closest('[data-more="calendar"]')) agendaDetail();
@@ -332,7 +434,7 @@
   }
 
   // Tegn kalenderen igen, når en begivenhed slutter eller dagen skifter, uden at genindlæse.
-  const liveKey = () => `${new Date().toDateString()}|${hidePast ? events.filter((ev) => isOver(ev)).length : ''}`;
+  const liveKey = () => { const a = wasteAlert(); return `${new Date().toDateString()}|${hidePast ? events.filter((ev) => isOver(ev)).length : ''}|${a ? a.key : ''}`; };
   let lastLive = liveKey();
   setInterval(() => {
     const k = liveKey();
@@ -342,6 +444,11 @@
   render();
   window.Auth.onReady(() => {
     load();
+    loadPutout();
+    window.sb.channel('dashboard-waste')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'waste_putout' }, () => loadPutout())
+      .subscribe();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadPutout(); });
     setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   });

@@ -313,6 +313,40 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .waste-later { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
 .waste.soon { outline: 2px solid var(--amber); }
 .waste.soon .waste-chip { background: #fff3d1; }
+/* Tømning i morgen (fra kl. 15): orange kort med blød puls, og grønt når den er sat ud */
+.waste.alert { background: #ff9f1c; color: #fff; animation: wastepulse 2.4s ease-in-out infinite; }
+.waste.alert .waste-when, .waste.alert .waste-when b { color: #fff; }
+.waste.alert .waste-when b { font-size: 1.1rem; }
+.waste.alert .waste-chip { background: rgba(255,255,255,.28); color: #fff; }
+.waste.putout { outline: 2px solid var(--green); }
+.waste.putout .waste-chip { background: #dff3e6; }
+@keyframes wastepulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255,159,28,.55), 0 4px 14px rgba(20,30,50,.05); }
+  50% { box-shadow: 0 0 0 12px rgba(255,159,28,0), 0 4px 14px rgba(20,30,50,.05); }
+}
+/* Banner øverst på Hjem. Svæver over madplanen, så resten af layoutet ikke flytter sig. */
+.grid { position: relative; }
+.waste-banner {
+  position: absolute; top: calc(-0.5 * var(--gap)); left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  display: flex; align-items: center; gap: 14px; max-width: 90%;
+  background: #ff9f1c; color: #fff; border-radius: 999px; padding: 8px 8px 8px 20px;
+  box-shadow: 0 6px 24px rgba(194,124,0,.35);
+  animation: bannerin .35s var(--ease);
+}
+.waste-banner[hidden], .grid:not([data-tab="hjem"]) .waste-banner { display: none; }
+.wb-icon { font-size: 1.8rem; line-height: 1; }
+.wb-text { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.wb-text b { font-size: 1.15rem; }
+.wb-what { font-size: .95rem; opacity: .92; }
+.wb-btn {
+  min-height: calc(44px * var(--scale)); padding: 0 22px; border-radius: 999px;
+  background: #fff; color: #a35f00; font-weight: 700; font-size: 1.05rem; white-space: nowrap;
+}
+.wb-btn:active { transform: scale(.96); }
+.wd-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-weight: 650; padding: 10px 14px; margin-bottom: 10px; border-radius: 12px; background: #fff3d1; color: #8a5a00; }
+.wd-status.ok { background: #dff3e6; color: #1d7a45; }
+.wd-status button { margin-left: auto; }
+@keyframes bannerin { from { opacity: 0; transform: translate(-50%, -80%); } to { opacity: 1; transform: translate(-50%, -50%); } }
 
 .scale-row { display: flex; align-items: center; gap: 14px; }
 .scale-row input[type=range] { flex: 1; accent-color: var(--accent); height: 40px; }
@@ -825,6 +859,9 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .tab { flex: 1; padding: 0 6px; font-size: 1rem; white-space: nowrap; }
   .waste { order: 4; flex: 1 1 100%; margin: 0; max-width: none; padding: 8px 14px; }
   .waste-icon { font-size: 1.6rem; }
+  .waste-banner { position: static; transform: none; order: 0; max-width: none; border-radius: 16px; padding: 10px 10px 10px 14px; animation: fadein .25s var(--ease); }
+  .wb-text b { font-size: 1rem; }
+  .wb-btn { padding: 0 14px; }
 
   /* Kortene stables i én kolonne og vokser med indholdet; siden scroller */
   .grid, .grid[data-tab] { display: flex; flex-direction: column; flex: none; min-height: 0; }
