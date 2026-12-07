@@ -210,6 +210,7 @@ input { -webkit-user-select: text; user-select: text; }
 .status-dot { font-size: 0.95rem; color: var(--muted); display: flex; align-items: center; gap: 10px; }
 .status-dot::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--red); }
 .status-dot.ok::before { background: var(--green); }
+.status-dot.ok.cloud::before { background: var(--accent); }
 
 /* Stående skærm som fallback */
 @media (orientation: portrait) {

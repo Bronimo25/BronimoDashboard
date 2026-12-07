@@ -250,10 +250,14 @@
         <div class="device-picker" id="calPicker"></div>
       </div>
       <h3>Homey Pro</h3>
-      <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey.</p>
+      <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey (og Homeys egen cloud, hvis du er hjemmefra).</p>
       <label>IP-adresse på Homey
         <input id="homeyAddress" type="text" inputmode="decimal" placeholder="fx 192.168.1.50" spellcheck="false">
       </label>
+      <label>Homey-ID (til brug hjemmefra)
+        <input id="homeyCloudId" type="text" placeholder="Findes under tools.developer.homey.app → System" spellcheck="false" autocapitalize="off">
+      </label>
+      <p class="hint">Med Homey-ID virker Smarthome også uden for hjemmenettet, via Homeys cloud. Hjemme bruges altid den hurtige lokale forbindelse. ID'et (Cloud ID) står på <a href="https://tools.developer.homey.app/tools/system" target="_blank" rel="noopener">tools.developer.homey.app → System</a>, og findes ofte automatisk, når du forbinder hjemme.</p>
       <label>API-nøgle
         <input id="homeyToken" type="password" placeholder="Indsæt nøglen fra my.homey.app" spellcheck="false">
       </label>

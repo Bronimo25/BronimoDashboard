@@ -285,12 +285,18 @@
     const status = $('#homeyStatus');
     const connected = homeyDevices && !homeyError;
     status.classList.toggle('ok', !!connected);
-    status.textContent = connected ? 'Homey Pro · forbundet' : homeyCfg.token ? 'Homey Pro · ingen forbindelse' : 'Homey Pro · ikke sat op';
+    const route = Homey.currentRoute ? Homey.currentRoute() : 'local';
+    status.classList.toggle('cloud', !!connected && route === 'cloud');
+    status.textContent = connected ? (route === 'cloud' ? 'Homey Pro · via cloud ☁️' : 'Homey Pro · lokalt') : homeyCfg.token ? 'Homey Pro · ingen forbindelse' : 'Homey Pro · ikke sat op';
+    status.title = connected ? (route === 'cloud' ? 'Forbundet via Homeys cloud (ikke på hjemmenettet). Lidt langsommere end lokalt.' : 'Forbundet direkte på hjemmenettet.') : homeyError;
     $('#homeNote').textContent = homeyDevices ? '' : 'Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro';
   }
 
+  const homeyConfigured = (c) => !!(c.token && (c.address || c.cloudId));
+  window.addEventListener('homey-route', () => { if (!$('#settings').open) renderHome(); });
+
   async function refreshHomey() {
-    if (!homeyCfg.address || !homeyCfg.token) { homeyDevices = null; homeyError = ''; cardStatus('homey', 'ok'); renderHome(); return; }
+    if (!homeyConfigured(homeyCfg)) { homeyDevices = null; homeyError = ''; cardStatus('homey', 'ok'); renderHome(); return; }
     if (!homeyDevices) cardStatus('homey', 'loading');
     try {
       const [devices, zones] = await Promise.all([Homey.getDevices(homeyCfg), homeyDevices ? Promise.resolve(homeyZones) : Homey.getZones(homeyCfg)]);
@@ -671,7 +677,8 @@
   $('#settingsBtn').addEventListener('click', () => {
     $('#homeyAddress').value = homeyCfg.address || '';
     $('#homeyToken').value = homeyCfg.token || '';
-    msg(homeyDevices ? `Forbundet · ${Object.keys(homeyDevices).length} enheder fundet` : homeyError, homeyDevices ? 'ok' : 'err');
+    if ($('#homeyCloudId')) $('#homeyCloudId').value = homeyCfg.cloudId || '';
+    msg(homeyDevices ? connectedMsg() : homeyError, homeyDevices ? 'ok' : 'err');
     const u = window.Auth && window.Auth.user;
     $('#accountInfo').textContent = u ? `Logget ind som ${u.displayName} (${u.user.email})` : '';
     renderPicker();
@@ -679,19 +686,29 @@
   });
   dlg.addEventListener('close', () => renderHome());
 
+  const connectedMsg = () => `Forbundet ${Homey.currentRoute && Homey.currentRoute() === 'cloud' ? 'via cloud ☁️' : 'lokalt'} · ${Object.keys(homeyDevices || {}).length} enheder fundet`;
+
   $('#homeyConnect').addEventListener('click', async () => {
-    const cfg = { ...homeyCfg, address: $('#homeyAddress').value.trim(), token: $('#homeyToken').value.trim() };
-    if (!cfg.address || !cfg.token) { msg('Udfyld både IP-adresse og API-nøgle.', 'err'); return; }
+    const cloudInput = $('#homeyCloudId');
+    const cfg = { ...homeyCfg, address: $('#homeyAddress').value.trim(), token: $('#homeyToken').value.trim(),
+      cloudId: cloudInput ? cloudInput.value.trim() : (homeyCfg.cloudId || '') };
+    if (!homeyConfigured(cfg)) { msg('Udfyld API-nøgle og IP-adresse (og gerne Homey-ID, så det også virker hjemmefra).', 'err'); return; }
     msg('Forbinder…');
+    Homey.resetRoute && Homey.resetRoute();
     try {
       const [devices, zones] = await Promise.all([Homey.getDevices(cfg), Homey.getZones(cfg)]);
+      // Find selv Homey-ID'et, hvis det mangler og Homey oplyser det lokalt.
+      if (!cfg.cloudId && Homey.detectCloudId) {
+        cfg.cloudId = await Homey.detectCloudId(cfg);
+        if (cfg.cloudId && cloudInput) cloudInput.value = cfg.cloudId;
+      }
       homeyCfg = cfg;
       Homey.save(homeyCfg);
-      await vaultSave(cfg.address, cfg.token);
+      await vaultSave(cfg.address, cfg.token, cfg.cloudId);
       homeyDevices = devices || {};
       homeyZones = zones || {};
       homeyError = '';
-      msg(`Forbundet · ${Object.keys(homeyDevices).length} enheder fundet`, 'ok');
+      msg(connectedMsg() + (cfg.cloudId ? '' : ' · Uden Homey-ID virker det kun på hjemmenettet'), 'ok');
       renderPicker();
     } catch (e) {
       msg(e.message, 'err');
@@ -700,32 +717,45 @@
 
   // Adresse og nøgle gemmes krypteret i Supabase Vault (kun for allowed_users),
   // så alle skærme husker forbindelsen efter login. localStorage er kun en lokal kopi.
-  async function vaultSave(address, token) {
+  async function vaultSave(address, token, cloudId) {
     if (!window.sb) return;
-    const { error } = await window.sb.rpc('homey_set_config', { p_address: address, p_token: token });
+    // homey_set_config kræver en adresse; har man kun Homey-ID (ingen IP), gemmes en tom adresse.
+    const { error } = await window.sb.rpc('homey_set_config', { p_address: token ? (address || '') : null, p_token: token });
     if (error) console.warn('Homey: kunne ikke gemme i Supabase', error.message);
+    // Homey-ID gemmes for sig (kræver migrationen homey_cloud_id). Mangler den, huskes ID'et kun på denne skærm.
+    const r = await window.sb.rpc('homey_set_cloud_id', { p_cloud_id: token && cloudId ? cloudId : null });
+    if (r.error) console.warn('Homey: kunne ikke gemme Homey-ID i Supabase', r.error.message);
   }
   async function vaultLoad() {
     const { data, error } = await window.sb.rpc('homey_get_config');
     if (error) { console.warn('Homey: kunne ikke hente fra Supabase', error.message); return; }
     const row = Array.isArray(data) ? data[0] : data;
-    if (row && row.address && row.token) {
-      if (row.address !== homeyCfg.address || row.token !== homeyCfg.token) {
-        homeyCfg = { ...homeyCfg, address: row.address, token: row.token };
+    const cid = await window.sb.rpc('homey_get_cloud_id');
+    const cloudOk = !cid.error;
+    const cloudId = cloudOk ? (cid.data || '') : (homeyCfg.cloudId || '');
+    if (row && row.token) {
+      const address = row.address || '';
+      if (address !== (homeyCfg.address || '') || row.token !== homeyCfg.token || cloudId !== (homeyCfg.cloudId || '')) {
+        homeyCfg = { ...homeyCfg, address, token: row.token, cloudId };
         Homey.save(homeyCfg);
+        Homey.resetRoute && Homey.resetRoute();
         homeyDevices = null;
         refreshHomey();
       }
-    } else if (homeyCfg.address && homeyCfg.token) {
-      vaultSave(homeyCfg.address, homeyCfg.token); // flyt en nøgle, der kun lå lokalt, op i Vault
+      // Homey-ID der kun lå lokalt, flyttes op i Vault, når migrationen er kørt
+      if (cloudOk && !cid.data && homeyCfg.cloudId) vaultSave(homeyCfg.address, homeyCfg.token, homeyCfg.cloudId);
+    } else if (homeyConfigured(homeyCfg)) {
+      vaultSave(homeyCfg.address, homeyCfg.token, homeyCfg.cloudId); // flyt en nøgle, der kun lå lokalt, op i Vault
     }
   }
   window.addEventListener('load', () => { if (window.Auth) window.Auth.onReady(vaultLoad); });
 
   $('#homeyForget').addEventListener('click', () => {
     Homey.clear();
-    vaultSave(null, null);
+    vaultSave(null, null, null);
+    Homey.resetRoute && Homey.resetRoute();
     homeyCfg = { hidden: homeyCfg.hidden, insideTemp: homeyCfg.insideTemp };
+    if ($('#homeyCloudId')) $('#homeyCloudId').value = '';
     homeyDevices = null;
     homeyError = '';
     $('#homeyAddress').value = '';
