@@ -754,8 +754,9 @@
     document.body.classList.remove('sh-dragging');
     trash.classList.remove('show', 'hot');
     editClickUntil = Date.now() + 350;
-    if (e.type === 'pointerup' && c.onTrash) { renderHome(); removeDevice(c.el.dataset.id); return; }
-    if (e.type === 'pointerup') layoutFromDom();
+    // Også ved pointercancel (fx hvis browseren afbryder et touch-træk): kortet bliver, hvor det blev sluppet.
+    if (c.onTrash) { renderHome(); removeDevice(c.el.dataset.id); return; }
+    layoutFromDom();
     renderHome();
   };
   document.addEventListener('pointerup', cardEnd);
@@ -1298,6 +1299,28 @@
   // Genindlæs data ved midnat, så "i dag" flytter sig
   const msToMidnight = addDays(today, 1) - new Date() + 1000;
   setTimeout(() => location.reload(), msToMidnight);
+
+  // Ny version: skærmen kører i døgndrift og fik før kun ny kode ved midnat. Hvert 5. minut tjekkes, om
+  // index.html, app.js eller styles.css er ændret på serveren; så genindlæses siden, når ingen har rørt skærmen i 2 min.
+  const verUrls = ['index.html', 'app.js', 'styles.css'];
+  const hashText = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return `${t.length}:${h}`; };
+  let verNow = null; let verNew = false;
+  async function versionOf() {
+    const texts = await Promise.all(verUrls.map((u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))))));
+    return texts.map(hashText).join('|');
+  }
+  const idleForReload = () => !document.querySelector('dialog[open]') && !editMode && !iconMode && !cardDrag && !dimDrag && Date.now() - lastTouch > 2 * 60 * 1000;
+  async function checkVersion() {
+    if (location.protocol === 'file:') return;
+    try {
+      const v = await versionOf();
+      if (verNow == null) verNow = v; else if (v !== verNow) verNew = true;
+    } catch (_) { /* offline: prøv igen senere */ }
+    if (verNew && idleForReload()) location.reload();
+  }
+  setTimeout(checkVersion, 20000);
+  setInterval(checkVersion, 5 * 60 * 1000);
+  setInterval(() => { if (verNew && idleForReload()) location.reload(); }, 30000);
 
   renderHome();
   refreshHomey();
