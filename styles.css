@@ -1183,6 +1183,23 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .sh-undo { width: max-content; max-width: 92vw; font-size: .9rem; }
 }
 
+/* Smarthome-toppen: Strømpris 2/5, Forbrug i dag 1/5, Støvsuger 2/5 (Runes ønske). #energy's kolonner bliver selv celler i rækken. */
+.sh-top { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 12px; flex: none; align-items: stretch; }
+.sh-top > #energy { display: contents; }
+.sh-top > .robot-slot { min-width: 0; display: flex; }
+.sh-top > .robot-slot:empty, .sh-top > .robot-slot:has(> .rb[hidden]) { display: none; }
+.sh-top:has(> .robot-slot:empty), .sh-top:has(> .robot-slot > .rb[hidden]) { grid-template-columns: 1.4fr 1fr; }
+.robot-slot > .rb { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); gap: 10px; padding: 10px 12px; }
+.robot-slot .rb-head { flex-wrap: wrap; row-gap: 4px; }
+.robot-slot .rb-title { flex: 1 0 auto; }
+.robot-slot .rb-head .rb-state { flex: 1 1 auto; }
+.robot-slot .rb-svg { max-height: 21rem; }
+.robot-slot .rb-lbl { width: 5.2rem; font-size: .85rem; }
+.robot-slot .rb-seg .seg-btn { min-height: calc(32px * var(--scale)); font-size: .85rem; padding: 0 4px; }
+.robot-slot .rb-side { gap: 6px; }
+.robot-slot .rb-start { min-height: calc(52px * var(--scale)); }
+.robot-slot .rb-acts .pill-btn { min-height: calc(34px * var(--scale)); font-size: .85rem; padding: 0 10px; }
+
 /* Støvsuger (robot.js): plantegning med rumvalg + betjening. Ligger forrest i #home blandt sektionerne. */
 .rb { flex: 0 1 100rem; min-width: min(100%, 60rem); display: grid; grid-template-columns: minmax(0, 1fr) 31rem; gap: 14px;
   background: var(--card-2); border-radius: var(--radius); padding: 12px; }
@@ -1254,7 +1271,9 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .rb-low { color: var(--red); }
 
 @media (max-width: 768px) {
-  .rb { flex-basis: 100%; min-width: 0; grid-template-columns: 1fr; padding: 8px; }
+  .sh-top { grid-template-columns: 1fr; }
+  .robot-slot > .rb, .rb { flex-basis: 100%; min-width: 0; grid-template-columns: 1fr; padding: 8px; }
+  .robot-slot .rb-svg { max-height: 62vh; }
   .rb-svg { max-height: 62vh; }
   .rb-room text { font-size: 34px; }
   .rb-head { flex-wrap: wrap; }

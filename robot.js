@@ -348,7 +348,7 @@
       window.addEventListener('pointercancel', up);
       window.matchMedia('(max-width: 768px)').addEventListener('change', render);
     }
-    if (root.parentNode !== container || container.firstChild !== root) container.prepend(root);
+    if (root.parentNode !== container) container.prepend(root);
   }
 
   // Kaldes fra app.js, hver gang Smarthome tegnes. devices = Homeys enheder, eller null i eksempel-tilstand.

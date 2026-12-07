@@ -392,7 +392,7 @@
     home.classList.toggle('sh-edit', editMode);
     if (iconMode) renderIconBar();
     // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
-    if (window.Robot) window.Robot.update(home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
+    if (window.Robot) window.Robot.update($('#robotSlot') || home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
 
     const status = $('#homeyStatus');
     const connected = homeyDevices && !homeyError;
