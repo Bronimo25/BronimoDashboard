@@ -168,9 +168,19 @@
     if (error) { it.qty = old; render(); alertRow('Kunne ikke rette antallet.'); }
   });
 
+  // Et træk/scroll med fingeren må aldrig tælle som et tryk: flyttede fingeren sig mere end 10 px,
+  // eller scrollede listen imens, ignoreres trykket.
+  let touchStart = null;
+  $('#shopping').addEventListener('pointerdown', (e) => { touchStart = { x: e.clientX, y: e.clientY, top: $('#shopping').scrollTop, moved: false }; });
+  $('#shopping').addEventListener('pointermove', (e) => {
+    if (touchStart && Math.hypot(e.clientX - touchStart.x, e.clientY - touchStart.y) > 10) touchStart.moved = true;
+  });
+  $('#shopping').addEventListener('scroll', () => { if (touchStart) touchStart.moved = true; }, { passive: true });
   $('#shopping').addEventListener('click', async (e) => {
     const li = e.target.closest('.shop-item');
     if (!li) return;
+    const t = touchStart; touchStart = null;
+    if (t && (t.moved || Math.abs($('#shopping').scrollTop - t.top) > 2)) return;
     const it = items.find((x) => x.id === li.dataset.id);
     if (!it) return;
     if (!e.target.closest('.check') && !it.checked) { openQty(it); return; }
