@@ -6,6 +6,9 @@
   const DAYS = 7;
   const HIDDEN_KEY = 'bronimo.calendar.hidden';
   const VIEW_KEY = 'bronimo.calendar.view';
+  const PAST_KEY = 'bronimo.calendar.hidePast';
+  // Skjul begivenheder, hvis sluttidspunkt er passeret (heldagsbegivenheder vises altid). Standard: til.
+  let hidePast = localStorage.getItem(PAST_KEY) !== '0';
   const VIEW_DAYS = { today: 1, three: 3, week: 7 };
   const defaultView = () => (VIEW_DAYS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : 'week');
   let view = defaultView();
@@ -30,9 +33,12 @@
   const isWaste = (ev) => isWasteName(ev.calendar);
   const special = (n) => n.trim().toLowerCase() === MEAL_CAL || isWasteName(n);
 
+  const isOver = (ev, now = new Date()) => !ev.allDay && ev.e <= now;
+
   function eventsOn(day, meals = false) {
     const next = addDays(day, 1);
-    return events.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !isWaste(ev) && !hidden.has(ev.calendar)) && (ev.allDay
+    const now = new Date();
+    return events.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !isWaste(ev) && !hidden.has(ev.calendar) && !(hidePast && isOver(ev, now))) && (ev.allDay
       ? ev.s <= day && (ev.e > day || sameDay(ev.s, day))
       : ev.s < next && (ev.e > day || sameDay(ev.s, day))));
   }
@@ -65,7 +71,7 @@
           return `<div class="event" data-ev="${events.indexOf(e)}" style="--c:${esc(cal.color)}">
             <span class="event-time">${esc(time)}</span>
             <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span></div>`;
-        }).join('') : '<div class="cal-empty">Ingen aftaler</div>';
+        }).join('') : `<div class="cal-empty">${i === 0 && hidePast && events.some((e) => e.calendar === cal.name && isOver(e) && sameDay(e.e, d)) ? 'Ingen flere aftaler i dag' : 'Ingen aftaler'}</div>`;
         body += '</div>';
       }
       return `<div class="cal-col"><div class="cal-col-head"><span class="cal-dot" style="background:${esc(cal.color)}"></span>${esc(cal.name)}</div>
@@ -313,6 +319,25 @@
     markDefault(); setView(b.dataset.view);
   });
   markDefault(); setView(view);
+
+  // Til/fra under ⚙️ (index.html kan være en ældre cachet version uden feltet).
+  const pastBox = $('#calHidePast');
+  if (pastBox) {
+    pastBox.checked = hidePast;
+    pastBox.addEventListener('change', () => {
+      hidePast = pastBox.checked;
+      localStorage.setItem(PAST_KEY, hidePast ? '1' : '0');
+      render();
+    });
+  }
+
+  // Tegn kalenderen igen, når en begivenhed slutter eller dagen skifter, uden at genindlæse.
+  const liveKey = () => `${new Date().toDateString()}|${hidePast ? events.filter((ev) => isOver(ev)).length : ''}`;
+  let lastLive = liveKey();
+  setInterval(() => {
+    const k = liveKey();
+    if (k !== lastLive) { lastLive = k; render(); }
+  }, 30 * 1000);
 
   render();
   window.Auth.onReady(() => {
