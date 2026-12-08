@@ -44,7 +44,13 @@
     return txt.replace(/ /g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   const weeks = () => Object.keys(rows).filter((k) => k.startsWith('week:')).sort().map((k) => rows[k] || {});
-  const children = () => (Array.isArray(rows.children) ? rows.children : []);
+  // Samme rækkefølge som under Opgaver (chores_kids.position: Filippa før William)
+  let kidOrder = [];
+  const children = () => {
+    const list = Array.isArray(rows.children) ? rows.children.slice() : [];
+    const pos = (c) => { const i = kidOrder.indexOf(first(c.name).toLowerCase()); return i < 0 ? 99 : i; };
+    return list.sort((a, b) => pos(a) - pos(b));
+  };
   const kidColor = (c, i) => kidColors[first(c.name).toLowerCase()] || COLORS[i % COLORS.length];
   const belongs = (c, r) => r.child_id === c.id || (c.user_id && r.unilogin === c.user_id)
     || (!r.child_id && !r.unilogin && first(r.student_name || r.name).toLowerCase() === first(c.name).toLowerCase())
@@ -323,7 +329,8 @@
     renderLogin();
   }
   async function loadColors() {
-    const { data } = await sb().from('chores_kids').select('name,color');
+    const { data } = await sb().from('chores_kids').select('name,color,position').order('position');
+    kidOrder = (data || []).map((k) => first(k.name).toLowerCase());
     kidColors = Object.fromEntries((data || []).map((k) => [first(k.name).toLowerCase(), k.color]));
     if (loaded) render();
   }
