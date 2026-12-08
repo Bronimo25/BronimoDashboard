@@ -1200,8 +1200,9 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .robot-slot .rb-start { min-height: calc(52px * var(--scale)); }
 .robot-slot .rb-acts .pill-btn { min-height: calc(34px * var(--scale)); font-size: .85rem; padding: 0 10px; }
 
-/* Hurtigknapper til støvsugeren i toppen, kun på Hjem. */
-.robot-quick { display: flex; align-items: center; gap: 8px; }
+/* Hurtigknapper til støvsugeren midt i toppen, kun på Hjem (Runes ønske 8. dec). */
+.topbar { position: relative; }
+.robot-quick { display: flex; align-items: center; gap: 8px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; }
 .robot-quick[hidden], body:not(:has(.grid[data-tab="hjem"])) .robot-quick { display: none; }
 .rq-btn { min-height: calc(44px * var(--scale)); padding: 0 16px; border-radius: 999px; background: var(--card); color: var(--text); font-weight: 650; font-size: .95rem; white-space: nowrap;
   box-shadow: 0 1px 3px rgba(20,30,50,.06), 0 4px 14px rgba(20,30,50,.05); }
@@ -1283,8 +1284,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 @media (max-width: 768px) {
   .sh-top { grid-template-columns: 1fr; }
-  .topbar-right:has(.robot-quick:not([hidden])) { flex-wrap: wrap; flex: 1 1 100%; justify-content: flex-end; }
-  .robot-quick { order: 5; flex: 1 1 100%; }
+  .robot-quick { position: static; transform: none; order: 5; flex: 1 1 100%; }
   .rq-btn { flex: 1; padding: 4px 10px; font-size: .85rem; white-space: normal; line-height: 1.2; }
   .robot-slot > .rb, .rb { flex-basis: 100%; min-width: 0; grid-template-columns: 1fr; padding: 8px; }
   .robot-slot .rb-svg { max-height: 62vh; }
