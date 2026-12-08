@@ -185,12 +185,16 @@
         ...other.map((e) => `<span class="sk-item ev">📌 ${esc(e.title)}</span>`),
         ...hw.map((h) => `<span class="sk-item">📘 ${h.subject ? `<b>${esc(h.subject)}:</b> ` : ''}${esc(h.title)}</span>`),
       ];
-      return `<button type="button" class="sk-kid" data-kid="${i}" style="--c:${esc(kidColor(c, i))}">
+      const kidMsgs = msgs.filter((m) => (m.regarding_children || []).some((k) => k.profile_id === c.profile_id || first(k.display_name).toLowerCase() === first(c.name).toLowerCase()));
+      return `<div class="sk-kid" data-kid="${i}" role="button" tabindex="0" style="--c:${esc(kidColor(c, i))}">
         <span class="sk-name">${esc(first(c.name))}</span>
         <span class="sk-day">${esc(dayName(day))}${span ? ` <b>${esc(span)}</b>` : ''}${subs}</span>
         <span class="sk-items">${items.length ? items.join('') : `<span class="sk-none"></span>`}</span>
-      </button>`;
+        ${kidMsgs.length ? `<div class="sk-msgs-k">${kidMsgs.map(msgLine).join('')}</div>` : ''}
+      </div>`;
     }).join('');
+    const others = msgs.filter((m) => !kids.some((c) => (m.regarding_children || []).some((k) => k.profile_id === c.profile_id || first(k.display_name).toLowerCase() === first(c.name).toLowerCase())));
+    if (others.length) html += `<div class="sk-other"><div class="sk-other-h">Andre beskeder</div>${others.map(msgLine).join('')}</div>`;
     $('#school').innerHTML = html;
 
     const last = st.last_sync ? new Date(st.last_sync) : null;
@@ -260,6 +264,13 @@
     const check = setInterval(() => { if (!loginId || !$('#detail').open) { clearInterval(check); return; } if (!rows.login || rows.login.request_id !== loginId) renderLogin(); }, 5000);
   }
 
+  // Én ulæst besked som linje: ✉️ emne · dato. Tryk åbner listen over ulæste.
+  function msgLine(m) {
+    const d = m.last_updated ? new Date(m.last_updated) : null;
+    const when = !d ? '' : sameDay(d, new Date()) ? hm(d) : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+    return `<button type="button" class="sk-msg"><i>✉️</i><b>${esc(m.is_sensitive ? 'Følsom besked' : m.subject || '(uden emne)')}</b><span>${esc(when)}</span></button>`;
+  }
+
   /* ---------- Popups ---------- */
   // Timer på samme tidspunkt (fx klasse + støttetime) vises på én linje: "BHK / STØ"
   function mergeSlots(list) {
@@ -318,7 +329,10 @@
   }
   let t = null; const reload = () => { clearTimeout(t); t = setTimeout(load, loginId ? 50 : 400); };
 
-  $('#school').addEventListener('click', (e) => { const k = e.target.closest('.sk-kid'); if (k) kidDetail(+k.dataset.kid); });
+  $('#school').addEventListener('click', (e) => {
+    if (e.target.closest('.sk-msg')) { msgDetail(); return; }
+    const k = e.target.closest('.sk-kid'); if (k) kidDetail(+k.dataset.kid);
+  });
   $('#schoolMsgs').addEventListener('click', msgDetail);
   $('#aulaLogin').addEventListener('click', startLogin);
   document.addEventListener('click', (e) => { if (e.target.closest('#aulaWarn, #aulaRetry')) startLogin(); });

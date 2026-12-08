@@ -106,9 +106,10 @@ input { -webkit-user-select: text; user-select: text; }
 .card-chores { grid-area: chores; }
 .card-school { grid-area: school; }
 /* Skole-kortet (Aula) får en række i højre kolonne, kun når det vises */
+/* Skole står som smal kolonne til højre for kalenderen (Runes ønske 8. dec) */
 .grid[data-tab="hjem"]:has(.card-school:not([hidden])) {
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-  grid-template-areas: "meals meals" "cal wx" "cal school" "cal shop" "pwr chm";
+  grid-template-columns: 1.1fr 0.5fr 1fr;
+  grid-template-areas: "meals meals meals" "cal school wx" "cal school shop" "pwr pwr chm";
 }
 
 .card {
@@ -1386,14 +1387,14 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .card-school .card-head h2 { font-size: 1.2rem; }
 .sk-msgs { margin-left: auto; min-height: calc(32px * var(--scale)); padding: 0 14px; background: #e8efff; color: var(--accent); }
 .sk-msgs b { color: var(--text); }
-.sk-body { display: flex; flex-direction: column; gap: 6px; flex: none; overflow: visible; }
-.sk-kid { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: baseline; text-align: left; padding: 6px 10px 6px 16px; border-radius: var(--radius-sm); background: var(--card-2); box-shadow: inset 6px 0 0 var(--c); color: var(--text); }
+.sk-body { display: flex; flex-direction: column; gap: 8px; }
+.sk-kid { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 6px 10px 6px 16px; border-radius: var(--radius-sm); background: var(--card-2); box-shadow: inset 6px 0 0 var(--c); color: var(--text); }
 .sk-kid:active { transform: scale(.99); }
 .sk-name { font-weight: 700; font-size: 1.15rem; }
 .sk-day { color: var(--muted); font-size: 1rem; }
 .sk-day b { color: var(--text); font-weight: 650; }
 .sk-sub { color: var(--amber); font-weight: 650; }
-.sk-items { grid-column: 2; display: flex; flex-direction: column; gap: 2px; font-size: 1rem; }
+.sk-items { display: flex; flex-direction: column; gap: 2px; font-size: 1rem; }
 .sk-items:empty { display: none; }
 .sk-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk-item.ev { color: var(--accent); }
@@ -1419,3 +1420,10 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sk-qr { width: min(60vh, 420px); height: auto; aspect-ratio: 1; display: block; border-radius: 8px; }
 .sk-otp { font-size: 3rem; font-weight: 800; letter-spacing: .2em; text-align: center; margin: 10px 0; }
 .sk-lstate { font-size: 1.3rem; display: flex; align-items: center; gap: 12px; }
+.sk-msgs-k { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+.sk-msg { display: flex; gap: 8px; align-items: baseline; text-align: left; font-size: .98rem; color: var(--text); }
+.sk-msg b { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.sk-msg span { color: var(--muted); font-size: .9rem; white-space: nowrap; flex: none; }
+.sk-msg i { font-style: normal; flex: none; }
+.sk-other { background: var(--card-2); border-radius: var(--radius-sm); padding: 6px 10px; }
+.sk-other-h { font-weight: 700; font-size: 1rem; margin-bottom: 2px; }
