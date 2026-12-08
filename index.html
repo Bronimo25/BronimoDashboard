@@ -33,6 +33,7 @@
       <button class="tab active" data-tab="hjem">🏠 Hjem</button>
       <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
       <button class="tab" data-tab="smarthome">💡 Smarthome</button>
+      <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
     </nav>
     <div class="waste" id="waste" hidden></div>
     <div class="topbar-right">
@@ -124,6 +125,30 @@
       <div class="card-body sh-sections" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
     </section>
+
+    <section class="card card-wheel" aria-labelledby="h-wheel">
+      <div class="card-head">
+        <h2 id="h-wheel">📆 Årshjul for huset</h2>
+        <span class="card-status" data-status="aarshjul"></span>
+        <div class="wheel-nav">
+          <button type="button" class="pill-btn" id="wheelToday" hidden>I år</button>
+          <button type="button" class="pill-btn" id="wheelPrev" aria-label="Forrige år">‹</button><b id="wheelYear"></b><button type="button" class="pill-btn" id="wheelNext" aria-label="Næste år">›</button>
+          <button type="button" class="pill-btn" id="wheelEdit">✏️ Rediger</button>
+        </div>
+      </div>
+      <div class="card-body wheel" id="wheel"></div>
+    </section>
+
+    <section class="card card-yeartodo" aria-labelledby="h-yt">
+      <div class="card-head">
+        <h2 id="h-yt">✅ <span id="ytMonth">Måned</span></h2>
+        <div class="wheel-nav">
+          <button type="button" class="pill-btn" id="ytToday" hidden>Denne måned</button>
+          <button type="button" class="pill-btn" id="ytPrev" aria-label="Forrige måned">‹</button><button type="button" class="pill-btn" id="ytNext" aria-label="Næste måned">›</button>
+        </div>
+      </div>
+      <div class="card-body year-todo" id="yearTodo"></div>
+    </section>
   </main>
 
   <div class="night" id="night" hidden>
@@ -162,6 +187,18 @@
       <p class="hint">Ændringer gemmes med det samme. Tryk på et felt for at skrive. Dagene M–S vælger, hvornår en opgave vises.</p>
       <div class="ed-list" id="editList"></div>
       <p class="hint" id="editMsg"></p>
+    </div>
+  </dialog>
+
+  <dialog id="yearEdit" class="settings chores-edit">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2>✏️ Rediger årshjulet</h2>
+        <button type="button" class="pill-btn" id="yearEditClose">Færdig</button>
+      </div>
+      <p class="hint">Ændringer gemmes med det samme. Bogstaverne J–D vælger, hvilke måneder opgaven ligger i. Genvejene fordeler opgaven ud fra den første valgte måned.</p>
+      <div class="ed-list" id="yearEditList"></div>
+      <p class="hint" id="yearEditMsg"></p>
     </div>
   </dialog>
 
@@ -317,6 +354,7 @@
   <script src="energy.js"></script>
   <script src="weather.js"></script>
   <script src="chores.js"></script>
+  <script src="aarshjul.js"></script>
   <script src="kb.js"></script>
 </body>
 </html>

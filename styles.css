@@ -1295,3 +1295,72 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .rb-lbl { width: auto; }
   .rb-room.small text { font-size: 26px; }
 }
+
+/* ---------- Årshjul (fane 📆 Årshjul) ---------- */
+.card-wheel { grid-area: wheel; }
+.card-yeartodo { grid-area: ytodo; }
+.grid:not([data-tab="aarshjul"]) .card-wheel, .grid:not([data-tab="aarshjul"]) .card-yeartodo { display: none; }
+.grid[data-tab="aarshjul"] { grid-template-columns: minmax(0, 1fr) minmax(24rem, 34%); grid-template-rows: minmax(0, 1fr); grid-template-areas: "wheel ytodo"; }
+.grid[data-tab="aarshjul"] > .card:not(.card-wheel):not(.card-yeartodo) { display: none; }
+.wheel-nav { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.wheel-nav b { min-width: 3.2em; text-align: center; font-size: 1.15rem; }
+.wheel { display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.wheel-svg { width: 100%; height: 100%; max-height: 100%; display: block; font-family: inherit; user-select: none; -webkit-user-select: none; }
+.wheel-svg path { stroke: var(--card); stroke-width: 2.5; }
+.wheel-svg .wm, .wheel-svg .wt { cursor: pointer; transition: filter .2s; }
+.wheel-svg .wt:active, .wheel-svg .wm:active { filter: brightness(.92); }
+.wheel-svg .wt.flash { animation: wflash 1.4s ease; }
+@keyframes wflash { 30% { filter: brightness(1.25) saturate(1.3); } }
+.wheel-svg .wl { pointer-events: none; text-anchor: middle; dominant-baseline: central; font-weight: 650; }
+.wheel-svg .wl-q { fill: #fff; font-size: 30px; font-weight: 750; letter-spacing: .02em; }
+.wheel-svg .wl-m { fill: #fff; font-size: 27px; font-weight: 700; }
+.wheel-svg .wl-t { fill: #fff; }
+.wheel-svg .wl-t.done { font-weight: 750; }
+.wheel-svg .wmon { transition: transform .4s var(--ease); }
+.wheel-svg .wmon.cur { filter: drop-shadow(0 6px 10px rgba(20,30,50,.22)); }
+.wheel-svg .wmon.cur .wl-m { font-weight: 800; }
+.wheel-svg .wsel { fill: none; stroke: var(--text); stroke-width: 5; pointer-events: none; stroke-linejoin: round; }
+.wheel-svg .wlate { fill: var(--red); stroke: #fff; stroke-width: 3; pointer-events: none; }
+.wheel-svg .whand { stroke: var(--text); stroke-width: 5; stroke-linecap: round; pointer-events: none; }
+.wheel-svg .whand-tip { fill: #fff; stroke: var(--text); stroke-width: 3; stroke-linejoin: round; pointer-events: none; }
+.wheel-svg .whand { stroke: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+.wheel-svg .wcenter { fill: var(--card); stroke: none; }
+.wheel-svg .wring, .wheel-svg .wring-on { fill: none; stroke-width: 12; }
+.wheel-svg .wring { stroke: var(--card-2); }
+.wheel-svg .wring-on { stroke: var(--green); stroke-linecap: round; transition: stroke-dasharray .5s var(--ease); }
+.wheel-svg .wc-year { text-anchor: middle; font-size: 64px; font-weight: 800; fill: var(--text); dominant-baseline: central; }
+.wheel-svg .wc-sub { text-anchor: middle; font-size: 22px; font-weight: 600; fill: var(--muted); dominant-baseline: central; }
+.wheel-svg .wc-demo { text-anchor: middle; font-size: 18px; font-weight: 700; fill: var(--amber); dominant-baseline: central; }
+
+.year-todo { display: flex; flex-direction: column; gap: 6px; }
+.yt-prog { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.yt-all { padding: 8px 12px; border-radius: 10px; background: #dff3e6; color: var(--green); font-weight: 700; }
+.yt-item { display: flex; align-items: center; gap: 10px; min-height: calc(52px * var(--scale)); padding: 6px 12px; border-radius: 12px; background: var(--card-2); box-shadow: inset 5px 0 0 var(--c); font-size: 1.05rem; font-weight: 600; color: var(--text); text-align: left; }
+.yt-item:active { transform: scale(.985); }
+.yt-item .mo-check { width: 1.35em; height: 1.35em; }
+.yt-item.done { background: #dff3e6; }
+.yt-item.done .mo-check { background: var(--green); border-color: var(--green); }
+.yt-item.done .mo-check::after { content: "✓"; font-weight: 800; }
+.yt-item.done .mo-text { text-decoration: line-through; color: var(--muted); }
+.yt-item.flash { animation: ytflash 1.4s ease; }
+@keyframes ytflash { 25% { background: #fff3c4; } }
+.yt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.yt-note { font-size: .85rem; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.yt-by { flex: none; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.yt-by.late { color: var(--red); }
+.yt-sec { margin-top: 10px; font-size: .95rem; font-weight: 700; color: var(--muted); }
+.yt-sec.late { color: var(--red); }
+.yt-next { display: flex; flex-wrap: wrap; gap: 6px; }
+.yt-chip { padding: 4px 12px; border-radius: 999px; background: var(--card-2); color: var(--muted); font-size: .9rem; font-weight: 600; }
+.yr-row { box-shadow: inset 5px 0 0 var(--c); }
+.settings .yr-note { flex: 2; min-width: 16rem; font-size: 1rem; }
+.yr-months .day { width: calc(34px * var(--scale)); }
+.yr-row .ed-chips { flex-wrap: wrap; }
+
+@media (max-width: 768px) {
+  .grid[data-tab="aarshjul"] .card-wheel { order: 1; }
+  .grid[data-tab="aarshjul"] .card-yeartodo { order: 2; }
+  .card-wheel .card-head { flex-wrap: wrap; }
+  .wheel { aspect-ratio: 1; flex: none; }
+  .yr-months { flex-wrap: wrap; }
+}
