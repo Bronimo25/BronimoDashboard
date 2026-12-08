@@ -101,14 +101,53 @@
     }
     return out.filter((p) => p.text);
   }
-  // Dagen kortet handler om: i dag indtil sidste time er slut, ellers næste skoledag
-  function focusDay(evs) {
+  // Komme-/gå-tider: planlagt (presence) pr. dato og dagens faktiske (today.status[].overview)
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function plan(c, d) {
+    const p = (Array.isArray(rows.presence) ? rows.presence : []).find((x) => x.child_id === c.id);
+    return p ? (p.days || []).find((t) => String(t.by_date || '').slice(0, 10) === ymd(d)) || null : null;
+  }
+  function overview(c) {
+    const t = rows.today || {};
+    if (!t.date || t.date !== ymd(new Date())) return null;
+    const s = (t.status || []).find((x) => x.child && x.child.id === c.id);
+    return s ? s.overview || null : null;
+  }
+  const hhmm = (v) => (v ? String(v).slice(0, 5).replace(':', '.') : '');
+  const atTime = (d, v) => { const [h, m] = String(v).split(':'); const x = new Date(d); x.setHours(+h, +m || 0, 0, 0); return x; };
+  // Dagen kortet handler om: i dag indtil skoledagen/institutionsdagen er slut, ellers næste hverdag
+  function focusDay(c, evs) {
     const now = new Date(); const t0 = dayStart(now);
+    const ov = overview(c); const pl = plan(c, t0);
     const todays = evs.filter((e) => sameDay(e.start, t0) && e.lesson);
-    if (todays.length && now < todays[todays.length - 1].end) return t0;
-    for (let i = 1; i <= 10; i++) { const d = addDays(t0, i); if (evs.some((e) => sameDay(e.start, d) && e.lesson)) return d; }
-    for (let i = 1; i <= 7; i++) { const d = addDays(t0, i); if (d.getDay() % 6) return d; }
+    const ends = todays.map((e) => e.end);
+    const exit = (ov && ov.exit_time) || (pl && pl.exit_time);
+    if (exit) ends.push(atTime(t0, exit));
+    const busyToday = t0.getDay() % 6 && !(pl && pl.is_on_vacation) && !(ov && ov.check_out_time) && (todays.length || ov);
+    if (busyToday && ends.length && now < new Date(Math.max(...ends))) return t0;
+    if (busyToday && !ends.length && now.getHours() < 16) return t0;
+    for (let i = 1; i <= 10; i++) {
+      const d = addDays(t0, i);
+      if (evs.some((e) => sameDay(e.start, d) && e.lesson) || (d.getDay() % 6 && !(plan(c, d) || {}).is_on_vacation)) return d;
+    }
     return addDays(t0, 1);
+  }
+  // Tekst om aflevering/afhentning for dagen
+  function presenceText(c, d) {
+    const pl = plan(c, d); const ov = sameDay(d, new Date()) ? overview(c) : null;
+    if (pl && pl.is_on_vacation) return 'Fri';
+    const parts = [];
+    if (ov && ov.check_out_time) parts.push(`hentet ${hhmm(ov.check_out_time)}`);
+    else {
+      if (ov && ov.check_in_time) parts.push(`kom ${hhmm(ov.check_in_time)}`);
+      const exit = (ov && ov.exit_time) || (pl && pl.exit_time);
+      const by = (ov && ov.exit_with) || (pl && pl.exit_with);
+      if (exit || by) parts.push(`hentes${exit ? ` ${hhmm(exit)}` : ''}${by ? ` af ${by}` : ''}`);
+    }
+    const sta = pl && pl.spare_time_activity;
+    if (sta && (sta.start_time || sta.comment)) parts.push(`${sta.comment || 'fritid'}${sta.start_time ? ` ${hhmm(sta.start_time)}` : ''}`);
+    if (pl && pl.comment) parts.push(pl.comment);
+    return parts.join(' · ');
   }
   const dayName = (d) => { const t0 = dayStart(new Date()); if (sameDay(d, t0)) return 'I dag'; if (sameDay(d, addDays(t0, 1))) return 'I morgen'; return cap(d.toLocaleDateString(LOCALE, { weekday: 'long' })); };
 
@@ -124,20 +163,21 @@
     let html = '';
     if (st.needs_mitid) html += '<div class="sk-warn">⚠️ Aula skal godkendes med MitID igen. Kør <b>aula-sync login</b> på Pi\'en.</div>';
     html += kids.map((c, i) => {
-      const evs = events(c); const day = focusDay(evs);
-      const lessons = evs.filter((e) => e.lesson && sameDay(e.start, day));
+      const evs = events(c); const day = focusDay(c, evs);
+      const lessons = evs.filter((e) => e.lesson && sameDay(e.start, day) && !/bortfald|aflyst/i.test(e.title));
       const other = evs.filter((e) => !e.lesson && sameDay(e.start, day));
       const hw = homework(c).filter((h) => h.due && sameDay(h.due, day));
-      const span = lessons.length ? `${hm(lessons[0].start)}–${hm(lessons[lessons.length - 1].end)}` : 'Ingen timer';
-      const subs = lessons.some((e) => e.sub) ? ' · <span class="sk-sub">vikar</span>' : '';
+      const span = lessons.length ? `${hm(lessons[0].start)}–${hm(new Date(Math.max(...lessons.map((e) => e.end))))}` : '';
+      const pres = presenceText(c, day);
+      const subs = (lessons.some((e) => e.sub) ? ' · <span class="sk-sub">vikar</span>' : '') + (pres ? ` · ${esc(pres)}` : '');
       const items = [
         ...other.map((e) => `<span class="sk-item ev">📌 ${esc(e.title)}</span>`),
         ...hw.map((h) => `<span class="sk-item">📘 ${h.subject ? `<b>${esc(h.subject)}:</b> ` : ''}${esc(h.title)}</span>`),
       ];
       return `<button type="button" class="sk-kid" data-kid="${i}" style="--c:${esc(kidColor(c, i))}">
         <span class="sk-name">${esc(first(c.name))}</span>
-        <span class="sk-day">${esc(dayName(day))} <b>${esc(span)}</b>${subs}</span>
-        <span class="sk-items">${items.length ? items.join('') : `<span class="sk-none">${lessons.length ? 'Ingen lektier' : ''}</span>`}</span>
+        <span class="sk-day">${esc(dayName(day))}${span ? ` <b>${esc(span)}</b>` : ''}${subs}</span>
+        <span class="sk-items">${items.length ? items.join('') : `<span class="sk-none"></span>`}</span>
       </button>`;
     }).join('');
     $('#school').innerHTML = html;
@@ -150,6 +190,16 @@
   }
 
   /* ---------- Popups ---------- */
+  // Timer på samme tidspunkt (fx klasse + støttetime) vises på én linje: "BHK / STØ"
+  function mergeSlots(list) {
+    const out = [];
+    for (const e of list) {
+      const same = out.find((o) => o.lesson && e.lesson && +o.start === +e.start);
+      if (same) { if (!same.title.split(' / ').includes(e.title)) same.title += ` / ${e.title}`; same.sub = same.sub || e.sub; }
+      else out.push({ ...e, cancelled: /bortfald|aflyst/i.test(e.title) });
+    }
+    return out;
+  }
   function kidDetail(i) {
     const c = children()[i]; if (!c) return;
     const evs = events(c); const hw = homework(c);
@@ -159,8 +209,10 @@
       const d = addDays(start, n);
       const ds = evs.filter((e) => sameDay(e.start, d)); const hs = hw.filter((h) => h.due && sameDay(h.due, d));
       const today = sameDay(d, new Date());
+      const pres = presenceText(c, d);
       html += `<div class="sk-wd${today ? ' today' : ''}"><div class="sk-wd-h">${esc(cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' })))}</div>
-        ${ds.map((e) => `<div class="sk-l${e.lesson ? '' : ' ev'}"><span>${e.allDay ? 'Hele dagen' : esc(hm(e.start))}</span>${esc(e.title)}${e.sub ? ' <em>vikar</em>' : ''}</div>`).join('') || '<div class="cal-empty">Ingen timer</div>'}
+        ${pres ? `<div class="sk-pres">${esc(cap(pres))}</div>` : ''}
+        ${mergeSlots(ds).map((e) => `<div class="sk-l${e.lesson ? '' : ' ev'}${e.cancelled ? ' off' : ''}"><span>${e.allDay ? 'Hele dagen' : esc(hm(e.start))}</span>${esc(e.title)}${e.sub ? ' <em>vikar</em>' : ''}</div>`).join('') || (pres ? '' : '<div class="cal-empty">–</div>')}
         ${hs.map((h) => `<div class="sk-hw">📘 ${h.subject ? `<b>${esc(h.subject)}:</b> ` : ''}${esc(h.title)}${h.text && h.text !== h.title ? `<div class="sk-txt">${esc(h.text)}</div>` : ''}</div>`).join('')}
       </div>`;
     }

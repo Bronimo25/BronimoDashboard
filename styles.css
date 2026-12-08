@@ -1405,8 +1405,10 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sk-wd.today { box-shadow: inset 0 0 0 2px var(--accent); }
 .sk-wd-h { font-weight: 700; margin-bottom: 4px; }
 .sk-l span { display: inline-block; min-width: 3.4em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sk-l.off { text-decoration: line-through; opacity: .55; }
 .sk-l.ev { color: var(--accent); font-weight: 600; }
 .sk-l em { color: var(--amber); font-style: normal; font-weight: 650; }
+.sk-pres { color: var(--green); font-weight: 600; font-size: .98rem; margin-bottom: 2px; }
 .sk-hw { margin-top: 4px; background: var(--card); border-radius: 8px; padding: 6px 8px; }
 .sk-txt { white-space: pre-line; color: var(--muted); font-size: 1rem; margin-top: 2px; }
 .sk-ph { margin: 18px 0 6px; font-size: 1.2rem; }

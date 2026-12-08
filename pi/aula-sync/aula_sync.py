@@ -133,6 +133,20 @@ async def fetch_aula() -> list[dict]:
         rows.append({"key": "today", "data": day_json})
         rows.append({"key": "messages", "data": unread})
 
+        # Planlagt aflevering/afhentning (komme-/gå-tider) for de næste to uger
+        try:
+            templates = await client.get_presence_templates(
+                [c.id for c in children], today.date(), today.date() + dt.timedelta(days=13)
+            )
+            presence = [
+                {"child_id": t.institution_profile.id if t.institution_profile else None,
+                 "days": [dict(d) for d in t.day_templates]}
+                for t in templates
+            ]
+            rows.append({"key": "presence", "data": jsonable(presence)})
+        except Exception as e:  # noqa: BLE001 – komme-/gå-tider er ekstra; resten skal stadig gemmes
+            log.warning("Kunne ikke hente komme-/gå-tider: %s", e)
+
         # Denne uge og næste. I weekenden er "næste" den vigtige.
         weeks = [iso_week(today.date()), iso_week(today.date() + dt.timedelta(days=7))]
         for week in weeks:
