@@ -12,6 +12,17 @@
   const card = () => $('#schoolCard');
 
   /* ---------- Hjælpere ---------- */
+  // Aula sender kun skolens fagforkortelser. De almindelige skrives ud; ukendte vises som de er.
+  const SUBJECTS = {
+    BHK: 'Børnehaveklasse', 'STØ': 'Støtte', IDR: 'Idræt', DA: 'Dansk', DAN: 'Dansk', MA: 'Matematik', MAT: 'Matematik',
+    EN: 'Engelsk', ENG: 'Engelsk', TY: 'Tysk', TYS: 'Tysk', FR: 'Fransk', NT: 'Natur/teknologi', NAT: 'Natur/teknologi',
+    BIL: 'Billedkunst', BK: 'Billedkunst', MU: 'Musik', MUS: 'Musik', KR: 'Kristendom', KRI: 'Kristendom',
+    HI: 'Historie', HIS: 'Historie', SAM: 'Samfundsfag', GE: 'Geografi', GEO: 'Geografi', BI: 'Biologi', BIO: 'Biologi',
+    FY: 'Fysik/kemi', FYS: 'Fysik/kemi', HDS: 'Håndværk og design', HD: 'Håndværk og design', MAD: 'Madkundskab',
+    MK: 'Madkundskab', KLT: 'Klassens tid', KL: 'Klassens tid', UUV: 'Understøttende undervisning', UU: 'Understøttende undervisning',
+    SVØ: 'Svømning', VAL: 'Valgfag', LEK: 'Lektiecafé', BEV: 'Bevægelse',
+  };
+  const subject = (t) => String(t || '').replace(/^([A-ZÆØÅ]{2,4})(?![A-Za-zÆØÅæøå])/, (m) => SUBJECTS[m] || m);
   const first = (name) => String(name || '').trim().split(/\s+/)[0];
   const hm = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -46,7 +57,7 @@
       for (const e of w.calendar_events || []) {
         if (!(e.belongs_to_profiles || [e.belongs_to]).includes(c.id)) continue;
         const k = `${e.title}|${e.start_datetime}`; if (seen.has(k)) continue; seen.add(k);
-        out.push({ title: e.title || 'Aftale', start: new Date(e.start_datetime), end: new Date(e.end_datetime), lesson: e.event_type === 'lesson', sub: e.has_substitute, loc: e.location });
+        out.push({ title: subject(e.title) || 'Aftale', start: new Date(e.start_datetime), end: new Date(e.end_datetime), lesson: e.event_type === 'lesson', sub: e.has_substitute, loc: e.location });
       }
       // EasyIQ-skema, hvis skolen bruger det i stedet for Aulas kalender
       for (const a of w.easyiq_weekplan || []) {
