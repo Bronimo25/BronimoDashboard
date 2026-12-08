@@ -1399,6 +1399,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sk-item.ev { color: var(--accent); }
 .sk-none { color: var(--muted); opacity: .7; }
 .sk-none:empty { display: none; }
+.sk-warn { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; }
 .sk-warn { background: #fff4dc; color: #7a5200; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 1rem; }
 .sk-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .sk-wd { background: var(--card-2); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 1.05rem; }
@@ -1414,3 +1415,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sk-ph { margin: 18px 0 6px; font-size: 1.2rem; }
 .sk-meta { color: var(--muted); font-size: .95rem; }
 @media (orientation: portrait) { .sk-week { grid-template-columns: minmax(0, 1fr); } }
+.sk-qrbox { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 14px 0 4px; }
+.sk-qr { width: min(60vh, 420px); height: auto; aspect-ratio: 1; display: block; border-radius: 8px; }
+.sk-otp { font-size: 3rem; font-weight: 800; letter-spacing: .2em; text-align: center; margin: 10px 0; }
+.sk-lstate { font-size: 1.3rem; display: flex; align-items: center; gap: 12px; }

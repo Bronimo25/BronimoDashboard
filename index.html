@@ -323,6 +323,12 @@
         <p class="hint">Vælg hvilke kalendere der vises på skærmen.</p>
         <div class="device-picker" id="calPicker"></div>
       </div>
+      <h3>Aula</h3>
+      <p class="hint">Skole-kortet hentes af Raspberry Pi'en med jeres MitID-login. Når login er udløbet, kan du logge ind igen herfra: der vises en QR-kode, som du scanner og godkender i MitID-appen.</p>
+      <div class="settings-actions">
+        <span class="hint" id="aulaSetStatus" style="flex:1">Henter status…</span>
+        <button type="button" class="add-btn wide" id="aulaLogin" style="flex:none;white-space:nowrap">Log ind på Aula med MitID</button>
+      </div>
       <h3>Homey Pro</h3>
       <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey (og Homeys egen cloud, hvis du er hjemmefra).</p>
       <label>IP-adresse på Homey

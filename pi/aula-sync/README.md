@@ -24,5 +24,7 @@ aula-sync login                   # scan QR-koden med MitID-appen og godkend
 | `aula-sync log` | Viser de seneste log-linjer |
 | `aula-sync login` | Ny MitID-godkendelse (når dashboardet beder om det) |
 
+Nyt login kan også startes fra dashboardet: ⚙️ → Aula → "Log ind på Aula med MitID" (eller tryk på den gule linje på Skole-kortet). Tjenesten `aula-login` kører hele tiden, ser anmodningen inden for 10 sekunder, og skærmen viser QR-koden, som scannes og godkendes i MitID-appen.
+
 Udløber MitID-sessionen, starter tjenesten ikke selv et login. Den skriver `needs_mitid` i Supabase,
 og Skole-kortet viser en gul linje.
