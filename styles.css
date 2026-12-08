@@ -748,7 +748,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .energy-facts .price-now small { font-size: .9rem; font-weight: 600; }
 
 /* Smarthome: detaljer pr. enhed */
-.dev-info { margin-left: auto; width: 1.9em; height: 1.9em; display: grid; place-items: center; border-radius: 50%; color: var(--muted); font-size: 1rem; background: var(--card-2); }
+.dev-info { margin-left: auto; width: 1.9em; height: 1.9em; display: grid; place-items: center; border-radius: 50%; color: var(--accent); font-size: 1rem; }
+.info-ico { width: 1.45em; height: 1.45em; display: block; }
 .dev-info:active { transform: scale(.9); }
 .device-top .bat-low + .dev-info { margin-left: 8px; }
 .device.sensor { cursor: pointer; }
@@ -1257,7 +1258,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .rb-bat i { position: absolute; inset: 0 auto 0 0; background: #c9efd7; }
 .rb-bat.low i { background: #ffd2cc; }
 .rb-bat b { position: relative; display: block; text-align: center; font-size: .9rem; line-height: 1.6rem; font-variant-numeric: tabular-nums; }
-.rb-info { width: 2rem; height: 2rem; border-radius: 50%; background: var(--card); color: var(--muted); font-size: 1.1rem; flex: none; }
+.rb-info { width: 2rem; height: 2rem; border-radius: 50%; background: none; color: var(--accent); font-size: 1.1rem; flex: none; display: grid; place-items: center; padding: 0; }
 .rb-alerts { display: flex; flex-direction: column; gap: 4px; }
 .rb-alert { background: #ffe9e6; color: #a32b1f; border-radius: 10px; padding: 6px 10px; font-weight: 600; font-size: .95rem; }
 .rb-row { display: flex; align-items: center; gap: 10px; }
