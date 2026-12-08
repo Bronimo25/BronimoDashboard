@@ -1,0 +1,10 @@
+[Unit]
+Description=Hent Aula-data til dashboardet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/aula-sync/env
+ExecStart=%h/aula-sync/.venv/bin/python -I %h/aula-sync/aula_sync.py
+TimeoutStartSec=180

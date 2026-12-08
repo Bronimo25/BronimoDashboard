@@ -104,6 +104,12 @@ input { -webkit-user-select: text; user-select: text; }
 .card-energy-home .energy-col { display: flex; flex-direction: column; }
 .card-energy-home .energy-col > :last-child { margin-top: auto; }
 .card-chores { grid-area: chores; }
+.card-school { grid-area: school; }
+/* Skole-kortet (Aula) får en række i højre kolonne, kun når det vises */
+.grid[data-tab="hjem"]:has(.card-school:not([hidden])) {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "meals meals" "cal wx" "cal school" "cal shop" "pwr chm";
+}
 
 .card {
   background: var(--card);
@@ -224,6 +230,9 @@ input { -webkit-user-select: text; user-select: text; }
     grid-template-rows: 1.3fr 1fr 1fr;
     grid-template-columns: 1fr 1fr; grid-template-rows: auto 1.3fr 1fr auto;
     grid-template-areas: "meals meals" "wx wx" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto auto 1.3fr auto 1fr auto;
+  }
+  .grid[data-tab="hjem"]:has(.card-school:not([hidden])) {
+    grid-template-areas: "meals meals" "wx wx" "school school" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto auto auto 1.3fr auto 1fr auto;
   }
 }
 
@@ -363,6 +372,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .grid:not([data-tab="hjem"]) .card-weather { display: none; }
 body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .grid:not([data-tab="hjem"]) .card-energy-home { display: none; }
+.grid:not([data-tab="hjem"]) .card-school { display: none; }
 .grid[data-tab="opgaver"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "chores"; }
 .grid[data-tab="opgaver"] > .card:not(.card-chores) { display: none; }
 .grid[data-tab="smarthome"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "home"; }
@@ -1369,3 +1379,36 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .wheel { aspect-ratio: 1; flex: none; }
   .yr-months { flex-wrap: wrap; }
 }
+
+/* Skole (Aula) */
+.card-school { gap: calc(6px * var(--scale)); }
+.card-school .card-head { min-height: 0; }
+.card-school .card-head h2 { font-size: 1.2rem; }
+.sk-msgs { margin-left: auto; min-height: calc(32px * var(--scale)); padding: 0 14px; background: #e8efff; color: var(--accent); }
+.sk-msgs b { color: var(--text); }
+.sk-body { display: flex; flex-direction: column; gap: 6px; flex: none; overflow: visible; }
+.sk-kid { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: baseline; text-align: left; padding: 6px 10px 6px 16px; border-radius: var(--radius-sm); background: var(--card-2); box-shadow: inset 6px 0 0 var(--c); color: var(--text); }
+.sk-kid:active { transform: scale(.99); }
+.sk-name { font-weight: 700; font-size: 1.15rem; }
+.sk-day { color: var(--muted); font-size: 1rem; }
+.sk-day b { color: var(--text); font-weight: 650; }
+.sk-sub { color: var(--amber); font-weight: 650; }
+.sk-items { grid-column: 2; display: flex; flex-direction: column; gap: 2px; font-size: 1rem; }
+.sk-items:empty { display: none; }
+.sk-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-item.ev { color: var(--accent); }
+.sk-none { color: var(--muted); opacity: .7; }
+.sk-none:empty { display: none; }
+.sk-warn { background: #fff4dc; color: #7a5200; border-radius: var(--radius-sm); padding: 8px 12px; font-size: 1rem; }
+.sk-week { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.sk-wd { background: var(--card-2); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; font-size: 1.05rem; }
+.sk-wd.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.sk-wd-h { font-weight: 700; margin-bottom: 4px; }
+.sk-l span { display: inline-block; min-width: 3.4em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sk-l.ev { color: var(--accent); font-weight: 600; }
+.sk-l em { color: var(--amber); font-style: normal; font-weight: 650; }
+.sk-hw { margin-top: 4px; background: var(--card); border-radius: 8px; padding: 6px 8px; }
+.sk-txt { white-space: pre-line; color: var(--muted); font-size: 1rem; margin-top: 2px; }
+.sk-ph { margin: 18px 0 6px; font-size: 1.2rem; }
+.sk-meta { color: var(--muted); font-size: .95rem; }
+@media (orientation: portrait) { .sk-week { grid-template-columns: minmax(0, 1fr); } }

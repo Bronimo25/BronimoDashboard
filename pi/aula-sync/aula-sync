@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Hjælpekommando til Aula-tjenesten. Brug: aula-sync login | run | status | log
+set -euo pipefail
+APP="$HOME/aula-sync"
+set -a; [ -f "$HOME/.config/aula-sync/env" ] && . "$HOME/.config/aula-sync/env"; set +a
+case "${1:-}" in
+  login)  "$APP/.venv/bin/aula" login && echo "✅ Logget ind. Henter data nu…" && "$APP/.venv/bin/python" -I "$APP/aula_sync.py" ;;
+  run)    "$APP/.venv/bin/python" -I "$APP/aula_sync.py" ;;
+  status) systemctl --user list-timers aula-sync.timer --no-pager; systemctl --user status aula-sync.service --no-pager -n 5 || true ;;
+  log)    journalctl --user -u aula-sync.service -n 40 --no-pager ;;
+  logout) "$APP/.venv/bin/aula" logout ;;
+  *) echo "Brug: aula-sync login | run | status | log | logout"; exit 1 ;;
+esac
