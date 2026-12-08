@@ -393,6 +393,7 @@
     if (iconMode) renderIconBar();
     // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
     if (window.Robot) window.Robot.update($('#robotSlot') || home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
+    renderLightsQuick(devs);
 
     const status = $('#homeyStatus');
     const connected = homeyDevices && !homeyError;
@@ -471,21 +472,37 @@
     renderHome();
   });
 
-  // Sluk alt lys med ét tryk på tænd/sluk-ikonet; "Fortryd" i 8 sekunder tænder de samme lamper igen.
+  // Sluk alt lys med ét tryk på tænd/sluk-ikonet (Smarthome) eller "Sluk alt lys" i toppen af Hjem;
+  // "Fortryd" i 8 sekunder tænder de samme lamper igen.
   let lightsUndo = null; let undoTimer = null;
-  $('#homeOverview').addEventListener('click', async (e) => {
-    if (e.target.closest('#lightsUndo') && lightsUndo) {
+  async function lightsClick(e) {
+    if (e.target.closest('#lightsUndo, [data-lq="undo"]') && lightsUndo) {
       const list = lightsUndo; lightsUndo = null; clearTimeout(undoTimer);
       await Promise.all(list.map((d) => setOnOff(d, true)));
       renderHome(); return;
     }
-    if (!e.target.closest('#allLightsOff')) return;
+    if (!e.target.closest('#allLightsOff, [data-lq="off"]')) return;
     const on = shownDevices().filter((d) => d.class === 'light' && val(d, 'onoff') === true && isToggle(d));
+    if (!on.length) return;
     lightsUndo = on;
     clearTimeout(undoTimer); undoTimer = setTimeout(() => { lightsUndo = null; renderHome(); }, 8000);
     await Promise.all(on.map((d) => setOnOff(d, false)));
     renderHome();
-  });
+  }
+  $('#homeOverview').addEventListener('click', lightsClick);
+  $('#lightsQuick')?.addEventListener('click', lightsClick);
+
+  // Knappen i toppen af Hjem ved siden af støvsugeren. Vises kun, når Homey er forbundet.
+  function renderLightsQuick(devs) {
+    const q = $('#lightsQuick');
+    if (!q) return;
+    q.hidden = !homeyDevices;
+    if (!homeyDevices) { q.innerHTML = ''; return; }
+    const n = devs.filter((d) => d.class === 'light' && val(d, 'onoff') === true && isToggle(d)).length;
+    q.innerHTML = lightsUndo && !n ? '<button type="button" class="rq-btn" data-lq="undo">↶ Fortryd sluk lys</button>'
+      : n ? `<button type="button" class="rq-btn" data-lq="off">💡 Sluk alt lys (${n})</button>`
+      : '<button type="button" class="rq-btn lq-off" disabled>💡 Alt lys er slukket</button>';
+  }
 
   /* ---------- Egne ikoner (🎨 Ikoner) ---------- */
   // Tryk på 🎨 Ikoner, markér en eller flere enheder (eller et helt rum) og vælg ét ikon til dem alle.
