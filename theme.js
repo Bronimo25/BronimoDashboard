@@ -1,0 +1,150 @@
+// Farver: baggrund og kort vælges under ⚙️ → Farver og gemmes pr. skærm (localStorage, som Størrelse).
+// Tekst, grå tekst, streger og lyse flader regnes ud fra farverne, så teksten altid kan læses.
+(function () {
+  const KEY = 'bronimo.theme';
+  const DEFAULT = { bg: '#eef1f5', card: '#ffffff' };
+  const PRESETS = [
+    { name: 'Standard', bg: '#eef1f5', card: '#ffffff' },
+    { name: 'Sand', bg: '#efe8dc', card: '#fffdf8' },
+    { name: 'Mint', bg: '#e2efe8', card: '#fbfffd' },
+    { name: 'Himmel', bg: '#e1ebf7', card: '#fbfdff' },
+    { name: 'Lavendel', bg: '#e9e6f5', card: '#fdfcff' },
+    { name: 'Rosa', bg: '#f5e6ea', card: '#fffbfc' },
+    { name: 'Skifer', bg: '#151a23', card: '#222a36' },
+    { name: 'Nat', bg: '#0d0f13', card: '#1b1e25' },
+  ];
+  const BG_SWATCHES = ['#eef1f5', '#dfe5ec', '#efe8dc', '#f4ecd8', '#e2efe8', '#dde9df', '#e1ebf7', '#e9e6f5', '#f5e6ea', '#f7e9df',
+    '#c9d3df', '#3a4250', '#151a23', '#0d0f13', '#1d2a23', '#2a2233'];
+  const CARD_SWATCHES = ['#ffffff', '#f7f9fc', '#fffdf8', '#fff7e8', '#fbfffd', '#f0f8f3', '#fbfdff', '#edf4ff', '#fdfcff', '#fffbfc',
+    '#fff3ee', '#2c3442', '#222a36', '#1b1e25', '#24302a', '#2e2636'];
+
+  const hexOk = (h) => typeof h === 'string' && /^#[0-9a-f]{6}$/i.test(h);
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const hex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+  const mix = (a, b, t) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * t)); };
+  const lum = (h) => {
+    const [r, g, b] = rgb(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const DARK_TEXT = '#1c2333', LIGHT_TEXT = '#eef1f7';
+  // Vælg den tekstfarve der står tydeligst på fladen
+  const textOn = (h) => (contrast(DARK_TEXT, h) >= contrast(LIGHT_TEXT, h) ? DARK_TEXT : LIGHT_TEXT);
+
+  function load() {
+    try {
+      const t = JSON.parse(localStorage.getItem(KEY));
+      if (t && hexOk(t.bg) && hexOk(t.card)) return { bg: t.bg.toLowerCase(), card: t.card.toLowerCase() };
+    } catch (_) { /* ignorer */ }
+    return { ...DEFAULT };
+  }
+
+  function vars(t) {
+    const text = textOn(t.card);
+    const dark = text === LIGHT_TEXT;
+    // Grå tekst: blandes mod kortfarven, men aldrig under 4,5:1 i kontrast
+    let k = dark ? 0.38 : 0.42, muted = mix(text, t.card, k);
+    while (contrast(muted, t.card) < 4.5 && k > 0.05) { k -= 0.04; muted = mix(text, t.card, k); }
+    const onBg = textOn(t.bg);
+    return {
+      '--bg': t.bg,
+      '--card': t.card,
+      '--card-2': mix(t.card, text, dark ? 0.08 : 0.045),
+      '--line': mix(t.card, text, dark ? 0.16 : 0.11),
+      '--text': text,
+      '--muted': muted,
+      '--on-bg': onBg,
+      '--on-bg-muted': mix(onBg, t.bg, 0.35),
+      'color-scheme': dark ? 'dark' : 'light',
+    };
+  }
+
+  let current = load();
+  function apply(t) {
+    const root = document.documentElement;
+    const v = vars(t);
+    // Standardfarverne bruger styles.css' egne værdier uændret
+    if (t.bg === DEFAULT.bg && t.card === DEFAULT.card) {
+      for (const k in v) if (k !== 'color-scheme') root.style.removeProperty(k);
+      root.style.colorScheme = '';
+      root.classList.remove('theme-dark');
+      const m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', DEFAULT.bg);
+      return;
+    }
+    for (const k in v) {
+      if (k === 'color-scheme') root.style.colorScheme = v[k];
+      else root.style.setProperty(k, v[k]);
+    }
+    root.classList.toggle('theme-dark', v['--text'] === LIGHT_TEXT);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t.bg);
+  }
+  function save(t) {
+    current = { bg: t.bg.toLowerCase(), card: t.card.toLowerCase() };
+    try {
+      if (current.bg === DEFAULT.bg && current.card === DEFAULT.card) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, JSON.stringify(current));
+    } catch (_) { /* ignorer */ }
+    apply(current);
+    render();
+  }
+
+  apply(current);
+
+  /* ---------- Vælgeren under ⚙️ ---------- */
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function swatches(el, list, key) {
+    const val = current[key];
+    const custom = !list.includes(val);
+    el.innerHTML = list.map((c) => `<button type="button" class="sw${c === val ? ' on' : ''}" data-c="${c}" style="--sw:${c}" aria-label="${c}"></button>`).join('')
+      + `<label class="sw sw-custom${custom ? ' on' : ''}" style="--sw:${custom ? val : 'transparent'}" title="Egen farve">`
+      + `<span>${custom ? '' : '＋'}</span><input type="color" value="${esc(val)}" aria-label="Egen farve"></label>`;
+  }
+  function render() {
+    const p = document.getElementById('themePresets');
+    if (!p) return;
+    p.innerHTML = PRESETS.map((t, i) => {
+      const on = t.bg === current.bg && t.card === current.card;
+      return `<button type="button" class="theme-preset${on ? ' on' : ''}" data-i="${i}" style="--pbg:${t.bg};--pcard:${t.card};--ptext:${textOn(t.card)}">`
+        + `<span class="tp-card"><i></i><i></i></span><b>${esc(t.name)}</b></button>`;
+    }).join('');
+    swatches(document.getElementById('themeBg'), BG_SWATCHES, 'bg');
+    swatches(document.getElementById('themeCard'), CARD_SWATCHES, 'card');
+    const warn = document.getElementById('themeWarn');
+    if (warn) {
+      const close = contrast(current.bg, current.card) < 1.06;
+      warn.textContent = close ? 'Baggrund og kort er næsten ens, så kortene kan være svære at se.' : '';
+    }
+  }
+  function wire(el, key) {
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button.sw');
+      if (b) save({ ...current, [key]: b.dataset.c });
+    });
+    // input: følg med live mens man trækker; change: gem
+    el.addEventListener('input', (e) => {
+      if (e.target.type !== 'color') return;
+      apply({ ...current, [key]: e.target.value });
+    });
+    el.addEventListener('change', (e) => {
+      if (e.target.type === 'color') save({ ...current, [key]: e.target.value });
+    });
+  }
+  function init() {
+    const p = document.getElementById('themePresets');
+    if (!p) return;
+    p.addEventListener('click', (e) => {
+      const b = e.target.closest('.theme-preset');
+      if (b) save(PRESETS[Number(b.dataset.i)]);
+    });
+    wire(document.getElementById('themeBg'), 'bg');
+    wire(document.getElementById('themeCard'), 'card');
+    document.getElementById('themeReset').addEventListener('click', () => save(DEFAULT));
+    render();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  window.Theme = { get: () => ({ ...current }), set: save, reset: () => save(DEFAULT), contrast };
+})();
