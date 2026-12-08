@@ -1,0 +1,28 @@
+# Aula-tjenesten (Raspberry Pi)
+
+Henter Filippas og Williams Aula-data (skema, lektier, ugeplaner, ulæste beskeder) hver halve
+time kl. 6–22 og lægger dem i Supabase-tabellen `aula_data`. Dashboardet viser dem i kortet 🎒 Skole.
+
+Bygger på den uofficielle pakke [`aula`](https://pypi.org/project/aula/) (låst til 1.28.1).
+Login sker med jeres eget MitID som forælder. Tokenet ligger kun i `~/.config/aula/tokens.json` på Pi'en.
+
+## Installation (ssh til Pi'en som bronimo)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Bronimo25/BronimoDashboard/main/pi/aula-sync/install.sh | bash
+nano ~/.config/aula-sync/env      # udfyld MitID-brugernavn og Supabase-adgangskode
+source ~/.profile                 # så kommandoen aula-sync kan findes
+aula-sync login                   # scan QR-koden med MitID-appen og godkend
+```
+
+## Daglig brug
+
+| Kommando | Gør |
+|---|---|
+| `aula-sync run` | Henter nu |
+| `aula-sync status` | Viser timeren og sidste kørsel |
+| `aula-sync log` | Viser de seneste log-linjer |
+| `aula-sync login` | Ny MitID-godkendelse (når dashboardet beder om det) |
+
+Udløber MitID-sessionen, starter tjenesten ikke selv et login. Den skriver `needs_mitid` i Supabase,
+og Skole-kortet viser en gul linje.
