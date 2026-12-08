@@ -189,7 +189,7 @@
           <span class="rb-title" title="${esc(live ? dev.name : '')}">🤖 Støvsuger</span>
           <span class="rb-state ${sCls}">${sIcon} ${esc(sText)}</span>
           ${bat != null ? `<span class="rb-bat${bat <= 20 ? ' low' : ''}" title="Batteri"><i style="width:${Math.max(4, Math.min(100, bat))}%"></i><b>${Math.round(bat)}%</b></span>` : ''}
-          <button type="button" class="rb-info" data-act="info" aria-label="Detaljer om støvsugeren">ⓘ</button>
+          <button type="button" class="rb-info" data-act="info" aria-label="Detaljer om støvsugeren">${window.Dash.INFO_ICON || 'ⓘ'}</button>
         </div>
         ${alerts.length ? `<div class="rb-alerts">${alerts.map(([, i, t]) => `<span class="rb-alert">${i} ${esc(t)}</span>`).join('')}</div>` : ''}
         <div class="rb-row"><span class="rb-lbl">Tilstand</span>${seg('mode', MODES, mode, valuesOf('clean_mode'))}</div>

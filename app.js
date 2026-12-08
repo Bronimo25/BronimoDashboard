@@ -47,7 +47,10 @@
   $('#detailClose').addEventListener('click', () => $('#detail').close());
   $('#detail').addEventListener('click', (e) => { if (e.target === $('#detail')) $('#detail').close(); });
 
-  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail };
+  // Info-ikon (Runes valg 8. dec): blød blå, tonet cirkel med i. Farve fra currentColor.
+  const INFO_ICON = '<svg class="info-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M12 11.5v5"/><circle cx="12" cy="7.8" r="1.3" fill="currentColor" stroke="none"/></svg>';
+
+  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON };
 
   /* ---------- Smart home (Homey Pro) ---------- */
   // Eksempeldata indtil Homey er sat op, så layoutet kan ses.
@@ -323,7 +326,7 @@
     const bat = val(d, 'measure_battery');
     const pick = iconMode ? `<span class="pick-mark" aria-hidden="true">${iconSel.has(d.id) ? '✓' : ''}</span>` : '';
     const batHtml = bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : '';
-    const info = `<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">ⓘ</span>`;
+    const info = `<span class="dev-info" data-info="${esc(d.id)}" role="button" aria-label="Detaljer for ${esc(d.name)}">${window.Dash.INFO_ICON}</span>`;
     const zn = zoneName(d);
     if (big) {
       const lit = on && on.value;
