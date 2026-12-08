@@ -1,0 +1,13 @@
+[Unit]
+Description=Aula MitID-login fra dashboardet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/aula-sync/env
+ExecStart=%h/aula-sync/.venv/bin/python -I %h/aula-sync/aula_login_agent.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

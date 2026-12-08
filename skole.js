@@ -172,7 +172,7 @@
     $('#schoolMsgs').innerHTML = `✉️ <b>${msgs.length}</b> ulæst${msgs.length === 1 ? '' : 'e'}`;
 
     let html = '';
-    if (st.needs_mitid) html += '<div class="sk-warn">⚠️ Aula skal godkendes med MitID igen. Kør <b>aula-sync login</b> på Pi\'en.</div>';
+    if (st.needs_mitid) html += '<button type="button" class="sk-warn" id="aulaWarn">⚠️ Aula skal godkendes med MitID igen. <b>Tryk her for at logge ind.</b></button>';
     html += kids.map((c, i) => {
       const evs = events(c); const day = focusDay(c, evs);
       const lessons = evs.filter((e) => e.lesson && sameDay(e.start, day) && !/bortfald|aflyst/i.test(e.title));
@@ -198,6 +198,66 @@
     if (st.error && !st.needs_mitid) window.Dash.cardStatus('school', 'error', 'Aula kunne ikke hentes', load);
     else if (old && last && new Date().getHours() >= 7 && new Date().getHours() < 22) window.Dash.cardStatus('school', 'error', `Ikke opdateret siden ${last.toLocaleString(LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}`, load);
     else window.Dash.cardStatus('school', 'ok');
+    renderSettings();
+  }
+
+  /* ---------- MitID-login fra dashboardet ---------- */
+  // Skærmen lægger en anmodning i aula_data (login_request). Pi'ens aula-login-tjeneste ser den
+  // inden for 10 sek., starter MitID og skriver QR-koderne i aula_data (login), som tegnes her.
+  let loginId = null; let loginAsked = 0; let qrTimer = null; let qrFrame = 0; let lastQr = '';
+  function renderSettings() {
+    const el = $('#aulaSetStatus'); if (!el) return;
+    const st = rows.status || {};
+    const last = st.last_sync ? new Date(st.last_sync).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+    el.textContent = st.needs_mitid ? '⚠️ Login er udløbet' : last ? `✅ Sidst hentet ${last}` : 'Ikke sat op endnu';
+  }
+  function qrSvg(m) {
+    const n = m.length; let d = '';
+    m.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '1') d += `M${x} ${y}h1v1h-1z`; });
+    return `<svg class="sk-qr" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+  }
+  function stopQr() { clearTimeout(qrTimer); qrTimer = null; lastQr = ''; }
+  // De to QR-halvdele skiftes i samme felt som på mitid.dk: første 2 sek., derefter 1 sek.
+  function showQr(pair) {
+    const key = pair.map((m) => m.join('')).join('|');
+    if (key === lastQr) return;
+    lastQr = key; clearTimeout(qrTimer); qrFrame = 0;
+    const tick = () => {
+      const box = $('#aulaQr'); if (!box || !$('#detail').open) { stopQr(); return; }
+      box.innerHTML = qrSvg(pair[qrFrame % 2]);
+      $('#aulaQrPart').textContent = `Del ${qrFrame % 2 + 1} af 2`;
+      qrTimer = setTimeout(tick, qrFrame++ === 0 ? 2000 : 1000);
+    };
+    tick();
+  }
+  function renderLogin() {
+    if (!loginId) return;
+    const l = rows.login && rows.login.request_id === loginId ? rows.login : null;
+    const state = l ? l.state : 'waiting';
+    if (state !== 'qr') stopQr();
+    if (state === 'qr' && $('#aulaQr')) { showQr(l.qr); return; }
+    let body;
+    if (state === 'waiting') {
+      body = Date.now() - loginAsked > 30000
+        ? '<p>⚠️ Pi\'en svarer ikke. Tjek at den er tændt, eller log ind via PowerShell med <b>aula-sync login</b>.</p>'
+        : '<p class="sk-lstate"><i class="spin"></i> Venter på Pi\'en…</p>';
+    } else if (state === 'starting') body = '<p class="sk-lstate"><i class="spin"></i> Starter MitID…</p>';
+    else if (state === 'qr') {
+      body = `<p>Åbn MitID-appen, vælg <b>Scan QR-kode</b> og hold telefonen stille, til begge dele er læst.</p><div class="sk-qrbox"><div id="aulaQr"></div><div class="sk-meta" id="aulaQrPart"></div></div>`;
+    } else if (state === 'otp') body = `<p>Skriv denne kode i MitID-appen:</p><p class="sk-otp">${esc(l.otp || '')}</p>`;
+    else if (state === 'approve') body = '<p class="sk-lstate">📱 Koden er læst. Godkend nu login i MitID-appen.</p>';
+    else if (state === 'done') { body = '<p class="sk-lstate">✅ Logget ind. Aula-data hentes nu.</p>'; loginId = null; setTimeout(() => { if ($('#detail').open && $('#detailTitle').textContent.includes('Aula')) $('#detail').close(); }, 4000); }
+    else { body = `<p>⚠️ ${esc(l.error || 'Login mislykkedes.')}</p><button type="button" class="add-btn wide" id="aulaRetry">Prøv igen</button>`; loginId = null; }
+    window.Dash.detail('🔐 Log ind på Aula', body);
+    if (state === 'qr') showQr(l.qr);
+  }
+  async function startLogin() {
+    const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now());
+    loginId = id; loginAsked = Date.now(); stopQr();
+    renderLogin();
+    const { error } = await sb().from('aula_data').upsert({ key: 'login_request', data: { id, at: new Date().toISOString() }, updated_at: new Date().toISOString() });
+    if (error) { loginId = null; window.Dash.detail('🔐 Log ind på Aula', `<p>⚠️ Kunne ikke sende anmodningen: ${esc(error.message)}</p>`); return; }
+    const check = setInterval(() => { if (!loginId || !$('#detail').open) { clearInterval(check); return; } if (!rows.login || rows.login.request_id !== loginId) renderLogin(); }, 5000);
   }
 
   /* ---------- Popups ---------- */
@@ -246,19 +306,22 @@
   async function load() {
     const { data, error } = await sb().from('aula_data').select('key,data,updated_at');
     loaded = true;
-    if (error) { rows = {}; card().hidden = true; return; } // Tabellen findes ikke endnu: kortet holdes skjult
+    if (error) { rows = {}; card().hidden = true; renderSettings(); return; } // Tabellen findes ikke endnu: kortet holdes skjult
     rows = Object.fromEntries(data.map((r) => [r.key, r.data]));
-    render();
+    render(); renderSettings();
+    renderLogin();
   }
   async function loadColors() {
     const { data } = await sb().from('chores_kids').select('name,color');
     kidColors = Object.fromEntries((data || []).map((k) => [first(k.name).toLowerCase(), k.color]));
     if (loaded) render();
   }
-  let t = null; const reload = () => { clearTimeout(t); t = setTimeout(load, 400); };
+  let t = null; const reload = () => { clearTimeout(t); t = setTimeout(load, loginId ? 50 : 400); };
 
   $('#school').addEventListener('click', (e) => { const k = e.target.closest('.sk-kid'); if (k) kidDetail(+k.dataset.kid); });
   $('#schoolMsgs').addEventListener('click', msgDetail);
+  $('#aulaLogin').addEventListener('click', startLogin);
+  document.addEventListener('click', (e) => { if (e.target.closest('#aulaWarn, #aulaRetry')) startLogin(); });
 
   window.Auth.onReady(() => {
     load(); loadColors();

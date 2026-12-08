@@ -20,6 +20,8 @@ curl -fsSL "$RAW/aula_sync.py" -o "$APP/aula_sync.py"
 curl -fsSL "$RAW/aula-sync" -o "$HOME/.local/bin/aula-sync"
 curl -fsSL "$RAW/aula-sync.service" -o "$HOME/.config/systemd/user/aula-sync.service"
 curl -fsSL "$RAW/aula-sync.timer" -o "$HOME/.config/systemd/user/aula-sync.timer"
+curl -fsSL "$RAW/aula_login_agent.py" -o "$APP/aula_login_agent.py"
+curl -fsSL "$RAW/aula-login.service" -o "$HOME/.config/systemd/user/aula-login.service"
 chmod +x "$HOME/.local/bin/aula-sync"
 
 echo "▶ Laver Python 3.14-miljø med aula $AULA_VERSION (tager et par minutter første gang)"
@@ -36,5 +38,7 @@ echo "▶ Slår tjenesten til (kører også når du ikke er logget ind)"
 loginctl enable-linger "$USER" >/dev/null 2>&1 || sudo loginctl enable-linger "$USER"
 systemctl --user daemon-reload
 systemctl --user enable --now aula-sync.timer
+systemctl --user enable aula-login.service
+systemctl --user restart aula-login.service
 
 echo "✅ Færdig. Næste trin: udfyld $CONF/env og kør: aula-sync login"
