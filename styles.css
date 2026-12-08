@@ -259,6 +259,26 @@ input { -webkit-user-select: text; user-select: text; }
 .settings-status { min-height: 1.4em; font-size: 1.05rem; }
 .settings-status.ok { color: var(--green); }
 .settings-status.err { color: var(--red); }
+
+/* Farver (⚙️ → Farver, theme.js). Uret står direkte på baggrunden og følger dens tekstfarve. */
+.clock .time { color: var(--on-bg, var(--text)); }
+.clock .date { color: var(--on-bg-muted, var(--muted)); }
+.theme-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 10px; }
+.theme-preset { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: var(--radius-sm); background: var(--card-2); border: 2px solid transparent; color: var(--text); font-size: .95rem; min-height: var(--touch); }
+.theme-preset.on { border-color: var(--accent); }
+.tp-card { display: flex; flex-direction: column; gap: 4px; padding: 10px; height: 3.6rem; border-radius: 10px; background: var(--pbg); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.tp-card i { flex: 1; border-radius: 6px; background: var(--pcard); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tp-card i:first-child::before { content: ""; display: block; width: 45%; height: 3px; margin: 6px 0 0 6px; border-radius: 2px; background: var(--ptext); opacity: .7; }
+.theme-row { display: flex; align-items: center; gap: 14px; }
+.theme-row > .hint { flex: none; width: 5.5rem; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.sw { position: relative; width: calc(40px * var(--scale)); height: calc(40px * var(--scale)); border-radius: 50%; background: var(--sw); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); display: grid; place-items: center; cursor: pointer; }
+.sw.on { box-shadow: inset 0 0 0 1px rgba(0,0,0,.15), 0 0 0 3px var(--card), 0 0 0 5px var(--accent); }
+.settings .sw-custom { display: grid; gap: 0; }
+.sw-custom { border: 2px dashed var(--muted); color: var(--muted); font-weight: 700; overflow: hidden; }
+.sw-custom.on { border-style: solid; border-color: transparent; }
+.sw-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.settings #themeWarn { color: var(--amber); }
 .device-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 10px; }
 .device-picker .zone { grid-column: 1 / -1; color: var(--muted); font-weight: 650; margin-top: 8px; }
 .pick {
@@ -1374,6 +1394,11 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .yr-row .ed-chips { flex-wrap: wrap; }
 
 @media (max-width: 768px) {
+  .theme-presets { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .theme-preset { padding: 5px; font-size: .8rem; }
+  .tp-card { height: 2.6rem; padding: 6px; }
+  .theme-row { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .theme-row > .hint { width: auto; }
   .grid[data-tab="aarshjul"] .card-wheel { order: 1; }
   .grid[data-tab="aarshjul"] .card-yeartodo { order: 2; }
   .card-wheel .card-head { flex-wrap: wrap; }
