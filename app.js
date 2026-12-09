@@ -1232,6 +1232,9 @@
   function showTab(name) {
     $('main.grid').dataset.tab = name;
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    // På mobil kan fanerne skubbes sidelæns: hold den aktive fane synlig
+    const tabs = $('#tabs'); const act = tabs.querySelector('.tab.active');
+    if (act && tabs.scrollWidth > tabs.clientWidth) tabs.scrollTo({ left: act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2, behavior: 'smooth' });
     clearTimeout(tabTimer);
     if (name !== 'hjem') tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); // tilbage til Hjem efter 5 min
     if (name === 'smarthome') { refreshHomey(); if (window.Energy) window.Energy.render(); }
