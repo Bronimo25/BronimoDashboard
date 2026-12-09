@@ -1507,6 +1507,17 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .uf-ssid { background: var(--card-2); border-radius: 999px; padding: 4px 12px; font-size: .9rem; }
 .uf-ssid em { font-style: normal; color: var(--muted); font-size: .8rem; }
 .uf-ssid.off { opacity: .5; text-decoration: line-through; }
+.uf-voucher { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.uf-voucher .seg { padding: 4px; }
+.uf-voucher .seg-btn { padding: 0 12px; font-size: .9rem; min-height: calc(32px * var(--scale)); }
+.uf-voucher .add-btn { margin-left: auto; }
+.uf-link { align-self: flex-start; color: var(--accent); font-weight: 600; font-size: .9rem; padding: 2px 0; }
+.vc { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 10px 0 4px; }
+.vc-code, .vc-mono { font-family: ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .06em; }
+.vc-code { font-size: 3.4rem; font-weight: 700; }
+.vc-meta { color: var(--muted); font-size: 1.05rem; }
+.vc-steps { font-size: 1.1rem; line-height: 1.6; }
+.vc-wait { display: flex; align-items: center; gap: 10px; padding: 20px 0; font-size: 1.1rem; color: var(--muted); }
 .uf-foot { margin-top: auto; font-size: .8rem; color: var(--muted); padding-top: 6px; }
 
 @media (max-width: 768px) {

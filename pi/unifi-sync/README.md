@@ -46,6 +46,13 @@ Temperaturen findes ikke i UniFi's officielle API, kun i det ældre `stat/device
 om API-nøglen giver adgang dertil. Gør den ikke, så lav en lokal bruger på konsollen med rollen
 **Kun visning** (View Only) og skriv den i `UNIFI_USERNAME`/`UNIFI_PASSWORD` i env-filen.
 
+### Gæste-wifi-vouchers
+
+Knappen **＋ Ny voucher** på Protect-fanen skriver en anmodning i `unifi_data` (`voucher_request`).
+`unifi-sync` kigger efter den hvert 3. sekund, laver voucheren med Network-API'et
+(`POST /v1/sites/{site}/hotspot/vouchers`) og svarer i nøglen `voucher`. Det kræver, at gæstenettet
+bruger Hotspot-portalen med voucher-login (UniFi Network → Hotspot / Insights → Hotspot Manager).
+
 ## Daglig brug
 
 | Kommando | Gør |

@@ -128,6 +128,16 @@ class Supabase:
         )
 
 
+    def get(self, key: str):
+        if not self.token or time.time() > self.expires:
+            self.login()
+        rows = request(
+            "GET", f"{SUPABASE_URL}/rest/v1/unifi_data?key=eq.{urllib.parse.quote(key)}&select=data",
+            {"apikey": SUPABASE_KEY, "Authorization": f"Bearer {self.token}", "Accept": "application/json"},
+        ) or []
+        return rows[0]["data"] if rows else None
+
+
 # ---------- Protect ----------
 def collect_protect(u: Unifi, errors: list) -> tuple[dict, dict]:
     """Returnerer (data til dashboardet, streams til go2rtc)."""
@@ -285,6 +295,7 @@ def collect_network(u: Unifi, errors: list) -> dict:
         return out
     site = sites[0]
     sid = site.get("id")
+    u.site_id = sid
     out["site"] = site.get("name")
 
     names: dict = {}
@@ -349,11 +360,65 @@ def collect_network(u: Unifi, errors: list) -> dict:
                 "security": (w.get("securityConfiguration") or {}).get("type") if isinstance(w.get("securityConfiguration"), dict) else w.get("security"),
                 "bands": w.get("broadcastingFrequenciesGHz") or w.get("frequencies") or [],
                 "network": (w.get("network") or {}).get("name") if isinstance(w.get("network"), dict) else None,
+                "hotspot": bool(w.get("hotspotConfiguration") or w.get("hotspot")),
+                "guest": bool(w.get("hotspotConfiguration") or w.get("hotspot") or w.get("isGuest")
+                              or (isinstance(w.get("network"), dict) and str(w["network"].get("type", "")).lower() == "guest")),
             } for w in wl]
+            if os.environ.get("UNIFI_DEBUG"):
+                print("  wifi-felter:", [sorted(w.keys()) for w in wl[:1]])
             break
         except Exception:  # noqa: BLE001  (endepunktet findes kun i nyere Network-versioner)
             continue
+    try:
+        vs = u.all("network", f"/v1/sites/{sid}/hotspot/vouchers")
+        out["vouchers"] = [{
+            "code": v.get("code"), "name": v.get("name"), "created": v.get("createdAt"),
+            "minutes": v.get("timeLimitMinutes"), "guests": v.get("authorizedGuestLimit"),
+            "used": v.get("authorizedGuestCount"), "activated": v.get("activatedAt"),
+            "expires": v.get("expiresAt"), "expired": v.get("expired"),
+        } for v in vs if not v.get("expired")][:20]
+    except Exception as e:  # noqa: BLE001
+        log.info("Ingen vouchers: %s", e)
     return out
+
+
+# ---------- Hotspot-vouchers ----------
+def create_voucher(u: Unifi, minutes: int, guests: int) -> dict:
+    """Lav én voucher til gæste-wifi'ens hotspot-portal (officielt Network-API)."""
+    if not getattr(u, "site_id", None):
+        u.site_id = (u.all("network", "/v1/sites") or [{}])[0].get("id")
+    res = u.post("network", f"/v1/sites/{u.site_id}/hotspot/vouchers", {
+        "count": 1, "name": "Dashboard", "authorizedGuestLimit": guests, "timeLimitMinutes": minutes,
+    })
+    lst = (res or {}).get("vouchers") or (res or {}).get("data") or (res if isinstance(res, list) else [])
+    if not lst or not lst[0].get("code"):
+        raise RuntimeError(f"Uventet svar: {str(res)[:200]}")
+    v = lst[0]
+    return {"code": v["code"], "minutes": v.get("timeLimitMinutes", minutes),
+            "guests": v.get("authorizedGuestLimit", guests), "created": v.get("createdAt")}
+
+
+def handle_voucher_request(sb: "Supabase", u: Unifi, state: dict) -> None:
+    """Dashboardet skriver voucher_request i unifi_data. Svaret lægges i nøglen voucher."""
+    req = sb.get("voucher_request")
+    if not req or req.get("id") == state.get("last"):
+        return
+    state["last"] = req.get("id")
+    try:
+        at = dt.datetime.fromisoformat(str(req.get("at")).replace("Z", "+00:00"))
+        if (dt.datetime.now(dt.timezone.utc) - at).total_seconds() > 120:
+            return  # gammel anmodning (fx fra før en genstart)
+    except ValueError:
+        return
+    minutes = max(30, min(int(req.get("minutes") or 1440), 60 * 24 * 365))
+    guests = max(1, min(int(req.get("guests") or 1), 20))
+    try:
+        v = create_voucher(u, minutes, guests)
+        sb.upsert([{"key": "voucher", "data": {"id": req["id"], **v}}])
+        log.info("Voucher lavet (%d min, %d enheder)", minutes, guests)
+    except Exception as e:  # noqa: BLE001
+        sb.upsert([{"key": "voucher", "data": {"id": req["id"], "error": str(e)[:300]}}])
+        log.warning("Voucher fejlede: %s", e)
 
 
 # ---------- go2rtc ----------
@@ -440,7 +505,8 @@ def main():
             print(f"  📡 {d['name']} {d.get('model')} {d.get('state')} oppe={d.get('uptime')}s cpu={d.get('cpu')} temp={d.get('temp')}")
         if not n.get("temps_ok"):
             print("  ℹ️ Temperatur: ikke adgang med API-nøglen. Sæt UNIFI_USERNAME/UNIFI_PASSWORD i env (lokal bruger, Kun visning).")
-        print(f"  Klienter: {len(n.get('clients', []))} · Wifi: {[w['name'] for w in n.get('wifi', [])]}")
+        print(f"  Klienter: {len(n.get('clients', []))} · Wifi: {[(w['name'], w.get('security'), 'hotspot' if w.get('hotspot') else '') for w in n.get('wifi', [])]}")
+        print(f"  Vouchers: {len(n['vouchers']) if 'vouchers' in n else 'ingen adgang'}")
         for e in res["status"]["errors"]:
             print("  ⚠️", e)
         print("✅ Test færdig" if not res["status"]["errors"] else "⚠️ Test færdig med fejl (se ovenfor)")
@@ -449,13 +515,25 @@ def main():
     if mode == "once":
         run_once(sb, u)
         return
+    voucher_state: dict = {}
+    try:  # en anmodning, der allerede er besvaret, skal ikke laves igen efter en genstart
+        voucher_state["last"] = (sb.get("voucher") or {}).get("id")
+    except Exception:  # noqa: BLE001
+        pass
     while True:
         try:
             run_once(sb, u)
         except Exception as e:  # noqa: BLE001
             log.error("Fejl: %s", e)
             sb.token = None
-        time.sleep(INTERVAL)
+        # Kig efter voucher-anmodninger fra dashboardet hvert 3. sekund indtil næste runde
+        end = time.time() + INTERVAL
+        while time.time() < end:
+            try:
+                handle_voucher_request(sb, u, voucher_state)
+            except Exception as e:  # noqa: BLE001
+                log.debug("Voucher-tjek: %s", e)
+            time.sleep(3)
 
 
 if __name__ == "__main__":
