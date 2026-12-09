@@ -204,6 +204,38 @@ def to_go2rtc(url: str) -> str:
     return "rtspx://" + url.split("://", 1)[1] if url.startswith("rtsps://") else url
 
 
+# ---------- Temperatur (kun i UniFi's ældre API) ----------
+def legacy_temps(u: Unifi) -> dict:
+    """Temperatur findes ikke i det officielle integrations-API. Den hentes fra det ældre
+    stat/device-endepunkt: først med API-nøglen, ellers med en lokal UniFi-bruger
+    (UNIFI_USERNAME/UNIFI_PASSWORD i env, fx en bruger med rollen "Kun visning")."""
+    url = f"https://{u.host}/proxy/network/api/s/default/stat/device"
+    try:
+        res = request("GET", url, {"X-API-KEY": u.key, "Accept": "application/json"}, ctx=INSECURE)
+    except HttpError as e:
+        user = os.environ.get("UNIFI_USERNAME", "").strip()
+        pw = os.environ.get("UNIFI_PASSWORD", "").strip()
+        if e.status not in (401, 403) or not (user and pw):
+            raise
+        import http.cookiejar
+        jar = http.cookiejar.CookieJar()
+        op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=INSECURE), urllib.request.HTTPCookieProcessor(jar))
+        login = urllib.request.Request(f"https://{u.host}/api/auth/login", data=json.dumps({"username": user, "password": pw}).encode(),
+                                       headers={"Content-Type": "application/json"}, method="POST")
+        with op.open(login, timeout=15) as r:
+            csrf = r.headers.get("X-CSRF-Token") or r.headers.get("X-Updated-CSRF-Token") or ""
+        with op.open(urllib.request.Request(url, headers={"X-CSRF-Token": csrf}), timeout=15) as r:
+            res = json.loads(r.read())
+    temps = {}
+    for d in (res or {}).get("data") or []:
+        lst = [{"name": t.get("name"), "type": t.get("type"), "value": t.get("value")}
+               for t in d.get("temperatures") or [] if isinstance(t.get("value"), (int, float))]
+        general = d.get("general_temperature")
+        if lst or isinstance(general, (int, float)):
+            temps[(d.get("mac") or "").lower()] = {"general": general, "list": lst}
+    return temps
+
+
 # ---------- Network ----------
 def collect_network(u: Unifi, errors: list) -> dict:
     out: dict = {}
@@ -233,6 +265,7 @@ def collect_network(u: Unifi, errors: list) -> dict:
                 "ip": d.get("ipAddress"), "state": d.get("state"),
                 "firmware": d.get("firmwareVersion"), "update": d.get("firmwareUpdatable"),
                 "features": d.get("features") or [],
+                "mac": (d.get("macAddress") or "").lower(),
             }
             try:
                 s = u.get("network", f"/v1/sites/{sid}/devices/{d.get('id')}/statistics/latest") or {}
@@ -247,6 +280,20 @@ def collect_network(u: Unifi, errors: list) -> dict:
             devices.append(dev)
     except Exception as e:  # noqa: BLE001
         errors.append(f"Network enheder: {e}")
+    try:
+        temps = legacy_temps(u)
+        for dev in devices:
+            t = temps.get(dev["mac"])
+            if t:
+                vals = [x["value"] for x in t["list"]]
+                dev["temp"] = t["general"] if isinstance(t["general"], (int, float)) else max(vals)
+                dev["temps"] = t["list"]
+        out["temps_ok"] = True
+    except Exception as e:  # noqa: BLE001
+        out["temps_ok"] = False
+        log.info("Ingen temperatur: %s", e)
+    for dev in devices:
+        dev.pop("mac", None)
     out["devices"] = devices
 
     try:
@@ -357,7 +404,9 @@ def main():
             print(f"  📹 {c['name']} ({c['state']}) live={c['live']} hq={c['live_hq']}")
         print(f"Network {n.get('version')} · site {n.get('site')}")
         for d in n.get("devices", []):
-            print(f"  📡 {d['name']} {d.get('model')} {d.get('state')} oppe={d.get('uptime')}s cpu={d.get('cpu')}")
+            print(f"  📡 {d['name']} {d.get('model')} {d.get('state')} oppe={d.get('uptime')}s cpu={d.get('cpu')} temp={d.get('temp')}")
+        if not n.get("temps_ok"):
+            print("  ℹ️ Temperatur: ikke adgang med API-nøglen. Sæt UNIFI_USERNAME/UNIFI_PASSWORD i env (lokal bruger, Kun visning).")
         print(f"  Klienter: {len(n.get('clients', []))} · Wifi: {[w['name'] for w in n.get('wifi', [])]}")
         for e in res["status"]["errors"]:
             print("  ⚠️", e)

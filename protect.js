@@ -161,6 +161,7 @@
     if (bps >= 1e6) return `${Math.round(bps / 1e6)} Mbit/s`;
     return `${Math.round(bps / 1e3)} kbit/s`;
   };
+  const fmtTemp = (v) => `${String(Math.round(v * 10) / 10).replace('.', ',')} °C`;
   const pct = (v) => (v == null ? '' : `${Math.round(v)} %`);
   const devIcon = (d) => {
     const f = (d.features || []).join(' ').toLowerCase(); const m = `${d.model || ''} ${d.name || ''}`.toLowerCase();
@@ -204,7 +205,7 @@
     html += '<h3 class="uf-h">Netværksenheder</h3><div class="uf-list">';
     html += devs.map((d) => {
       const meta = [d.model, d.ip].filter(Boolean).join(' · ');
-      const stats = [d.uptime != null ? `⏱ ${fmtUptime(d.uptime)}` : '', d.cpu != null ? `CPU ${pct(d.cpu)}` : '', d.mem != null ? `RAM ${pct(d.mem)}` : ''].filter(Boolean).join('  ');
+      const stats = [d.temp != null ? `🌡 ${fmtTemp(d.temp)}` : '', d.uptime != null ? `⏱ ${fmtUptime(d.uptime)}` : '', d.cpu != null ? `CPU ${pct(d.cpu)}` : '', d.mem != null ? `RAM ${pct(d.mem)}` : ''].filter(Boolean).join('  ');
       const rate = d.rx != null || d.tx != null ? `↓ ${fmtRate(d.rx)} ↑ ${fmtRate(d.tx)}` : '';
       return `<div class="uf-dev${isOnline(d.state) ? '' : ' off'}"><span class="uf-ico">${devIcon(d)}</span>
         <div class="uf-main"><b><i class="dot ${isOnline(d.state) ? 'on' : 'off'}"></i>${esc(d.name || 'Enhed')}${d.update ? ' <em class="uf-upd">⬆️</em>' : ''}</b><div class="uf-meta">${esc(meta)}</div></div>
@@ -237,7 +238,7 @@
   }
   function devicesDetail() {
     const devs = (rows.network || {}).devices || [];
-    const html = `<div class="dt-rows">${devs.map((d) => `<div class="dt-row"><span>${devIcon(d)}</span><div><b>${esc(d.name || '')}</b><div class="sk-meta">${esc([d.model, d.ip, d.firmware ? `firmware ${d.firmware}` : '', d.update ? 'opdatering klar' : '', isOnline(d.state) ? '' : d.state].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`;
+    const html = `<div class="dt-rows">${devs.map((d) => `<div class="dt-row"><span>${devIcon(d)}</span><div><b>${esc(d.name || '')}</b><div class="sk-meta">${esc([d.model, d.ip, d.firmware ? `firmware ${d.firmware}` : '', d.update ? 'opdatering klar' : '', isOnline(d.state) ? '' : d.state].filter(Boolean).join(' · '))}</div>${(d.temps || []).length ? `<div class="sk-meta">🌡 ${esc(d.temps.map((t) => `${t.name || t.type}: ${fmtTemp(t.value)}`).join(' · '))}</div>` : ''}</div></div>`).join('')}</div>`;
     window.Dash.detail('🛡️ Netværksenheder', html);
   }
 

@@ -40,6 +40,12 @@ Installationen beder om din adgangskode én gang (sudo), fordi den lægger en Ch
 `/etc/chromium/policies/managed/bronimo-protect.json`. Den giver `https://home.bronimo.dk` lov til at hente
 video fra Pi'en selv, så Chromium ikke spørger om "adgang til enheder på lokalnetværket".
 
+### Temperatur (valgfrit)
+
+Temperaturen findes ikke i UniFi's officielle API, kun i det ældre `stat/device`. `unifi-sync test` viser,
+om API-nøglen giver adgang dertil. Gør den ikke, så lav en lokal bruger på konsollen med rollen
+**Kun visning** (View Only) og skriv den i `UNIFI_USERNAME`/`UNIFI_PASSWORD` i env-filen.
+
 ## Daglig brug
 
 | Kommando | Gør |
