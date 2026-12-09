@@ -36,6 +36,7 @@
       <button class="tab" data-tab="smarthome">💡 Smarthome</button>
       <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
       <button class="tab" data-tab="protect">📹 Protect</button>
+      <button class="tab" data-tab="goals">🎯 Goals</button>
     </nav>
     <div class="home-quick" id="homeQuick">
       <div class="robot-quick" id="robotQuick" hidden></div>
@@ -179,6 +180,36 @@
       </div>
       <div class="card-body unifi" id="unifi"></div>
     </section>
+    <section class="card card-gpeople g-only" aria-labelledby="h-gp">
+      <div class="card-head"><h2 id="h-gp">Familien</h2><span class="card-status" data-status="goals"></span><span class="g-sub" id="gWeek"></span></div>
+      <div class="card-body g-people" id="gPeople"></div>
+      <div class="g-family" id="gFamily"></div>
+    </section>
+    <div class="g-kpis g-only" id="gKpis"></div>
+    <section class="card card-gmain g-only" aria-labelledby="gMainTitle">
+      <div class="card-head"><h2 id="gMainTitle">🎯 Hovedmål</h2><span class="g-sub" id="gMainSub"></span></div>
+      <div class="card-body g-main" id="gMain"></div>
+    </section>
+    <section class="card card-glist g-only" aria-labelledby="gListTitle">
+      <div class="card-head"><h2 id="gListTitle">Mål</h2>
+        <div class="g-actions"><button type="button" class="pill-btn" id="gEdit">✏️ Rediger</button><button type="button" class="add-btn wide g-add" id="gAdd">＋ Nyt mål</button></div></div>
+      <div class="card-body g-list" id="gList"></div>
+    </section>
+    <section class="card card-gbody g-only" aria-labelledby="h-gb">
+      <div class="card-head"><h2 id="h-gb">Muskelbalance <span class="g-sub">sæt pr. uge</span></h2>
+        <div class="seg g-seg" id="gBodySeg"><button type="button" class="seg-btn" data-d="7">7 d</button><button type="button" class="seg-btn active" data-d="30">30 d</button></div></div>
+      <div class="card-body g-body" id="gBody"></div>
+    </section>
+    <section class="card card-gtrend g-only" aria-labelledby="h-gt">
+      <div class="card-head"><h2 id="h-gt">Udvikling</h2><div class="seg g-seg" id="gTrendSeg"></div></div>
+      <div class="g-trend" id="gTrend"></div>
+      <div class="g-sub" id="gTrendNote"></div>
+    </section>
+    <section class="card card-gpr g-only" aria-labelledby="h-gpr">
+      <div class="card-head"><h2 id="h-gpr">🏆 Seneste rekorder</h2><span class="g-sub">fra træningsappen</span></div>
+      <div class="card-body" id="gPr"></div>
+      <div class="g-cv g-prfoot" id="gPrFoot"></div>
+    </section>
   </main>
 
   <div class="cam-full" id="camFull" hidden>
@@ -234,6 +265,33 @@
       <p class="hint">Ændringer gemmes med det samme. Bogstaverne J–D vælger, hvilke måneder opgaven ligger i. Genvejene fordeler opgaven ud fra den første valgte måned.</p>
       <div class="ed-list" id="yearEditList"></div>
       <p class="hint" id="yearEditMsg"></p>
+    </div>
+  </dialog>
+
+  <dialog id="goalsEdit" class="settings chores-edit">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2>✏️ Rediger Goals</h2>
+        <button type="button" class="pill-btn" id="goalsEditClose">Færdig</button>
+      </div>
+      <p class="hint">Ændringer gemmes med det samme. Kobl en person til et login i træningsappen for at bruge træninger, øvelser og kropsmålinger, eller til ⭐ Opgaver for at tælle træningsopgaver (fx fodbold).</p>
+      <div class="ed-list" id="goalsEditList"></div>
+      <p class="hint" id="goalsEditMsg"></p>
+    </div>
+  </dialog>
+
+  <dialog id="goalDialog" class="settings g-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2 id="goalTitle">🎯 Nyt mål</h2>
+        <button type="button" class="pill-btn" id="goalClose">Annullér</button>
+      </div>
+      <div class="g-form" id="goalBody"></div>
+      <p class="hint" id="goalMsg"></p>
+      <div class="settings-actions">
+        <button type="button" class="pill-btn ed-del" id="goalDelete" hidden>Slet mål</button>
+        <button type="button" class="add-btn wide" id="goalSave" style="margin-left:auto">Gem</button>
+      </div>
     </div>
   </dialog>
 
@@ -407,6 +465,7 @@
   <script src="aarshjul.js"></script>
   <script src="skole.js"></script>
   <script src="protect.js"></script>
+  <script src="goals.js"></script>
   <script src="kb.js"></script>
 </body>
 </html>
