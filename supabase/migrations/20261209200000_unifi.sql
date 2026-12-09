@@ -12,7 +12,7 @@ create policy "allowed users all unifi_data" on public.unifi_data
   for all to authenticated using (public.is_allowed_user()) with check (public.is_allowed_user());
 
 -- updated_at følger med ved upsert
-create or replace function public.unifi_data_touch() returns trigger language plpgsql as $$
+create or replace function public.unifi_data_touch() returns trigger language plpgsql set search_path = public as $$
 begin new.updated_at := now(); return new; end $$;
 drop trigger if exists unifi_data_touch on public.unifi_data;
 create trigger unifi_data_touch before insert or update on public.unifi_data
