@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Hjælpekommando til UniFi-tjenesten. Brug: unifi-sync test | run | status | log | restart
+set -euo pipefail
+APP="$HOME/unifi-sync"
+set -a; [ -f "$HOME/.config/unifi-sync/env" ] && . "$HOME/.config/unifi-sync/env"; set +a
+case "${1:-}" in
+  test)    python3 -I "$APP/unifi_sync.py" test ;;
+  run)     python3 -I "$APP/unifi_sync.py" once && echo "✅ Sendt til dashboardet" ;;
+  status)  systemctl --user status unifi-sync.service go2rtc.service --no-pager -n 5 || true ;;
+  log)     journalctl --user -u unifi-sync.service -u go2rtc.service -n 40 --no-pager ;;
+  restart) systemctl --user restart go2rtc.service unifi-sync.service && echo "✅ Genstartet" ;;
+  *) echo "Brug: unifi-sync test | run | status | log | restart"; exit 1 ;;
+esac
