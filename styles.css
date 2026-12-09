@@ -1490,6 +1490,9 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .uf-tile b { font-size: 1.7rem; line-height: 1.1; }
 .uf-tile span { font-size: .9rem; color: var(--muted); }
 .uf-tile em { font-style: normal; font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.uf-console { display: flex; align-items: center; gap: 10px; background: var(--card-2); border-radius: var(--radius-sm); padding: 10px 12px; }
+.uf-temp { font-size: 1.3rem; font-weight: 650; white-space: nowrap; }
+.uf-temp.hot { color: var(--red); }
 .uf-h { margin: 6px 0 0; font-size: 1rem; color: var(--muted); font-weight: 650; }
 .uf-list { display: flex; flex-direction: column; gap: 6px; }
 .uf-dev { display: flex; align-items: center; gap: 10px; background: var(--card-2); border-radius: var(--radius-sm); padding: 8px 12px; }

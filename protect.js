@@ -196,6 +196,14 @@
     if (st.go2rtc && !st.go2rtc.ok) html += '<div class="uf-warn">go2rtc (live video) kører ikke på Pi\'en.</div>';
     (st.errors || []).slice(0, 3).forEach((e) => { html += `<div class="uf-warn" title="${esc(e)}">${esc(e.length > 90 ? `${e.slice(0, 90)}…` : e)}</div>`; });
 
+    const k = p.console;
+    if (k && (k.name || k.temp != null)) {
+      const hot = k.temp != null && k.temp >= 75;
+      html += `<div class="uf-console"><span class="uf-ico">🖥️</span>
+        <div class="uf-main"><b>${esc(k.name || 'Konsol')}</b><div class="uf-meta">${esc([k.model, k.firmware ? `UniFi OS ${k.firmware}` : '', k.uptime != null ? `oppe ${fmtUptime(k.uptime)}` : ''].filter(Boolean).join(' · '))}</div></div>
+        ${k.temp != null ? `<div class="uf-temp${hot ? ' hot' : ''}">🌡 ${fmtTemp(k.temp)}</div>` : ''}
+        <div class="uf-stats">${esc([k.load != null ? `Load ${String(k.load).replace('.', ',')}` : '', k.mem != null ? `RAM ${pct(k.mem)}` : '', k.disk != null ? `Disk ${pct(k.disk)}` : ''].filter(Boolean).join('  '))}</div></div>`;
+    }
     html += `<div class="uf-tiles">
       <button type="button" class="uf-tile" data-uf="clients"><b>${clients.length}</b><span>klienter</span><em>📶 ${cnt.wifi} · 🔌 ${cnt.wired}${cnt.vpn ? ` · 🔒 ${cnt.vpn}` : ''}</em></button>
       <button type="button" class="uf-tile" data-uf="devices"><b>${devs.filter((d) => isOnline(d.state)).length}/${devs.length}</b><span>enheder online</span><em>${devs.filter((d) => d.update).length ? `⬆️ ${devs.filter((d) => d.update).length} opdatering` : 'alt opdateret'}</em></button>

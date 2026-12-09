@@ -170,6 +170,10 @@ def collect_protect(u: Unifi, errors: list) -> tuple[dict, dict]:
     except Exception as e:  # noqa: BLE001
         errors.append(f"Protect kameraer: {e}")
     out["cameras"] = cams
+    try:
+        out["console"] = console_info(u)
+    except Exception as e:  # noqa: BLE001
+        log.info("Ingen konsol-status: %s", e)
     for kind in ("sensors", "lights", "chimes"):
         try:
             items = u.get("protect", f"/v1/{kind}") or []
@@ -205,13 +209,12 @@ def to_go2rtc(url: str) -> str:
 
 
 # ---------- Temperatur (kun i UniFi's ældre API) ----------
-def legacy_temps(u: Unifi) -> dict:
-    """Temperatur findes ikke i det officielle integrations-API. Den hentes fra det ældre
-    stat/device-endepunkt: først med API-nøglen, ellers med en lokal UniFi-bruger
+def legacy_get(u: Unifi, path: str):
+    """UniFi's ældre (uofficielle) API. Først med API-nøglen, ellers med en lokal UniFi-bruger
     (UNIFI_USERNAME/UNIFI_PASSWORD i env, fx en bruger med rollen "Kun visning")."""
-    url = f"https://{u.host}/proxy/network/api/s/default/stat/device"
+    url = f"https://{u.host}{path}"
     try:
-        res = request("GET", url, {"X-API-KEY": u.key, "Accept": "application/json"}, ctx=INSECURE)
+        return request("GET", url, {"X-API-KEY": u.key, "Accept": "application/json"}, ctx=INSECURE)
     except HttpError as e:
         user = os.environ.get("UNIFI_USERNAME", "").strip()
         pw = os.environ.get("UNIFI_PASSWORD", "").strip()
@@ -225,7 +228,36 @@ def legacy_temps(u: Unifi) -> dict:
         with op.open(login, timeout=15) as r:
             csrf = r.headers.get("X-CSRF-Token") or r.headers.get("X-Updated-CSRF-Token") or ""
         with op.open(urllib.request.Request(url, headers={"X-CSRF-Token": csrf}), timeout=15) as r:
-            res = json.loads(r.read())
+            return json.loads(r.read())
+
+
+def console_info(u: Unifi) -> dict:
+    """Konsollens egen status (temperatur, CPU, RAM, disk) fra Protects ældre NVR-endepunkt.
+    Protect kører på selve konsollen, så det er konsollens tal."""
+    nvr = legacy_get(u, "/proxy/protect/api/nvr") or {}
+    si = nvr.get("systemInfo") or {}
+    cpu = si.get("cpu") or {}
+    mem = si.get("memory") or {}
+    sto = si.get("storage") or {}
+    out = {
+        "name": nvr.get("name"), "model": nvr.get("marketName") or nvr.get("type"),
+        "firmware": nvr.get("firmwareVersion"), "host": nvr.get("host"),
+        "temp": cpu.get("temperature"), "load": cpu.get("averageLoad"),
+    }
+    if mem.get("total"):
+        out["mem"] = round(100 * (1 - (mem.get("available") or mem.get("free") or 0) / mem["total"]), 1)
+    size = sto.get("size") or sto.get("totalSize")
+    if size and sto.get("used") is not None:
+        out["disk"] = round(100 * sto["used"] / size, 1)
+    up = nvr.get("uptime")
+    if isinstance(up, (int, float)):
+        out["uptime"] = int(up / 1000) if up > 10**8 else int(up)
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def legacy_temps(u: Unifi) -> dict:
+    """Temperatur findes ikke i det officielle integrations-API, kun i det ældre stat/device."""
+    res = legacy_get(u, "/proxy/network/api/s/default/stat/device")
     temps = {}
     for d in (res or {}).get("data") or []:
         lst = [{"name": t.get("name"), "type": t.get("type"), "value": t.get("value")}
@@ -400,6 +432,7 @@ def main():
         res = run_once(None, u)
         p, n = res["protect"], res["network"]
         print(f"Protect {p.get('version')} · NVR {p.get('nvr')}")
+        print(f"  🖥 Konsol: {p.get('console') or 'ingen adgang til konsollens status (prøv UNIFI_USERNAME/UNIFI_PASSWORD)'}")
         for c in p.get("cameras", []):
             print(f"  📹 {c['name']} ({c['state']}) live={c['live']} hq={c['live_hq']}")
         print(f"Network {n.get('version')} · site {n.get('site')}")
