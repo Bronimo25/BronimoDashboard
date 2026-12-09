@@ -226,6 +226,7 @@
       html += n.wifi.map((w) => `<span class="uf-ssid${w.enabled === false ? ' off' : ''}">📶 ${esc(w.name || '')}${(w.bands || []).length ? ` <em>${esc(w.bands.map((b) => `${String(b).replace('.', ',')} GHz`).join(' / '))}</em>` : ''}</span>`).join('');
       html += '</div>';
     }
+    html += voucherHtml(n);
     const extra = ['sensors', 'lights', 'chimes'].map((k) => [k, (p[k] || []).length]).filter(([, c]) => c);
     const names = { sensors: 'sensorer', lights: 'lamper', chimes: 'dørklokker' };
     html += `<div class="uf-foot">${[
@@ -250,6 +251,64 @@
     window.Dash.detail('🛡️ Netværksenheder', html);
   }
 
+  /* ---------- Gæste-wifi: hotspot-vouchers ---------- */
+  // Dashboardet skriver voucher_request i unifi_data; Pi-tjenesten laver voucheren i UniFi
+  // (officielt Network-API) og svarer i nøglen voucher. Virker også hjemmefra.
+  const DUR_KEY = 'bronimo.voucher.minutes';
+  const DURS = [[240, '4 timer'], [1440, '1 dag'], [4320, '3 dage'], [10080, '1 uge']];
+  let durMin = +localStorage.getItem(DUR_KEY) || 1440;
+  let pending = null; let pendingTimer = null;
+  const fmtCode = (c) => (/^\d{10}$/.test(c || '') ? `${c.slice(0, 5)}-${c.slice(5)}` : c || '');
+  const durText = (m) => (m % 10080 === 0 ? `${m / 10080} ${m === 10080 ? 'uge' : 'uger'}` : m % 1440 === 0 ? `${m / 1440} ${m === 1440 ? 'dag' : 'dage'}` : m % 60 === 0 ? `${m / 60} timer` : `${m} min`);
+  const guestWifi = () => {
+    const w = (rows.network || {}).wifi || [];
+    return w.find((x) => x.hotspot) || w.find((x) => x.guest) || w.find((x) => /guest|gæst/i.test(x.name || '')) || null;
+  };
+  function voucherHtml(n) {
+    const active = (n.vouchers || []).filter((v) => !v.expired);
+    return `<h3 class="uf-h">🎟️ Gæste-wifi${guestWifi() ? ` · ${esc(guestWifi().name)}` : ''}</h3>
+      <div class="uf-voucher">
+        <div class="seg uf-dur">${DURS.map(([m, t]) => `<button type="button" class="seg-btn${m === durMin ? ' active' : ''}" data-dur="${m}">${t}</button>`).join('')}</div>
+        <button type="button" class="add-btn wide" data-uf="voucher">＋ Ny voucher</button>
+      </div>
+      ${active.length ? `<button type="button" class="uf-link" data-uf="vouchers">${active.length} ${active.length === 1 ? 'aktiv voucher' : 'aktive vouchers'} ›</button>` : ''}`;
+  }
+  async function requestVoucher() {
+    const id = (crypto.randomUUID && crypto.randomUUID()) || String(Date.now() + Math.random());
+    pending = id;
+    window.Dash.detail('🎟️ Ny voucher', '<div class="vc-wait"><i class="spin"></i> Laver en kode til gæste-wifi…</div>');
+    const { error } = await sb().from('unifi_data').upsert({ key: 'voucher_request', data: { id, at: new Date().toISOString(), minutes: durMin, guests: 1 } });
+    if (error) { pending = null; window.Dash.detail('🎟️ Ny voucher', `<div class="uf-warn">Kunne ikke sende anmodningen: ${esc(error.message)}</div>`); return; }
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => {
+      if (pending !== id) return;
+      pending = null;
+      window.Dash.detail('🎟️ Ny voucher', '<div class="uf-warn">Pi\'en svarede ikke inden for 20 sekunder. Tjek at unifi-sync kører (unifi-sync status).</div>');
+    }, 20000);
+  }
+  function showVoucher(v) {
+    const w = guestWifi();
+    window.Dash.detail('🎟️ Voucher til gæste-wifi', `<div class="vc">
+      <div class="vc-code">${esc(fmtCode(v.code))}</div>
+      <div class="vc-meta">Gælder ${esc(durText(v.minutes || durMin))} fra første brug · ${v.guests > 1 ? `${v.guests} enheder` : '1 enhed'}</div>
+      <div class="vc-steps">1. Forbind til wifi <b>${esc(w ? w.name : 'gæstenettet')}</b><br>2. Skriv koden på login-siden, der dukker op</div>
+    </div>`);
+  }
+  function vouchersDetail() {
+    const list = ((rows.network || {}).vouchers || []).filter((v) => !v.expired);
+    window.Dash.detail('🎟️ Aktive vouchers', `<div class="dt-rows">${list.map((v) => {
+      const exp = v.expires ? new Date(v.expires).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      return `<div class="dt-row"><span>🎟️</span><div><b class="vc-mono">${esc(fmtCode(v.code))}</b><div class="sk-meta">${esc([v.name, durText(v.minutes || 0), v.activated ? `i brug${v.used != null ? ` (${v.used}/${v.guests || 1})` : ''}` : 'ikke brugt endnu', exp ? `udløber ${exp}` : ''].filter(Boolean).join(' · '))}</div></div></div>`;
+    }).join('') || '<div class="cal-empty">Ingen aktive vouchers.</div>'}</div>`);
+  }
+  function checkVoucher() {
+    const v = rows.voucher;
+    if (!pending || !v || v.id !== pending) return;
+    pending = null; clearTimeout(pendingTimer);
+    if (v.error) window.Dash.detail('🎟️ Ny voucher', `<div class="uf-warn">UniFi kunne ikke lave en voucher: ${esc(v.error)}</div><p class="sk-meta">Gæste-wifi skal bruge Hotspot-portalen med voucher-login (UniFi Network → Hotspot).</p>`);
+    else showVoucher(v);
+  }
+
   function render() { renderCams(); renderInfo(); }
 
   /* ---------- Data ---------- */
@@ -262,8 +321,9 @@
     const sig = JSON.stringify(cams().map((c) => [c.id, c.name, c.state, c.live, c.live_hq]));
     if (sig !== renderCams.sig || !$('#cams').children.length) { renderCams.sig = sig; renderCams(); }
     renderInfo();
+    checkVoucher();
   }
-  let t = null; const reload = () => { clearTimeout(t); t = setTimeout(load, 400); };
+  let t = null; const reload = () => { clearTimeout(t); t = setTimeout(load, pending ? 50 : 400); };
 
   /* ---------- Hændelser ---------- */
   $('#cams').addEventListener('click', (e) => {
@@ -272,8 +332,12 @@
   });
   $('#camFull').addEventListener('click', closeFull);
   $('#unifi').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-dur]');
+    if (d) { durMin = +d.dataset.dur; localStorage.setItem(DUR_KEY, durMin); document.querySelectorAll('#unifi [data-dur]').forEach((x) => x.classList.toggle('active', x === d)); return; }
     const b = e.target.closest('[data-uf]'); if (!b) return;
-    if (b.dataset.uf === 'clients') clientsDetail(); else devicesDetail();
+    const k = b.dataset.uf;
+    if (k === 'clients') clientsDetail(); else if (k === 'devices') devicesDetail();
+    else if (k === 'voucher') requestVoucher(); else if (k === 'vouchers') vouchersDetail();
   });
   // Andre enheder på hjemmenettet: prøv at hente direkte fra Pi'en (Chrome spørger om lov til lokalnetværket)
   $('#camsLiveHere').addEventListener('click', () => {
