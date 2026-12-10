@@ -950,7 +950,24 @@
   }
 
   let openDevId = null;
-  const graphCache = new Map(); // `${id}/${cap}` -> {at, values} eller {at, error}
+  const graphCache = new Map(); // `${id}/${cap}/${range}` -> {at, values} eller {at, error}
+  // Tidshorisont for enhedsgrafer (Homey Insights-opløsninger). Valget huskes på skærmen.
+  const RANGES = [['last6Hours', '6 t', 6], ['last24Hours', '24 t', 24], ['last7Days', '7 d', 168], ['last31Days', '31 d', 744], ['last3Months', '3 mdr', 2160], ['last2Years', '2 år', 17520]];
+  let graphRange = localStorage.getItem('bronimo.homey.graphRange') || 'last24Hours';
+  if (!RANGES.some((r) => r[0] === graphRange)) graphRange = 'last24Hours';
+  const rangeOf = () => RANGES.find((r) => r[0] === graphRange);
+  const rangeText = () => { const r = rangeOf(); return r[2] <= 24 ? `Sidste ${r[2]} timer` : r[2] <= 744 ? `Sidste ${r[2] / 24} dage` : r[2] <= 2160 ? 'Sidste 3 måneder' : 'Sidste 2 år'; };
+  function tickLabel(t, spanMs) {
+    const dt = new Date(t);
+    if (spanMs <= 36 * 3600000) return `${dt.getHours()}:${String(dt.getMinutes()).padStart(2, '0')}`;
+    if (spanMs <= 100 * 86400000) return dt.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+    return dt.toLocaleDateString(LOCALE, { month: 'short', year: '2-digit' });
+  }
+  function ticks(x, t0, t1, H) {
+    let s = '';
+    for (let i = 0; i <= 4; i++) { const t = t0 + ((t1 - t0) * i) / 4; s += `<text x="${x(t)}" y="${H - 6}" class="axis" text-anchor="${i === 4 ? 'end' : i === 0 ? 'start' : 'middle'}">${tickLabel(t, t1 - t0)}</text>`; }
+    return s;
+  }
 
   function controlsHtml(d) {
     const out = [];
@@ -980,18 +997,43 @@
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
     let s = `<svg viewBox="0 0 ${W} ${H}" class="chart dv-chart" role="img" aria-label="Historik">`;
     [lo, (lo + hi) / 2, hi].forEach((v) => { s += `<line x1="${padL}" x2="${W}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${padL - 8}" y="${y(v) + 7}" class="axis" text-anchor="end">${fmt(v, hi - lo < 10 ? 1 : 0)}</text>`; });
-    for (let h = 0; h <= 24; h += 6) { const t = t1 - (24 - h) * 3600000; if (t >= t0) s += `<text x="${x(t)}" y="${H - 6}" class="axis" text-anchor="${h === 24 ? 'end' : 'middle'}">${new Date(t).getHours()}:00</text>`; }
+    s += ticks(x, t0, t1, H);
     s += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
     const last = pts[pts.length - 1];
     s += `<circle cx="${x(last.t)}" cy="${y(last.v)}" r="5" fill="var(--accent)" stroke="#fff" stroke-width="2"/>`;
-    return `${s}</svg><div class="dt-sub">Sidste 24 timer · ${esc(unit)}</div>`;
+    return `${s}</svg><div class="dt-sub">${rangeText()}${unit ? ` · ${esc(unit)}` : ''}</div>`;
   }
 
-  // Graf for alle talværdier (også egne enheder som Salt overvågning). Standard: første i GRAPH_CAPS, ellers første talværdi.
-  // Tryk på en række med et tal for at se dens historik.
+  // Tænd/sluk og alarmer: trappegraf for de sidste 24 timer med samlet tid "Ja" og antal gange.
+  function boolChart(values, cap) {
+    const t1 = Date.now(), t0 = t1 - rangeOf()[2] * 3600000;
+    const ev = values.filter((x) => x && x.v != null).map((x) => ({ t: new Date(x.t).getTime(), v: !!x.v })).sort((a, b) => a.t - b.t);
+    if (!ev.length) return '<div class="dt-sub">Ingen historik endnu.</div>';
+    const before = ev.filter((e) => e.t <= t0).pop();
+    const seg = [{ t: t0, v: before ? before.v : !ev[0].v }, ...ev.filter((e) => e.t > t0)];
+    const W = 1000, H = 150, padL = 70, padB = 36, padT = 16;
+    const x = (t) => padL + ((t - t0) / (t1 - t0)) * (W - padL - 6);
+    const yOn = padT, yOff = H - padB;
+    let on = 0, times = 0, s = `<svg viewBox="0 0 ${W} ${H}" class="chart dv-chart" role="img" aria-label="Historik">`;
+    const [yes, no] = cap === 'onoff' ? ['Tændt', 'Slukket'] : cap === 'alarm_contact' ? ['Åben', 'Lukket'] : ['Ja', 'Nej'];
+    s += `<line x1="${padL}" x2="${W}" y1="${yOn}" y2="${yOn}" class="grid"/><text x="${padL - 8}" y="${yOn + 7}" class="axis" text-anchor="end">${yes === 'Tændt' ? 'Til' : yes === 'Åben' ? 'Åben' : 'Ja'}</text>`;
+    s += `<line x1="${padL}" x2="${W}" y1="${yOff}" y2="${yOff}" class="grid"/><text x="${padL - 8}" y="${yOff + 7}" class="axis" text-anchor="end">${yes === 'Tændt' ? 'Fra' : yes === 'Åben' ? 'Luk' : 'Nej'}</text>`;
+    seg.forEach((e, i) => {
+      const end = i + 1 < seg.length ? seg[i + 1].t : t1;
+      if (e.v) { on += end - e.t; if (i > 0 && !seg[i - 1].v) times++; s += `<rect x="${x(e.t).toFixed(1)}" y="${yOn}" width="${Math.max(2, x(end) - x(e.t)).toFixed(1)}" height="${yOff - yOn}" fill="var(--accent)" opacity=".25"/>`; }
+    });
+    const d = seg.map((e, i) => `${i ? `L${x(e.t).toFixed(1)},${(seg[i - 1].v ? yOn : yOff)}` : `M${x(e.t).toFixed(1)},${e.v ? yOn : yOff}`}L${x(e.t).toFixed(1)},${e.v ? yOn : yOff}`).join('') + `L${x(t1)},${seg[seg.length - 1].v ? yOn : yOff}`;
+    s += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    s += ticks(x, t0, t1, H);
+    const m = Math.round(on / 60000), dur = m >= 60 ? `${Math.floor(m / 60)} t ${m % 60} min` : `${m} min`;
+    return `${s}</svg><div class="dt-sub">${rangeText()} · ${yes} i alt ${dur}${times ? ` · ${times} ${times === 1 ? 'gang' : 'gange'}` : ''} · nu ${seg[seg.length - 1].v ? yes.toLowerCase() : no.toLowerCase()}</div>`;
+  }
+
+  // Graf for alle målinger med tal eller ja/nej (også egne enheder som Salt overvågning). Standard: første i GRAPH_CAPS, ellers første måling.
+  // Tryk på en række for at se dens historik.
   const graphPick = new Map(); // enheds-id -> valgt capability
   const graphable = (d) => Object.entries(d.capabilitiesObj || {})
-    .filter(([k, c]) => typeof c.value === 'number' && !PERCENT.has(k.split('.')[0]) && c.insights !== false).map(([k]) => k);
+    .filter(([k, c]) => !k.startsWith('button') && ['number', 'boolean'].includes(c.type || typeof c.value) && c.insights !== false).map(([k]) => k);
   function graphCap(d) {
     const all = graphable(d);
     const picked = graphPick.get(d.id);
@@ -1001,16 +1043,17 @@
   function graphHtml(d) {
     const cap = graphCap(d);
     if (!cap) return '';
-    const key = `${d.id}/${cap}`;
+    const key = `${d.id}/${cap}/${graphRange}`;
     const g = graphCache.get(key);
     const c0 = capOf(d, cap) || {};
     const [ic, nm] = CAP_NAMES[cap] || CAP_NAMES[cap.split('.')[0]] || ['📈', c0.title || cap];
-    const title = `<div class="dt-day-name">${ic} ${esc(cap.includes('.') && c0.title ? c0.title : nm)}</div>`;
+    const seg = `<div class="seg dv-range">${RANGES.map(([id, lbl]) => `<button type="button" class="seg-btn${id === graphRange ? ' active' : ''}" data-range="${id}">${lbl}</button>`).join('')}</div>`;
+    const title = `<div class="dv-graph-head"><div class="dt-day-name">${ic} ${esc(cap.includes('.') && c0.title ? c0.title : nm)}</div>${homeyDevices ? seg : ''}</div>`;
     if (!homeyDevices) return title + '<div class="dt-sub">Historik vises, når Homey er forbundet.</div>';
     if (!g || Date.now() - g.at > 5 * 60000) {
       if (!g || !g.loading) {
         graphCache.set(key, { ...(g || {}), loading: true, at: g ? g.at : 0 });
-        Homey.getInsights(homeyCfg, d.id, cap)
+        Homey.getInsights(homeyCfg, d.id, cap, graphRange)
           .then((r) => graphCache.set(key, { at: Date.now(), values: (r && (r.values || r)) || [] }))
           .catch((e) => graphCache.set(key, { at: Date.now(), error: e.message }))
           .finally(() => { if (openDevId === d.id) renderDevice(); });
@@ -1018,8 +1061,11 @@
       if (!g || (!g.values && !g.error)) return title + '<div class="dt-sub">Henter historik…</div>';
     }
     if (g.error) return title + '<div class="dt-sub">Homey har ingen historik for denne måling.</div>';
-    const unit = (capOf(d, cap) && capOf(d, cap).units) || '';
-    return title + sparkline(Array.isArray(g.values) ? g.values : [], unit);
+    const vals = Array.isArray(g.values) ? g.values : [];
+    if ((c0.type || typeof c0.value) === 'boolean') return title + boolChart(vals, cap.split('.')[0]);
+    if (PERCENT.has(cap.split('.')[0])) return title + sparkline(vals.map((p) => ({ ...p, v: p.v == null ? null : p.v * 100 })), '%');
+    const unit = c0.units || (cap.startsWith('measure_battery') ? '%' : '');
+    return title + sparkline(vals, unit);
   }
 
   function approxRow(d) {
@@ -1066,6 +1112,8 @@
   }
   $('#detailBody').addEventListener('click', (e) => {
     const d = openDevId && devicesNow()[openDevId]; if (!d) return;
+    const rg = e.target.closest('[data-range]');
+    if (rg) { graphRange = rg.dataset.range; localStorage.setItem('bronimo.homey.graphRange', graphRange); renderDevice(); return; }
     const gr = e.target.closest('[data-graph]');
     if (gr) { graphPick.set(d.id, gr.dataset.graph); renderDevice(); return; }
     if (e.target.closest('.dv-toggle')) { setOnOff(d, !val(d, 'onoff')).then(() => { renderDevice(); renderHome(); }); renderDevice(); return; }

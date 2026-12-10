@@ -798,6 +798,9 @@ button:focus:not(:focus-visible) { outline: none; }
 .dv-row b { font-variant-numeric: tabular-nums; }
 .dv-row[data-graph] { cursor: pointer; }
 .dv-row[aria-current] { box-shadow: inset 0 0 0 2px var(--accent); }
+.dv-graph-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dv-range { background: var(--card); padding: 4px; }
+.dv-range .seg-btn { padding: 0 12px; min-height: calc(30px * var(--scale)); }
 .dv-graph { background: var(--card-2); border-radius: var(--radius-sm); padding: 10px 14px; }
 @media (max-width: 1400px) { .dv-grid { grid-template-columns: 1fr; } }
 .dv-controls label.dv-slider { flex-direction: row; display: flex; margin: 0; }
