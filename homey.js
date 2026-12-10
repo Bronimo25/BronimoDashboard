@@ -119,8 +119,10 @@
   const getInsights = (cfg, deviceId, capability, resolution = 'last24Hours') => {
     const owner = `homey:device:${encodeURIComponent(deviceId)}`, cap = encodeURIComponent(capability);
     const q = `/entry?resolution=${resolution}`;
-    return request(cfg, `/api/manager/insights/log/${owner}/${owner}:${cap}${q}`)
-      .catch(() => request(cfg, `/api/manager/insights/log/${owner}/${cap}${q}`));
+    // Effekt (measure_power) logges af Homey som "energy_power".
+    const ids = capability === 'measure_power' ? ['energy_power', cap] : [cap];
+    const paths = [...ids.map((id) => `${owner}/${owner}:${id}`), `${owner}/${cap}`];
+    return paths.reduce((p, path) => p.catch(() => request(cfg, `/api/manager/insights/log/${path}${q}`)), Promise.reject(new Error()));
   };
 
   // Kør et "Så"-kort fra en Homey-app direkte (uden at lave et flow), fx Roborock Cloud-appens "Rengør rum med en bestemt konfiguration".
