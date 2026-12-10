@@ -376,12 +376,114 @@
     if (!force && cur && cur.path === path && Date.now() - cur.at < 5 * 60000) return cur;
     try {
       const r = await window.Homey.getEnergy(homeyCfg(), path);
-      reports[period] = { path, at: Date.now(), ...parseReport(period, r) };
+      reports[period] = { path, at: Date.now(), ...(await addExtras(period, parseReport(period, r))) };
     } catch (e) {
       if (cur && cur.path === path) cur.at = Date.now(); else delete reports[period];
     }
     return reports[period] || null;
   }
+  // ---- Enheder, som Homey Energi ikke tæller med (fx Halo25-laderen med egne measure_halo/meter_halo) ----
+  // De findes ud fra en egen kWh-måler (meter_* i kWh, ikke meter_power). Forbruget regnes ud fra målerens
+  // Insights-log, og kr. ud fra Homeys timepriser (dag/uge/måned) eller husets gennemsnitspris pr. måned (år).
+  const homeyDevs = () => (window.Dash.homeyDevices ? window.Dash.homeyDevices() : null) || {};
+  const extraMeter = (d) => Object.entries(d.capabilitiesObj || {}).find(([k, c]) => /^meter_/.test(k) && !/^meter_power/.test(k) && c.units === 'kWh');
+  const extraPower = (d) => Object.entries(d.capabilitiesObj || {}).find(([k, c]) => /^measure_/.test(k) && k !== 'measure_power' && (c.units === 'kW' || c.units === 'W'));
+  const extraDevices = () => Object.values(homeyDevs()).filter((d) => extraMeter(d));
+  // Effekt nu i W for sådanne enheder (til "Strøm nu")
+  const extraWatts = () => extraDevices().reduce((s, d) => { const e = extraPower(d); if (!e || e[1].value == null) return s; return s + Number(e[1].value) * (e[1].units === 'kW' ? 1000 : 1); }, 0);
+
+  // Homeys spotpriser pr. time for en dato (kr/kWh før tillæg), gemt lokalt; tidligere dage ændrer sig ikke.
+  const PDAY_KEY = 'bronimo.homey.priceDays';
+  let priceDays = {};
+  try { priceDays = JSON.parse(localStorage.getItem(PDAY_KEY) || '{}'); } catch { priceDays = {}; }
+  async function spotHours(date) {
+    const key = ymd(date);
+    const fresh = key !== ymd(new Date()) || Date.now() - (spotHours.todayAt || 0) < 30 * 60000;
+    if (priceDays[key] && fresh) return priceDays[key];
+    if (key === ymd(new Date())) spotHours.todayAt = Date.now();
+    const r = await window.Homey.getEnergy(homeyCfg(), `price/electricity/dynamic?date=${key}`).catch(() => null);
+    const list = (r && r.pricesPerInterval) || [];
+    if (!list.length) return priceDays[key] || null;
+    const hrs = Array.from({ length: 24 }, () => ({ s: 0, n: 0 }));
+    list.forEach((p) => { const h = new Date(p.periodStart).getHours(); hrs[h].s += Number(p.value); hrs[h].n += 1; });
+    priceDays[key] = hrs.map((h) => (h.n ? +(h.s / h.n).toFixed(4) : null));
+    const keep = Object.keys(priceDays).sort().slice(-45); // højst 45 dage
+    priceDays = Object.fromEntries(keep.map((k) => [k, priceDays[k]]));
+    localStorage.setItem(PDAY_KEY, JSON.stringify(priceDays));
+    return priceDays[key];
+  }
+  async function priceAt(t) {
+    const hrs = await spotHours(t);
+    const v = hrs && hrs[t.getHours()];
+    return v == null ? null : costFn(v);
+  }
+  function periodStart(period, d = new Date()) {
+    const x = new Date(d); x.setHours(0, 0, 0, 0);
+    if (period === 'week') x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+    if (period === 'month') x.setDate(1);
+    if (period === 'year') { x.setMonth(0, 1); }
+    return x;
+  }
+  const INSIGHT_RES = { day: 'last24Hours', week: 'last7Days', month: 'last31Days', year: 'thisYear' };
+  // Husets gennemsnitspris (kr/kWh) pr. måned fra Homeys månedsrapporter, til årsvisningen
+  const monthAvg = {};
+  async function monthPrice(y, m) {
+    const k = `${y}-${pad(m + 1)}`;
+    if (monthAvg[k] != null) return monthAvg[k];
+    const r = await window.Homey.getEnergy(homeyCfg(), `report/month?yearMonth=${k}`).catch(() => null);
+    const el = (r && r.electricity) || {};
+    const kwh = Number(el.consumedPeriod) || 0;
+    const krs = Object.values((el.devices && el.devices.consumed) || {}).reduce((s, x) => s + (Number(x.price) || 0), 0);
+    monthAvg[k] = kwh > 0 ? krs / kwh : null;
+    return monthAvg[k];
+  }
+  // bucket(t) skal give samme indeks som report.subs (time / dag / måned)
+  function bucketOf(period, t, start) {
+    if (period === 'day') return t.getHours();
+    if (period === 'year') return t.getMonth();
+    return Math.floor((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - start) / 86400000 + 0.5);
+  }
+  async function extraUse(period, d) {
+    const [cap] = extraMeter(d);
+    const start = periodStart(period);
+    const r = await window.Homey.getInsights(homeyCfg(), d.id, cap, INSIGHT_RES[period]);
+    const pts = ((r && r.values) || []).filter((p) => p && p.v != null).map((p) => ({ t: new Date(p.t), v: Number(p.v) })).sort((a, b) => a.t - b.t);
+    let kwh = 0, krs = 0; const buckets = {};
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      if (b.t <= start) continue;
+      const dv = b.v - a.v;
+      if (!(dv > 0) || dv > 500) continue; // nulstillet måler eller urealistisk spring
+      const t = a.t < start ? start : a.t;
+      let price = null;
+      if (period === 'year') price = await monthPrice(t.getFullYear(), t.getMonth());
+      else {
+        // Gennemsnit af timepriserne i intervallet (5 min – 6 timer)
+        const ps = [];
+        for (let h = new Date(t); h < b.t; h = new Date(h.getTime() + 3600000)) { const v = await priceAt(h); if (v != null) ps.push(v); }
+        if (!ps.length) { const v = await priceAt(t); if (v != null) ps.push(v); }
+        price = ps.length ? ps.reduce((x, y) => x + y, 0) / ps.length : null;
+      }
+      kwh += dv; krs += price != null ? dv * price : 0;
+      const k = bucketOf(period, t, start); buckets[k] = (buckets[k] || 0) + dv;
+    }
+    return { id: d.id, name: d.name, kwh, kr: krs, approx: false, extra: true, buckets };
+  }
+  async function addExtras(period, rep) {
+    for (const d of extraDevices()) {
+      if (rep.devices.some((x) => x.id === d.id)) continue; // Homey tæller den selv med
+      try {
+        const u = await extraUse(period, d);
+        if (!(u.kwh > 0)) continue;
+        rep.devices.push(u);
+        rep.kwh = (rep.kwh || 0) + u.kwh; rep.kr += u.kr;
+        Object.entries(u.buckets).forEach(([k, v]) => { if (rep.subs[k]) rep.subs[k].v += v; });
+      } catch (e) { console.warn('Strøm: kunne ikke regne forbrug for', d.name, e); }
+    }
+    rep.devices.sort((a, b) => b.kr - a.kr || b.kwh - a.kwh);
+    return rep;
+  }
+
   const report = (period) => { const r = reports[period]; return r && r.path === reportPath(period) ? r : null; };
   // Til enhedspopuppen: forbrug og kr. i dag og denne måned
   const deviceUse = (id) => {
@@ -414,7 +516,7 @@
     const seg = `<div class="seg use-seg">${PERIODS.map(([id, l]) => `<button type="button" class="seg-btn${id === usePeriod ? ' active' : ''}" data-use-period="${id}">${l}</button>`).join('')}</div>`;
     if (!r) return `${seg}<div class="dt-sub">Henter forbrug fra Homey…</div>`;
     const max = Math.max(...r.devices.map((x) => x.kr), 0.0001);
-    const rows = r.devices.map((x, i) => `<div class="use-dev big" data-energy-dev="${esc(x.id)}" role="button"><span class="use-rank">${i + 1}</span><span class="use-name">${esc(x.name)}${x.approx ? ' <small>≈ anslået</small>' : ''}</span>
+    const rows = r.devices.map((x, i) => `<div class="use-dev big" data-energy-dev="${esc(x.id)}" role="button"><span class="use-rank">${i + 1}</span><span class="use-name">${esc(x.name)}${x.approx ? ' <small>≈ anslået</small>' : ''}${x.extra ? ` <small title="Homey Energi tæller ikke enheden med, så forbruget er regnet ud fra dens måler og Homeys priser">beregnet${usePeriod === 'year' ? ' (gns. månedspris)' : ''}</small>` : ''}</span>
       <span class="use-bar"><i style="width:${Math.max(1, (x.kr / max) * 100)}%"></i></span><span class="use-kwh">${fmt(x.kwh, x.kwh < 10 ? 2 : 1)} kWh</span><b>${kr(x.kr)} kr</b></div>`).join('');
     const measured = r.devices.reduce((s, x) => s + x.kwh, 0);
     return `${seg}<div class="pd-cards"><div class="pd-card"><span>${PERIOD_NOW[usePeriod]}</span><b>${kr(r.kr)} kr</b><small>${r.kwh != null ? fmt(r.kwh, 1) : fmt(measured, 1)} kWh i alt</small></div>
@@ -442,7 +544,7 @@
   });
 
   const refreshReports = () => Promise.all([...new Set(['day', 'month', usePeriod])].map((p) => loadReport(p)));
-  window.Energy = { recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse };
+  window.Energy = { recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts };
   // Tryk på prisgrafen: alle priser i en tabel
   // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
   let detailDay = 0;
