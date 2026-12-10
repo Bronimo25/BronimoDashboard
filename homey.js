@@ -115,8 +115,13 @@
 
   // Historik (Insights) for en enheds capability, fx temperatur eller strøm de sidste 24 timer.
   // Kræver at API-nøglen må læse Insights; ellers fejler kaldet, og popuppen viser bare ingen graf.
-  const getInsights = (cfg, deviceId, capability, resolution = 'last24Hours') =>
-    request(cfg, `/api/manager/insights/log/homey:device:${encodeURIComponent(deviceId)}/${encodeURIComponent(capability)}/entry?resolution=${resolution}`);
+  // Nyere Homey-firmware vil have det fulde log-id (homey:device:<id>:<capability>) efter ejeren; ældre kun capability. Prøv nyt format først.
+  const getInsights = (cfg, deviceId, capability, resolution = 'last24Hours') => {
+    const owner = `homey:device:${encodeURIComponent(deviceId)}`, cap = encodeURIComponent(capability);
+    const q = `/entry?resolution=${resolution}`;
+    return request(cfg, `/api/manager/insights/log/${owner}/${owner}:${cap}${q}`)
+      .catch(() => request(cfg, `/api/manager/insights/log/${owner}/${cap}${q}`));
+  };
 
   // Kør et "Så"-kort fra en Homey-app direkte (uden at lave et flow), fx Roborock Cloud-appens "Rengør rum med en bestemt konfiguration".
   // Kortets præcise id varierer mellem Homey-versioner, så vi slår det op i listen over kort én gang. Kræver at API-nøglen har adgang til Flows.
