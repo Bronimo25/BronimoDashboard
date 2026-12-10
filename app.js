@@ -969,10 +969,12 @@
   function sparkline(values, unit) {
     const pts = values.filter((x) => x && x.v != null && isFinite(x.v));
     if (pts.length < 2) return '<div class="dt-sub">Ingen historik endnu.</div>';
-    const W = 1000, H = 190, padL = 56, padB = 36, padT = 16;
     const t0 = new Date(pts[0].t).getTime(); const t1 = new Date(pts[pts.length - 1].t).getTime();
     let lo = Math.min(...pts.map((p) => p.v)); let hi = Math.max(...pts.map((p) => p.v));
     if (hi === lo) { hi += 1; lo -= 1; }
+    // Plads til akse-tallene, også ved store værdier som saltindhold (3.361)
+    const labelLen = Math.max(...[lo, hi].map((v) => fmt(v, hi - lo < 10 ? 1 : 0).length));
+    const W = 1000, H = 190, padL = Math.max(56, labelLen * 14 + 14), padB = 36, padT = 16;
     const x = (t) => padL + ((new Date(t).getTime() - t0) / Math.max(1, t1 - t0)) * (W - padL - 6);
     const y = (v) => padT + (H - padT - padB) * (1 - (v - lo) / (hi - lo));
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('');
@@ -985,12 +987,25 @@
     return `${s}</svg><div class="dt-sub">Sidste 24 timer · ${esc(unit)}</div>`;
   }
 
+  // Graf for alle talværdier (også egne enheder som Salt overvågning). Standard: første i GRAPH_CAPS, ellers første talværdi.
+  // Tryk på en række med et tal for at se dens historik.
+  const graphPick = new Map(); // enheds-id -> valgt capability
+  const graphable = (d) => Object.entries(d.capabilitiesObj || {})
+    .filter(([k, c]) => typeof c.value === 'number' && !PERCENT.has(k.split('.')[0]) && c.insights !== false).map(([k]) => k);
+  function graphCap(d) {
+    const all = graphable(d);
+    const picked = graphPick.get(d.id);
+    if (picked && all.includes(picked)) return picked;
+    return GRAPH_CAPS.find((k) => all.includes(k)) || all[0];
+  }
   function graphHtml(d) {
-    const cap = GRAPH_CAPS.find((k) => val(d, k) != null);
+    const cap = graphCap(d);
     if (!cap) return '';
     const key = `${d.id}/${cap}`;
     const g = graphCache.get(key);
-    const title = `<div class="dt-day-name">${CAP_NAMES[cap][0]} ${CAP_NAMES[cap][1]}</div>`;
+    const c0 = capOf(d, cap) || {};
+    const [ic, nm] = CAP_NAMES[cap] || CAP_NAMES[cap.split('.')[0]] || ['📈', c0.title || cap];
+    const title = `<div class="dt-day-name">${ic} ${esc(cap.includes('.') && c0.title ? c0.title : nm)}</div>`;
     if (!homeyDevices) return title + '<div class="dt-sub">Historik vises, når Homey er forbundet.</div>';
     if (!g || Date.now() - g.at > 5 * 60000) {
       if (!g || !g.loading) {
@@ -1002,7 +1017,7 @@
       }
       if (!g || (!g.values && !g.error)) return title + '<div class="dt-sub">Henter historik…</div>';
     }
-    if (g.error) return title + '<div class="dt-sub">Historik er ikke tilgængelig (API-nøglen skal have adgang til Insights).</div>';
+    if (g.error) return title + '<div class="dt-sub">Homey har ingen historik for denne måling.</div>';
     const unit = (capOf(d, cap) && capOf(d, cap).units) || '';
     return title + sparkline(Array.isArray(g.values) ? g.values : [], unit);
   }
@@ -1023,10 +1038,12 @@
     const zn = zoneName(d);
     const sub = [zn && `📍 ${esc(zn)}`, d.driverId || d.driverUri ? esc(String(d.driverId || '').split(':').pop() || '') : '', d.available === false ? `⚠️ Ikke tilgængelig${d.unavailableMessage ? `: ${esc(d.unavailableMessage)}` : ''}` : '✓ Tilgængelig', last ? `Opdateret ${esc(ago(last))}` : '']
       .filter(Boolean).join(' · ');
+    const graphs = homeyDevices ? graphable(d) : []; const gcap = graphCap(d);
     const rows = caps.map(([k, c]) => {
       const [icon, name] = CAP_NAMES[k] || CAP_NAMES[k.split('.')[0]] || ['•', c.title || k];
       const label = k.includes('.') && c.title ? c.title : name;
-      return `<div class="dv-row"><span>${icon}</span><span>${esc(label)}</span><b>${capValue(k.split('.')[0], c)}</b><small>${esc(ago(c.lastUpdated))}</small></div>`;
+      const g = graphs.includes(k) ? ` data-graph="${esc(k)}" role="button"${k === gcap ? ' aria-current="true"' : ''}` : '';
+      return `<div class="dv-row"${g}><span>${icon}</span><span>${esc(label)}</span><b>${capValue(k.split('.')[0], c)}</b><small>${esc(ago(c.lastUpdated))}</small></div>`;
     }).join('') + approxRow(d);
     $('#detailTitle').innerHTML = `<button type="button" class="dv-icon-btn" data-pick-icon title="Skift ikon">${iconOf(d)}</button> ${esc(d.name)}`;
     $('#detailBody').innerHTML = `<div class="dt-sub">${sub}</div>${controlsHtml(d)}<div class="dv-grid"><div class="dv-rows">${rows || '<div class="dt-sub">Ingen værdier.</div>'}</div><div class="dv-graph">${graphHtml(d)}</div></div>`;
@@ -1049,6 +1066,8 @@
   }
   $('#detailBody').addEventListener('click', (e) => {
     const d = openDevId && devicesNow()[openDevId]; if (!d) return;
+    const gr = e.target.closest('[data-graph]');
+    if (gr) { graphPick.set(d.id, gr.dataset.graph); renderDevice(); return; }
     if (e.target.closest('.dv-toggle')) { setOnOff(d, !val(d, 'onoff')).then(() => { renderDevice(); renderHome(); }); renderDevice(); return; }
     const t = e.target.closest('[data-temp]');
     if (t) {
