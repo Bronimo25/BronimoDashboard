@@ -1689,7 +1689,17 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sh-pane { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; }
 .sh-pane[hidden] { display: none; }
 .sh-pane::-webkit-scrollbar { display: none; }
-.ins-top > .energy { grid-template-columns: 1.4fr 1fr; }
+.ins-top { display: grid; grid-template-columns: 5fr 4fr 3fr; gap: 12px; flex: none; }
+.ins-top > .energy { display: contents; }
+.ins-side { min-width: 0; display: flex; }
+.ins-side:empty { display: none; }
+.ins-top:has(> .ins-side:empty) { grid-template-columns: 1.4fr 1fr; }
+.ins-side > .ins-tile { flex: 1; }
+/* Insight fylder skærmen uden at scrolle (Runes ønske 10. dec): rækkerne deler højden, og graferne vokser/skrumper med. */
+#insight { flex: 1 1 auto; grid-template-rows: minmax(17rem, 1.35fr); grid-auto-rows: minmax(14rem, 1fr); }
+.ins-top .use-list > :nth-child(n+4) { display: none; } /* top 3 her; "Alle enheder" viser resten */
+#insight .ins-chart { flex: 1 1 0; height: auto; min-height: 4.5rem; }
+#insight .ins-tile.t-salt, #insight .ins-tile.t-homey { grid-column: span 6; }
 .ins-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .ins-tile { background: var(--card-2); border-radius: var(--radius); padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 6px; grid-column: span 4; }
 .ins-tile[data-dev] { cursor: pointer; }
@@ -1772,7 +1782,10 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .sh-sub { order: 5; flex: 1 1 100%; margin: 4px 0 0; }
   .sh-sub .seg-btn { flex: 1; padding: 0 6px; }
   .card-home .card-head { flex-wrap: wrap; }
-  .ins-top > .energy { grid-template-columns: 1fr; }
+  .ins-top { grid-template-columns: 1fr; }
+  #insight { grid-template-rows: none; grid-auto-rows: auto; }
+  .ins-top .use-list > :nth-child(n+4) { display: grid; }
+  #insight .ins-chart { flex: none; height: calc(9rem * var(--scale)); }
   .ins-grid { grid-template-columns: 1fr; }
   .ins-grid > * { grid-column: 1 / -1 !important; }
   .ins-head { flex-wrap: wrap; }

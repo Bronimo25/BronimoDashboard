@@ -318,7 +318,9 @@
   }
 
   function insightHtml() {
-    return [tempTile(), plugsTile(), evTiles(), poolEnergyTile(false), waterTile(), saltTile(), batteryTile(), homeyTile()].join('');
+    // Batterierne står øverst ved siden af Strømpris og Forbrug (#insightSide), så fanen kan ses uden at scrolle på 27"-skærmen
+    const side = $('#insightSide');
+    return (side ? '' : batteryTile()) + [tempTile(), plugsTile(), evTiles(), poolEnergyTile(false), waterTile(), saltTile(), homeyTile()].join('');
   }
 
   /* ---------- Pool ---------- */
@@ -449,7 +451,9 @@
     if (sub === 'insight') {
       const el = $('#insight');
       el.innerHTML = cfgOk ? insightHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ for at se grafer.</div>';
-      drawCharts(el);
+      const side = $('#insightSide');
+      if (side) { side.innerHTML = cfgOk ? batteryTile() : ''; }
+      drawCharts($('#insightPane'));
     } else if (sub === 'pool') {
       const el = $('#pool');
       el.innerHTML = cfgOk ? poolHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ for at se poolen.</div>';
@@ -473,7 +477,11 @@
     const d = e.target.closest('#insight [data-dev], #pool [data-dev]');
     if (d && window.Dash.openDevice) window.Dash.openDevice(d.dataset.dev);
   });
-  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (sub !== 'devices') paint(); }, 200); });
+  // Graferne tegnes i deres faktiske størrelse: tegn igen, når pladsen ændrer sig (vindue, eller når Strømpris/Forbrug øverst får en ny højde)
+  let rz;
+  const redraw = () => { clearTimeout(rz); rz = setTimeout(() => { if (sub === 'insight') drawCharts($('#insightPane')); else if (sub === 'pool') drawCharts($('#pool')); }, 120); };
+  window.addEventListener('resize', redraw);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(redraw); ro.observe($('#insight')); ro.observe($('#pool')); }
   // Fanen Smarthome åbnes: tegn den valgte underfane (app.js kalder refreshHomey, som sender homey-updated)
   $('#tabs').addEventListener('click', () => setTimeout(() => { if (sub !== 'devices') render(); }, 0));
   setSub(sub);
