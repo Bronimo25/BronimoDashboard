@@ -128,6 +128,9 @@
   // Homey Energi: dagsrapport med forbrug i kWh for hele dagen og pr. time, inkl. anslået forbrug fra enheder
   // uden egen måling (watt angivet i enhedens indstillinger). date = 'YYYY-MM-DD' (lokal dato).
   const getEnergyDay = (cfg, date) => request(cfg, `/api/manager/energy/report/day?date=${encodeURIComponent(date)}`);
+  // Andre Homey Energi-kald, fx 'report/month?yearMonth=2026-12', 'price/electricity/dynamic?date=2026-12-10'
+  // og 'price/electricity/dynamic/user-costs' (brugerens tillægsformel).
+  const getEnergy = (cfg, path) => request(cfg, `/api/manager/energy/${path}`);
 
   // Kør et "Så"-kort fra en Homey-app direkte (uden at lave et flow), fx Roborock Cloud-appens "Rengør rum med en bestemt konfiguration".
   // Kortets præcise id varierer mellem Homey-versioner, så vi slår det op i listen over kort én gang. Kræver at API-nøglen har adgang til Flows.
@@ -154,5 +157,5 @@
     }
   }
 
-  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getEnergyDay, runAppAction };
+  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getEnergyDay, getEnergy, runAppAction };
 })();

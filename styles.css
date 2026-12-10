@@ -470,6 +470,21 @@ body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 
 /* Strøm */
 .energy { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; flex: none; }
+.use-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.use-seg .seg-btn { padding: 0 12px; min-height: calc(30px * var(--scale)); }
+.energy-col .use-seg { background: var(--card); padding: 4px; }
+.use-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.use-dev { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr auto auto; align-items: center; gap: 10px; padding: 4px 6px; border-radius: var(--radius-sm); cursor: pointer; font-size: .9rem; }
+.use-dev:hover { background: var(--card); }
+.use-dev.big { grid-template-columns: 2rem minmax(0, 1.6fr) 1fr auto auto; background: var(--card-2); padding: 10px 14px; font-size: 1.05rem; }
+.use-rank { color: var(--muted); font-weight: 700; text-align: right; }
+.use-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.use-name small { color: var(--muted); font-weight: 400; }
+.use-bar { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.use-bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.use-kwh { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.use-dev b { font-variant-numeric: tabular-nums; text-align: right; min-width: 4.5em; }
+.use-all { margin-top: 8px; align-self: flex-start; background: var(--card); }
 .energy-col { background: var(--card-2); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
 .energy-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 6px; }
 .energy-title span { color: var(--muted); font-weight: 400; font-size: 0.9rem; }

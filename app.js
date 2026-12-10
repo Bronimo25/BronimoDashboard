@@ -333,7 +333,8 @@
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
     html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm' : '')
       .replace('</div></div>', `</div>${lightsOn.length ? '<button type="button" class="power-btn" id="allLightsOff" aria-label="Sluk alt lys" title="Sluk alt lys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>' : lightsUndo ? '<button type="button" class="pill-btn undo-btn" id="lightsUndo">↶ Fortryd</button>' : ''}</div>`);
-    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag${mainMeters(devs).length || energyDay ? '' : ' (målte enheder)'}` : '');
+    const dayRep = window.Energy && window.Energy.report && window.Energy.report('day');
+    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh${dayRep ? ` · ${fmt(dayRep.kr, 2)} kr` : ''} i dag${mainMeters(devs).length || energyDay ? '' : ' (målte enheder)'}` : '');
     if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', [outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '', src.label ? `inde: ${src.label}` : ''].filter(Boolean).join(' · '));
     html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn' : 'ok');
     if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '');
@@ -455,6 +456,7 @@
         window.Energy.recordPower(powerNow(devs));
       }
       await refreshEnergyDay();
+      if (window.Energy && window.Energy.refreshReports) await window.Energy.refreshReports();
       cardStatus('homey', 'ok');
     } catch (e) {
       homeyError = e.message;
@@ -1114,6 +1116,13 @@
     return title + sparkline(vals, unit);
   }
 
+  // Forbrug og pris fra Homey Energi (i dag og denne måned)
+  function useRow(d) {
+    const u = window.Energy && window.Energy.deviceUse ? window.Energy.deviceUse(d.id) : null;
+    if (!u || (!u.day && !u.month) || (!(u.day && u.day.kwh) && !(u.month && u.month.kwh))) return '';
+    const f = (x) => (x ? `${fmt(x.kwh, x.kwh < 10 ? 2 : 1)} kWh · ${fmt(x.kr, 2)} kr` : '–');
+    return `<div class="dv-row"><span>💰</span><span>Forbrug i dag</span><b>${f(u.day)}</b><small>Denne måned: ${f(u.month)}</small></div>`;
+  }
   function approxRow(d) {
     const w = approxPower(d);
     if (w == null) return '';
@@ -1139,10 +1148,12 @@
       const label = k.includes('.') && c.title ? c.title : name;
       const g = graphs.includes(k) ? ` data-graph="${esc(k)}" role="button"${k === gcap ? ' aria-current="true"' : ''}` : '';
       return `<div class="dv-row"${g}><span>${icon}</span><span>${esc(label)}</span><b>${capValue(k.split('.')[0], c)}</b><small>${esc(ago(c.lastUpdated))}</small></div>`;
-    }).join('') + approxRow(d);
+    }).join('') + approxRow(d) + useRow(d);
     $('#detailTitle').innerHTML = `<button type="button" class="dv-icon-btn" data-pick-icon title="Skift ikon">${iconOf(d)}</button> ${esc(d.name)}`;
     $('#detailBody').innerHTML = `<div class="dt-sub">${sub}</div>${controlsHtml(d)}<div class="dv-grid"><div class="dv-rows">${rows || '<div class="dt-sub">Ingen værdier.</div>'}</div><div class="dv-graph">${graphHtml(d)}</div></div>`;
   }
+  window.Dash.openDevice = (id) => openDevice(id);
+  window.Dash.homeyCfg = () => homeyCfg;
   function openDevice(id) {
     openDevId = id;
     detail('', '');
