@@ -240,7 +240,14 @@
   function approxPower(d) {
     if (val(d, 'measure_power') != null) return null;
     const a = (d.energyObj && d.energyObj.approximation) || (d.energy && d.energy.approximation);
-    if (!a) return null;
+    // Nyere Homey: watt står i indstillingerne (energy_value_on/off/constant), og Homey lægger den aktuelle
+    // anslåede effekt i energyObj.W (regnet med lysstyrke). Brug den, når der ikke er en approximation.
+    if (!a) {
+      const w = num(d.energyObj && d.energyObj.W);
+      const st = d.settings || {};
+      if (w != null && (st.energy_value_on != null || st.energy_value_constant != null || st.energy_value_off != null)) return w;
+      return null;
+    }
     if (num(a.usageConstant) != null) return num(a.usageConstant);
     const on = val(d, 'onoff');
     if (on == null) return null;
@@ -264,7 +271,29 @@
   // Energi i dag: meter_power (kWh) er en tæller for hele enhedens levetid. Vi gemmer derfor hver
   // enheds målerstand første gang, den ses i dag, og lægger kun forbruget siden da sammen.
   // (Før blev summen af alle målere gemt én gang; kom en enhed med senere, talte hele dens levetid med.)
+  // Homeys egen dagsrapport (Homey Energi) tæller også anslået forbrug med. Hentes højst hvert 5. minut.
+  let energyDay = null; // { day, at, kwh, hours: { [time]: kWh } }
+  const localDate = (dt = new Date()) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  async function refreshEnergyDay() {
+    const day = localDate();
+    if (energyDay && energyDay.day === day && Date.now() - energyDay.at < 5 * 60000) return;
+    try {
+      const r = await Homey.getEnergyDay(homeyCfg, day);
+      const el = (r && r.electricity) || {};
+      const hours = {};
+      Object.entries(r.subReports || {}).forEach(([iso, sub]) => {
+        const v = sub && sub.electricity && sub.electricity.consumedPeriod;
+        if (v != null && isFinite(v)) hours[new Date(iso).getHours()] = Number(v);
+      });
+      energyDay = el.consumedPeriod != null ? { day, at: Date.now(), kwh: Number(el.consumedPeriod), hours } : null;
+    } catch (e) {
+      energyDay = energyDay && energyDay.day === day ? { ...energyDay, at: Date.now() } : null; // prøv igen om 5 min
+    }
+    if (window.Energy && window.Energy.setDayReport) window.Energy.setDayReport(energyDay);
+  }
+
   function energyToday(devs) {
+    if (energyDay && energyDay.day === localDate()) return energyDay.kwh;
     const main = mainMeters(devs).filter((d) => meterOf(d) != null);
     const meters = main.length ? main : devs.filter((d) => meterOf(d) != null);
     if (!meters.length) return null;
@@ -304,7 +333,7 @@
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
     html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm' : '')
       .replace('</div></div>', `</div>${lightsOn.length ? '<button type="button" class="power-btn" id="allLightsOff" aria-label="Sluk alt lys" title="Sluk alt lys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>' : lightsUndo ? '<button type="button" class="pill-btn undo-btn" id="lightsUndo">↶ Fortryd</button>' : ''}</div>`);
-    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag${mainMeters(devs).length ? '' : ' (målte enheder)'}` : '');
+    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh i dag${mainMeters(devs).length || energyDay ? '' : ' (målte enheder)'}` : '');
     if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', [outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '', src.label ? `inde: ${src.label}` : ''].filter(Boolean).join(' · '));
     html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn' : 'ok');
     if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '');
@@ -425,6 +454,7 @@
       if (window.Energy && devs.some(hasPower)) {
         window.Energy.recordPower(powerNow(devs));
       }
+      await refreshEnergyDay();
       cardStatus('homey', 'ok');
     } catch (e) {
       homeyError = e.message;
@@ -952,20 +982,28 @@
   let openDevId = null;
   const graphCache = new Map(); // `${id}/${cap}/${range}` -> {at, values} eller {at, error}
   // Tidshorisont for enhedsgrafer (Homey Insights-opløsninger). Valget huskes på skærmen.
-  const RANGES = [['last6Hours', '6 t', 6], ['last24Hours', '24 t', 24], ['last7Days', '7 d', 168], ['last31Days', '31 d', 744], ['last3Months', '3 mdr', 2160], ['last2Years', '2 år', 17520]];
+  // [id, knap, timer, Homey-opløsninger]. Homeys lastYear/last2Years er hele kalenderår (uden i år), så 1 år og 2 år
+  // hentes som de tidligere år + thisYear, lægges sammen og skæres til de sidste 12/24 måneder.
+  const RANGES = [['last6Hours', '6 t', 6], ['last24Hours', '24 t', 24], ['last7Days', '7 d', 168], ['last31Days', '31 d', 744],
+    ['last3Months', '3 mdr', 2190], ['last6Months', '6 mdr', 4380], ['last1Year', '1 år', 8760, ['lastYear', 'thisYear']], ['last2Years', '2 år', 17520, ['last2Years', 'thisYear']]];
   let graphRange = localStorage.getItem('bronimo.homey.graphRange') || 'last24Hours';
   if (!RANGES.some((r) => r[0] === graphRange)) graphRange = 'last24Hours';
   const rangeOf = () => RANGES.find((r) => r[0] === graphRange);
-  const rangeText = () => { const r = rangeOf(); return r[2] <= 24 ? `Sidste ${r[2]} timer` : r[2] <= 744 ? `Sidste ${r[2] / 24} dage` : r[2] <= 2160 ? 'Sidste 3 måneder' : 'Sidste 2 år'; };
+  const rangeText = () => { const r = rangeOf(); return r[2] <= 24 ? `Sidste ${r[2]} timer` : r[2] <= 744 ? `Sidste ${r[2] / 24} dage` : r[2] <= 4380 ? `Sidste ${Math.round(r[2] / 730)} måneder` : r[2] <= 8760 ? 'Sidste år' : 'Sidste 2 år'; };
   function tickLabel(t, spanMs) {
     const dt = new Date(t);
     if (spanMs <= 36 * 3600000) return `${dt.getHours()}:${String(dt.getMinutes()).padStart(2, '0')}`;
-    if (spanMs <= 100 * 86400000) return dt.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
-    return dt.toLocaleDateString(LOCALE, { month: 'short', year: '2-digit' });
+    if (spanMs <= 45 * 86400000) return dt.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+    if (spanMs <= 120 * 86400000) return dt.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+    return dt.toLocaleDateString(LOCALE, { month: 'short', year: 'numeric' });
   }
   function ticks(x, t0, t1, H) {
     let s = '';
-    for (let i = 0; i <= 4; i++) { const t = t0 + ((t1 - t0) * i) / 4; s += `<text x="${x(t)}" y="${H - 6}" class="axis" text-anchor="${i === 4 ? 'end' : i === 0 ? 'start' : 'middle'}">${tickLabel(t, t1 - t0)}</text>`; }
+    for (let i = 0; i <= 4; i++) {
+      let t = t0 + ((t1 - t0) * i) / 4;
+      if (t1 - t0 <= 36 * 3600000 && t1 - t0 > 3 * 3600000) { t = Math.round(t / 3600000) * 3600000; if (t < t0 || t > t1) continue; } // hele timer
+      s += `<text x="${x(t)}" y="${H - 6}" class="axis" text-anchor="${i === 4 ? 'end' : i === 0 ? 'start' : 'middle'}">${tickLabel(t, t1 - t0)}</text>`;
+    }
     return s;
   }
 
@@ -1033,7 +1071,8 @@
   // Tryk på en række for at se dens historik.
   const graphPick = new Map(); // enheds-id -> valgt capability
   const graphable = (d) => Object.entries(d.capabilitiesObj || {})
-    .filter(([k, c]) => !k.startsWith('button') && ['number', 'boolean'].includes(c.type || typeof c.value) && c.insights !== false).map(([k]) => k);
+    .filter(([k, c]) => !k.startsWith('button') && ['number', 'boolean'].includes(c.type || typeof c.value) && c.insights !== false).map(([k]) => k)
+    .concat(approxPower(d) != null && !capOf(d, 'measure_power') ? ['measure_power'] : []); // anslået effekt logges som energy_power
   function graphCap(d) {
     const all = graphable(d);
     const picked = graphPick.get(d.id);
@@ -1053,27 +1092,37 @@
     if (!g || Date.now() - g.at > 5 * 60000) {
       if (!g || !g.loading) {
         graphCache.set(key, { ...(g || {}), loading: true, at: g ? g.at : 0 });
-        Homey.getInsights(homeyCfg, d.id, cap, graphRange)
-          .then((r) => graphCache.set(key, { at: Date.now(), values: (r && (r.values || r)) || [] }))
+        const res = rangeOf()[3] || [graphRange];
+        Promise.all(res.map((r) => Homey.getInsights(homeyCfg, d.id, cap, r)))
+          .then((rs) => {
+            const seen = new Set();
+            const values = rs.flatMap((r) => (r && (r.values || r)) || []).filter((p) => p && !seen.has(p.t) && seen.add(p.t))
+              .sort((a, b) => new Date(a.t) - new Date(b.t));
+            graphCache.set(key, { at: Date.now(), values });
+          })
           .catch((e) => graphCache.set(key, { at: Date.now(), error: e.message }))
           .finally(() => { if (openDevId === d.id) renderDevice(); });
       }
       if (!g || (!g.values && !g.error)) return title + '<div class="dt-sub">Henter historik…</div>';
     }
     if (g.error) return title + '<div class="dt-sub">Homey har ingen historik for denne måling.</div>';
-    const vals = Array.isArray(g.values) ? g.values : [];
+    let vals = Array.isArray(g.values) ? g.values : [];
+    if (rangeOf()[3] && (c0.type || typeof c0.value) !== 'boolean') { const from = Date.now() - rangeOf()[2] * 3600000; vals = vals.filter((p) => new Date(p.t).getTime() >= from); }
     if ((c0.type || typeof c0.value) === 'boolean') return title + boolChart(vals, cap.split('.')[0]);
     if (PERCENT.has(cap.split('.')[0])) return title + sparkline(vals.map((p) => ({ ...p, v: p.v == null ? null : p.v * 100 })), '%');
-    const unit = c0.units || (cap.startsWith('measure_battery') ? '%' : '');
+    const unit = c0.units || (cap.startsWith('measure_battery') ? '%' : cap === 'measure_power' ? 'W' : '');
     return title + sparkline(vals, unit);
   }
 
   function approxRow(d) {
     const w = approxPower(d);
     if (w == null) return '';
-    const a = (d.energyObj && d.energyObj.approximation) || (d.energy && d.energy.approximation) || {};
+    const st = d.settings || {};
+    const a = (d.energyObj && d.energyObj.approximation) || (d.energy && d.energy.approximation)
+      || { usageConstant: st.energy_value_constant, usageOn: st.energy_value_on, usageOff: st.energy_value_off };
     const how = num(a.usageConstant) != null ? `konstant ${fmt(num(a.usageConstant), 0)} W` : `${fmt(num(a.usageOn) || 0, 0)} W tændt${num(a.usageOff) ? `, ${fmt(num(a.usageOff), 1)} W slukket` : ''}`;
-    return `<div class="dv-row"><span>⚡</span><span>Anslået effekt</span><b>≈${fmt(w, w < 10 ? 1 : 0)} W</b><small>${esc(how)} (angivet i Homey)</small></div>`;
+    const g = openDevId === d.id && graphCap(d) === 'measure_power' ? ' aria-current="true"' : '';
+    return `<div class="dv-row" data-graph="measure_power" role="button"${g}><span>⚡</span><span>Anslået effekt</span><b>≈${fmt(w, w < 10 ? 1 : 0)} W</b><small>${esc(how)} (angivet i Homey)</small></div>`;
   }
   function renderDevice() {
     const d = devicesNow()[openDevId];
