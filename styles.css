@@ -1387,6 +1387,19 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .yt-sec { margin-top: 10px; font-size: .95rem; font-weight: 700; color: var(--muted); }
 .yt-sec.late { color: var(--red); }
 .yt-next { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Årshjulets farver (✏️ Rediger → Farver) */
+.yc-head { margin: 14px 0 6px; font-size: 1.05rem; }
+.yc { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: var(--card-2); }
+.yc-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 8px; }
+.yc-preset { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border-radius: var(--radius-sm); background: var(--card); border: 2px solid transparent; color: var(--text); font-size: .9rem; }
+.yc-preset.on { border-color: var(--accent); }
+.yc-dots { display: grid; grid-template-columns: repeat(4, 1fr); height: 1.4rem; border-radius: 8px; overflow: hidden; }
+.yc-row .swatches { gap: 6px; }
+.yc-row .sw { width: calc(34px * var(--scale)); height: calc(34px * var(--scale)); }
+.yc-row .sw.on { box-shadow: inset 0 0 0 1px rgba(0,0,0,.15), 0 0 0 3px var(--card-2), 0 0 0 5px var(--accent); }
+.yc-q { flex: none; width: 5.5rem; padding: 6px 0; border-radius: 10px; text-align: center; font-weight: 750; font-size: .9rem; }
+.yc-foot { display: flex; align-items: center; gap: 10px; min-height: 2.4rem; }
+.yc-foot .pill-btn { margin-left: auto; }
 .yt-chip { padding: 4px 12px; border-radius: 999px; background: var(--card-2); color: var(--muted); font-size: .9rem; font-weight: 600; }
 .yr-row { box-shadow: inset 5px 0 0 var(--c); }
 .settings .yr-note { flex: 2; min-width: 16rem; font-size: 1rem; }

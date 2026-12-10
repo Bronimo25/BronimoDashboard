@@ -7,8 +7,23 @@
   const sb = () => window.sb;
   const MONTHS = ['Januar', 'Februar', 'Marts', 'April', 'Maj', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'December'];
   const MON_SHORT = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-  // Farver pr. kvartal som i Excel-årshjulet: lyseblå, grøn, orange, mørkeblå
-  const QCOL = ['#1593d0', '#23843f', '#e5702c', '#1d5b84'];
+  // Farver pr. kvartal. Standard som i Excel-årshjulet: lyseblå, grøn, orange, mørkeblå.
+  // Kan ændres under ✏️ Rediger → Farver. Gemmes i aarshjul_settings (fælles for alle skærme)
+  // og i localStorage, så de også virker før tabellen findes.
+  const DEFAULT_COLS = ['#1593d0', '#23843f', '#e5702c', '#1d5b84'];
+  const COL_PRESETS = [
+    ['Standard', DEFAULT_COLS],
+    ['Årstider', ['#5b8fd6', '#3f9e4d', '#e0a526', '#c4572c']],
+    ['Pastel', ['#7fb8e6', '#8cc98f', '#f2b279', '#a99ad9']],
+    ['Dæmpet', ['#4f7a94', '#6b8f5e', '#b5835a', '#6c6a8c']],
+    ['Klar', ['#0a84ff', '#30b04f', '#ff9f0a', '#bf5af2']],
+    ['Mørk', ['#1d4f7a', '#1f5e3a', '#9a4a1e', '#3d2f6b']],
+  ];
+  const COL_SWATCHES = ['#1593d0', '#0a84ff', '#5b8fd6', '#7fb8e6', '#1d5b84', '#1d4f7a', '#23843f', '#30b04f', '#3f9e4d', '#8cc98f', '#0f8b8d', '#e5702c', '#ff9f0a', '#e0a526', '#f2b279', '#c4572c', '#d9445a', '#e86fa0', '#bf5af2', '#a99ad9', '#6c6a8c', '#5f6b7a'];
+  const COL_KEY = 'bronimo.aarshjul.colors';
+  const validCols = (c) => Array.isArray(c) && c.length === 4 && c.every((x) => /^#[0-9a-f]{6}$/i.test(x));
+  let QCOL = (() => { try { const c = JSON.parse(localStorage.getItem(COL_KEY)); return validCols(c) ? c : [...DEFAULT_COLS]; } catch (_) { return [...DEFAULT_COLS]; } })();
+  let colsShared = false; // aarshjul_settings findes
   const EMOJIS = ['🔧', '🛠️', '🪛', '🔨', '🧰', '☕', '💧', '🚿', '🌬️', '🛢️', '🚲', '☀️', '🤖', '✂️', '🪟', '🚪', '🐀', '🧽', '🧱', '❄️', '🔥', '🌡️', '🏠', '🏡', '🌳', '🌱', '🍂', '🌷', '🪴', '🧹', '🗑️', '🚗', '🛞', '🔋', '💡', '🔌', '🧯', '🚨', '🪜', '🎨', '🧼', '🧺', '📋', '💰', '🧾', '🎄', '🐾', '🏊'];
   // Bruges kun indtil tabellerne findes, så hjulet kan ses med det samme
   const SEED = [
@@ -39,10 +54,13 @@
   const addMonths = (y, m, n) => { const i = y * 12 + (m - 1) + n; return [Math.floor(i / 12), (i % 12) + 1]; };
 
   async function load() {
-    const [t, d] = await Promise.all([
+    const [t, d, st] = await Promise.all([
       sb().from('aarshjul_tasks').select('*').order('position'),
       sb().from('aarshjul_done').select('*'),
+      sb().from('aarshjul_settings').select('colors').eq('id', 1).maybeSingle(),
     ]);
+    colsShared = !st.error;
+    if (!st.error && st.data && validCols(st.data.colors)) setCols(st.data.colors, false);
     const err = t.error || d.error;
     if (err) {
       if (/aarshjul|relation|schema cache/i.test(err.message || '')) { demo = true; tasks = SEED; done = []; status = ''; }
@@ -80,6 +98,13 @@
     const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * w));
     return `rgb(${c.join(',')})`;
   };
+  const lum = (hex) => { // relativ luminans 0..1
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  // Hvid tekst på mørke farver, mørk tekst på lyse (så egne lyse farver stadig kan læses)
+  const ink = (hex) => (lum(hex) > 0.36 ? '#1f2937' : '#fff');
   // Ombryd en opgavetitel, så den passer radialt i et smalt felt
   function fitLabel(text, len, width) {
     const words = text.replace(/\//g, '/ ').split(/\s+/).filter(Boolean);
@@ -107,7 +132,7 @@
       const a1 = q * 90; const a2 = a1 + 90; const col = QCOL[q];
       body += `<path class="wq" d="${arc(R0, R1, a1, a2)}" fill="${dark(col, 0.12)}"/>`;
       defs += `<path id="wq${q}" d="${textArc((R0 + R1) / 2, a1 + 2, a2 - 2)}"/>`;
-      labels += `<text class="wl wl-q"><textPath href="#wq${q}" startOffset="50%">${q + 1}. kvartal</textPath></text>`;
+      labels += `<text class="wl wl-q" style="fill:${ink(col)}"><textPath href="#wq${q}" startOffset="50%">${q + 1}. kvartal</textPath></text>`;
     }
     for (let m = 1; m <= 12; m++) {
       const q = Math.floor((m - 1) / 3); const col = QCOL[q];
@@ -116,7 +141,7 @@
       const list = monthTasks(y, m);
       let g = `<path class="wm" data-month="${m}" d="${arc(R1, R2, a1, a2)}" fill="${col}"/>`;
       defs += `<path id="wm${m}" d="${textArc((R1 + R2) / 2, a1 + 1, a2 - 1)}"/>`;
-      g += `<text class="wl wl-m"><textPath href="#wm${m}" startOffset="50%">${MONTHS[m - 1]}</textPath></text>`;
+      g += `<text class="wl wl-m" style="fill:${ink(col)}"><textPath href="#wm${m}" startOffset="50%">${MONTHS[m - 1]}</textPath></text>`;
       if (!list.length) g += `<path class="wt empty" data-month="${m}" d="${arc(R2, R3, a1, a2)}" fill="${mix(col, 0.82)}"/>`;
       const step = 30 / Math.max(1, list.length);
       list.forEach((t, i) => {
@@ -129,7 +154,7 @@
         const r = (R2 + R3) / 2; const [x, yy] = pt(r, mid);
         const rot = mid < 180 ? mid - 90 : mid + 90;
         const off = ((lines.length - 1) * size * 1.12) / 2;
-        g += `<text class="wl wl-t${isDone ? ' done' : ''}" style="font-size:${size}px${isDone ? `;fill:${dark(col, 0.25)}` : ''}" transform="translate(${f(x)} ${f(yy)}) rotate(${f(rot)})">${
+        g += `<text class="wl wl-t${isDone ? ' done' : ''}" style="font-size:${size}px;fill:${isDone ? (lum(col) > 0.36 ? dark(col, 0.55) : dark(col, 0.25)) : ink(col)}" transform="translate(${f(x)} ${f(yy)}) rotate(${f(rot)})">${
           lines.map((l, n) => `<tspan x="0" y="${f(n * size * 1.12 - off)}">${esc(l)}</tspan>`).join('')}</text>`;
         if (late) { const [lx, ly] = pt(R3 - 12, mid); g += `<circle class="wlate" cx="${f(lx)}" cy="${f(ly)}" r="7"/>`; }
       });
@@ -240,7 +265,58 @@
   const INTERVALS = [[1, 'Hvert år'], [2, 'Hvert 2. år'], [3, 'Hvert 3. år'], [5, 'Hvert 5. år'], [0, 'Kun én gang']];
   const PRESETS = [['m1', 'Én gang om året'], ['m2', 'Hvert halve år'], ['m4', 'Hvert kvartal'], ['m12', 'Hver måned']];
   const sorted = () => [...tasks].sort((a, b) => (Math.min(...a.months) - Math.min(...b.months)) || a.position - b.position);
+  function setCols(c, store = true) {
+    QCOL = [...c];
+    try {
+      if (c.every((x, i) => x.toLowerCase() === DEFAULT_COLS[i])) localStorage.removeItem(COL_KEY);
+      else localStorage.setItem(COL_KEY, JSON.stringify(c));
+    } catch (_) { /* ignorer */ }
+    if (store) saveCols();
+  }
+  let colTimer = null;
+  function saveCols() {
+    if (demo || !colsShared) return;
+    clearTimeout(colTimer);
+    colTimer = setTimeout(async () => {
+      const { error } = await sb().from('aarshjul_settings').upsert({ id: 1, colors: QCOL, updated_at: new Date().toISOString() });
+      if (error) $('#yearEditMsg').textContent = `Kunne ikke gemme farverne: ${error.message}`;
+    }, 400);
+  }
+  const sameCols = (a, b) => a.every((x, i) => x.toLowerCase() === b[i].toLowerCase());
+  function renderColors() {
+    const el = $('#yearColors'); if (!el) return;
+    let html = `<div class="yc-presets">${COL_PRESETS.map(([name, c], i) => `<button type="button" class="yc-preset${sameCols(c, QCOL) ? ' on' : ''}" data-cp="${i}"><span class="yc-dots">${c.map((x) => `<i style="background:${x}"></i>`).join('')}</span><b>${name}</b></button>`).join('')}</div>`;
+    html += QCOL.map((val, q) => {
+      const custom = !COL_SWATCHES.includes(val.toLowerCase());
+      return `<div class="theme-row yc-row"><span class="yc-q" style="background:${val};color:${ink(val)}">${q + 1}. kvt.</span><div class="swatches">${
+        COL_SWATCHES.map((c) => `<button type="button" class="sw${c === val.toLowerCase() ? ' on' : ''}" data-q="${q}" data-c="${c}" style="--sw:${c}" aria-label="${c}"></button>`).join('')
+      }<label class="sw sw-custom${custom ? ' on' : ''}" style="--sw:${custom ? val : 'transparent'}" title="Egen farve"><span>${custom ? '' : '＋'}</span><input type="color" data-q="${q}" value="${val}" aria-label="Egen farve til ${q + 1}. kvartal"></label></div></div>`;
+    }).join('');
+    html += `<div class="yc-foot"><span class="hint">${colsShared ? 'Farverne gælder på alle skærme.' : 'Farverne gemmes kun på denne skærm, indtil tabellen til dem er oprettet.'}</span>${
+      sameCols(QCOL, DEFAULT_COLS) ? '' : '<button type="button" class="pill-btn" data-cr="1">Nulstil farver</button>'}</div>`;
+    el.innerHTML = html;
+  }
+  $('#yearColors').addEventListener('click', (e) => {
+    const p = e.target.closest('[data-cp]'); const s = e.target.closest('button.sw'); const r = e.target.closest('[data-cr]');
+    let c = null;
+    if (p) c = COL_PRESETS[Number(p.dataset.cp)][1];
+    else if (s) { c = [...QCOL]; c[Number(s.dataset.q)] = s.dataset.c; }
+    else if (r) c = DEFAULT_COLS;
+    if (c) { setCols(c); render(); renderColors(); renderEditor(); }
+  });
+  // Egen farve: følg med live mens man trækker, gem når man slipper
+  $('#yearColors').addEventListener('input', (e) => {
+    if (e.target.type !== 'color') return;
+    QCOL[Number(e.target.dataset.q)] = e.target.value; render();
+  });
+  $('#yearColors').addEventListener('change', (e) => {
+    if (e.target.type !== 'color') return;
+    const c = [...QCOL]; c[Number(e.target.dataset.q)] = e.target.value;
+    setCols(c); render(); renderColors(); renderEditor();
+  });
+
   function renderEditor() {
+    renderColors();
     let html = '';
     if (demo) html += '<p class="hint">Tabellerne til årshjulet er ikke oprettet i Supabase endnu. Når de er det, kan opgaverne rettes her og gemmes for alle skærme.</p>';
     html += sorted().map((t) => {
@@ -320,6 +396,7 @@
     sb().channel('dashboard-aarshjul')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'aarshjul_tasks' }, reload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'aarshjul_done' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'aarshjul_settings' }, reload)
       .subscribe((s) => { if (s === 'SUBSCRIBED' && loaded) load(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
     // Ny måned: hjulet og listen følger med
