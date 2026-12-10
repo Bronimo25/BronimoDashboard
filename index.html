@@ -117,13 +117,18 @@
     <section class="card card-home" aria-labelledby="h-home">
       <div class="card-head">
         <h2 id="h-home">💡 Smarthome</h2>
+        <div class="seg sh-sub" id="shSub" role="tablist">
+          <button type="button" class="seg-btn active" data-sub="devices">💡 Smarthome</button>
+          <button type="button" class="seg-btn" data-sub="insight">📊 Insight</button>
+          <button type="button" class="seg-btn" data-sub="pool">🏊 Pool</button>
+        </div>
         <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
         <button type="button" class="pill-btn icon-edit-btn" id="layoutEdit">✏️ Rediger</button>
         <button type="button" class="pill-btn icon-edit-btn" id="iconEdit">🎨 Ikoner</button>
       </div>
       <div class="stats" id="homeOverview"></div>
-      <div class="sh-top"><div class="energy" id="energy"></div><div class="robot-slot" id="robotSlot"></div></div>
+      <div class="sh-top"><div class="robot-slot" id="robotSlot"></div></div>
       <div class="icon-bar" id="iconBar" hidden>
         <span class="ib-text" id="iconBarText">Tryk på de enheder, der skal have nyt ikon</span>
         <button type="button" class="pill-btn" data-ib="all">Vælg alle</button>
@@ -139,6 +144,12 @@
       </div>
       <div class="card-body sh-sections" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
+      <!-- Underfanerne Insight og Pool (insight.js). Strømpris og Forbrug (#energy, energy.js) står øverst på Insight. -->
+      <div class="sh-pane" id="insightPane" hidden>
+        <div class="ins-top"><div class="energy" id="energy"></div></div>
+        <div class="ins-grid" id="insight"></div>
+      </div>
+      <div class="sh-pane" id="poolPane" hidden><div class="ins-grid pool-grid" id="pool"></div></div>
     </section>
 
     <section class="card card-wheel" aria-labelledby="h-wheel">
@@ -455,6 +466,7 @@
   <script src="calendar.js"></script>
   <script src="shopping.js"></script>
   <script src="energy.js"></script>
+  <script src="insight.js"></script>
   <script src="weather.js"></script>
   <script src="chores.js"></script>
   <script src="aarshjul.js"></script>

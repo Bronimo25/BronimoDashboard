@@ -467,6 +467,7 @@
     }
     if (!$('#settings').open) { renderHome(); if (window.Energy) window.Energy.render(); }
     if (openDevId) renderDevice();
+    window.dispatchEvent(new Event('homey-updated')); // Insight- og Pool-fanerne (insight.js)
   }
 
   async function setOnOff(d, next) {
@@ -1158,6 +1159,7 @@
   window.Dash.openDevice = (id) => openDevice(id);
   window.Dash.homeyCfg = () => homeyCfg;
   window.Dash.homeyDevices = () => homeyDevices;
+  window.Dash.homeyZones = () => homeyZones;
   function openDevice(id) {
     openDevId = id;
     detail('', '');

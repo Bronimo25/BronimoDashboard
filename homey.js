@@ -125,6 +125,10 @@
     return paths.reduce((p, path) => p.catch(() => request(cfg, `/api/manager/insights/log/${path}${q}`)), Promise.reject(new Error()));
   };
 
+  // Vilkårlig Insights-log, fx Homeys vejr (owner 'homey:manager:weather', id 'homey:manager:weather:temperature') eller CPU-temperatur.
+  const getLog = (cfg, ownerUri, logId, resolution = 'last24Hours') =>
+    request(cfg, `/api/manager/insights/log/${ownerUri}/${logId}/entry?resolution=${resolution}`);
+
   // Homey Energi: dagsrapport med forbrug i kWh for hele dagen og pr. time, inkl. anslået forbrug fra enheder
   // uden egen måling (watt angivet i enhedens indstillinger). date = 'YYYY-MM-DD' (lokal dato).
   const getEnergyDay = (cfg, date) => request(cfg, `/api/manager/energy/report/day?date=${encodeURIComponent(date)}`);
@@ -157,5 +161,5 @@
     }
   }
 
-  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getEnergyDay, getEnergy, runAppAction };
+  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getLog, getEnergyDay, getEnergy, runAppAction };
 })();
