@@ -19,7 +19,7 @@ alter publication supabase_realtime add table public.fluidra_schedule;
 -- Nøgle til cron-kaldet (ingen policies: kun service_role og cron kan læse den)
 create table if not exists public.fluidra_cron (
   id int primary key default 1 check (id = 1),
-  key text not null default encode(gen_random_bytes(24), 'hex')
+  key text not null default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')
 );
 alter table public.fluidra_cron enable row level security;
 insert into public.fluidra_cron (id) values (1) on conflict do nothing;
