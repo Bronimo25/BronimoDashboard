@@ -149,7 +149,7 @@
         <div class="ins-top"><div class="energy" id="energy"></div></div>
         <div class="ins-grid" id="insight"></div>
       </div>
-      <div class="sh-pane" id="poolPane" hidden><div class="ins-grid pool-grid" id="pool"></div></div>
+      <div class="sh-pane" id="poolPane" hidden><section class="ins-tile hp-tile" id="heatpump" hidden></section><div class="ins-grid pool-grid" id="pool"></div></div>
     </section>
 
     <section class="card card-wheel" aria-labelledby="h-wheel">
@@ -425,6 +425,19 @@
         <span class="hint" id="aulaSetStatus" style="flex:1">Henter status…</span>
         <button type="button" class="add-btn wide" id="aulaLogin" style="flex:none;white-space:nowrap">Log ind på Aula med MitID</button>
       </div>
+      <h3>Fluidra Pool (varmepumpe)</h3>
+      <p class="hint">Samme login som i Fluidra Pool-appen. Det gemmes krypteret i Supabase og kan ikke læses igen herfra. Fluidra har intet officielt API, så det kan holde op med at virke, hvis de ændrer appen.</p>
+      <label>Email
+        <input id="fluidraUser" type="text" inputmode="email" placeholder="navn@eksempel.dk" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </label>
+      <label>Adgangskode
+        <input id="fluidraPass" type="password" spellcheck="false" autocomplete="new-password">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="fluidraSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="fluidraClear">Fjern</button>
+      </div>
+      <div class="settings-status" id="fluidraMsg"></div>
       <h3>Homey Pro</h3>
       <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey (og Homeys egen cloud, hvis du er hjemmefra).</p>
       <label>IP-adresse på Homey
@@ -467,6 +480,7 @@
   <script src="shopping.js"></script>
   <script src="energy.js"></script>
   <script src="insight.js"></script>
+  <script src="fluidra.js"></script>
   <script src="weather.js"></script>
   <script src="chores.js"></script>
   <script src="aarshjul.js"></script>
