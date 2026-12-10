@@ -10,6 +10,10 @@
 //   POST { action:'save', email, password }            -> tester login og gemmer
 //   POST { action:'clear' }                            -> sletter oplysningerne
 //   POST { action:'set', device, what, value }         -> what: 'on' (bool) | 'preset' (0–6) | 'target' (°C)
+//   POST { action:'tick' } + header x-cron-key         -> pg_cron hvert 5. min: tidsplanen i fluidra_schedule
+//
+// Funktionen deployes med verify_jwt = false, fordi pg_cron ikke har et bruger-JWT: cron-kaldet
+// godkendes med nøglen i fluidra_cron, alle andre kald med is_allowed_user() på brugerens token.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
@@ -139,6 +143,62 @@ function decodeLg(comps: Record<string, Comp>) {
   };
 }
 
+async function writeComp(token: string, id: string, comp: number, value: number) {
+  return api(token, `/generic/devices/${encodeURIComponent(id)}/components/${comp}?deviceType=connected`, {
+    method: 'PUT', body: JSON.stringify({ desiredValue: value }),
+  });
+}
+
+// Klokken i Danmark lige nu: dato (YYYY-MM-DD), ISO-ugedag (1–7) og minutter efter midnat
+function localNow(at = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Copenhagen', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
+  }).formatToParts(at).map((p) => [p.type, p.value]));
+  const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(parts.weekday) + 1;
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, wd, min: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+const toMin = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const WINDOW = 30; // minutter: et skifte udføres kun lige efter tidspunktet, så en ny regel ikke fyrer for sent
+
+// pg_cron: tænd/sluk ved tidsplanens skift. Manuelle ændringer får lov at stå til næste skifte.
+async function tick() {
+  const creds = await credentials();
+  if (!creds) return { skipped: 'ikke sat op' };
+  const { data: rules, error } = await admin.from('fluidra_schedule').select('*').eq('enabled', true);
+  if (error) throw new Error('Kunne ikke læse tidsplanen');
+  const now = localNow();
+  const prevWd = now.wd === 1 ? 7 : now.wd - 1;
+  const due: { id: string; kind: 'start' | 'stop'; target: number | null }[] = [];
+  for (const r of rules || []) {
+    const days: number[] = r.days || [];
+    const s = toMin(r.start_time), e = toMin(r.stop_time);
+    const inWin = (t: number) => now.min >= t && now.min < t + WINDOW;
+    if (days.includes(now.wd) && inWin(s) && r.last_start !== now.date) due.push({ id: r.id, kind: 'start', target: r.target == null ? null : Number(r.target) });
+    // Slut før start = slukker næste dag (fx 22:00–06:00)
+    const stopDay = e > s ? days.includes(now.wd) : days.includes(prevWd);
+    if (stopDay && inWin(e) && r.last_stop !== now.date) due.push({ id: r.id, kind: 'stop', target: null });
+  }
+  if (!due.length) return { done: [] };
+  const token = await login(creds);
+  const devs = (await devices(token)) as { id: string; heatpump: unknown }[];
+  const hp = devs.find((d) => d.heatpump);
+  if (!hp) return { skipped: 'ingen varmepumpe' };
+  const done: string[] = [];
+  for (const d of due) {
+    if (d.kind === 'start') {
+      if (d.target != null && d.target >= 10 && d.target <= 40) await writeComp(token, hp.id, LG.target, Math.round(d.target * 10));
+      await writeComp(token, hp.id, LG.on, 1);
+      await admin.from('fluidra_schedule').update({ last_start: now.date }).eq('id', d.id);
+    } else {
+      await writeComp(token, hp.id, LG.on, 0);
+      await admin.from('fluidra_schedule').update({ last_stop: now.date }).eq('id', d.id);
+    }
+    done.push(d.kind);
+  }
+  cache = null;
+  return { done };
+}
+
 async function devices(token: string) {
   const pools = await api(token, '/generic/users/me/pools');
   const poolList: { id: string; name?: string }[] = Array.isArray(pools) ? pools : (pools && pools.pools) || [];
@@ -174,6 +234,14 @@ Deno.serve(async (req) => {
   const headers = { ...cors(req), 'Content-Type': 'application/json' };
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+
+  // pg_cron (tidsplanen) med nøglen fra fluidra_cron
+  const cronKey = req.headers.get('x-cron-key');
+  if (cronKey) {
+    const { data: k } = await admin.from('fluidra_cron').select('key').eq('id', 1).maybeSingle();
+    if (!k || !k.key || k.key !== cronKey) return reply({ error: 'Ingen adgang' }, 403);
+    try { return reply(await tick()); } catch (e) { return reply({ error: (e as Error).message }, 502); }
+  }
 
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') || '' } },
@@ -221,9 +289,7 @@ Deno.serve(async (req) => {
           comp = LG.target; value = Math.round(t * 10);
         } else return reply({ error: 'Ukendt handling' }, 400);
         const token = await login(creds);
-        const res = await api(token, `/generic/devices/${encodeURIComponent(id)}/components/${comp}?deviceType=connected`, {
-          method: 'PUT', body: JSON.stringify({ desiredValue: value }),
-        });
+        const res = await writeComp(token, id, comp, value);
         cache = null;
         return reply({ ok: true, component: comp, value, result: res });
       }
