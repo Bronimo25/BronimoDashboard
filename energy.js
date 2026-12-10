@@ -103,7 +103,17 @@
     b.sum += watts; b.n += 1; st.h[hr] = b;
     localStorage.setItem(USE_KEY, JSON.stringify(st));
   }
+  // Homeys dagsrapport (kWh pr. time, inkl. anslået forbrug). Bruges i stedet for egne målinger, når den findes.
+  let dayReport = null;
+  function setDayReport(r) { dayReport = r; }
+  const reportToday = () => {
+    const n = new Date();
+    const day = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    return dayReport && dayReport.day === day && Object.keys(dayReport.hours || {}).length ? dayReport : null;
+  };
   function usageToday() {
+    const rep = reportToday();
+    if (rep) return { ...rep.hours };
     let st;
     try { st = JSON.parse(localStorage.getItem(USE_KEY)); } catch { st = null; }
     if (!st || st.day !== new Date().toDateString()) return {};
@@ -267,7 +277,7 @@
     const usePts = Array.from({ length: 24 }, (_, h) => ({ v: use[h] || 0, label: `Kl. ${String(h).padStart(2, '0')}`, tick: h % 6 === 0 ? String(h) : '', h }));
     const total = usePts.reduce((s, p) => s + p.v, 0);
     const useHtml = Object.keys(use).length
-      ? `<div class="energy-facts"><div><span class="stat-label">Målt i dag</span><b>${fmt(total, 1)} kWh</b><span class="stat-sub">fra enheder med strømmåling</span></div></div>` +
+      ? `<div class="energy-facts"><div><span class="stat-label">Målt i dag</span><b>${fmt(total, 1)} kWh</b><span class="stat-sub">${reportToday() ? 'fra Homey Energi, inkl. anslået forbrug' : 'fra enheder med strømmåling'}</span></div></div>` +
         barChart(usePts, { unit: 'kWh', dec: 1, ariaLabel: 'Forbrug pr. time i dag', highlight: (p) => p.h === now.getHours() })
       : '<div class="cal-empty">Forbruget måles, når Homey er forbundet. Grafen fyldes op i løbet af dagen.</div>';
     const priceCol = `<div class="energy-col" data-more="prices"><div class="energy-title">Strømpris i dag og i morgen <span class="more-hint">›</span></div>${priceHtml}</div>`;
@@ -310,7 +320,7 @@
   on('priceVat', 'change', () => { cfg.vat = $('#priceVat').checked; saveSettings(); });
   on('settingsBtn', 'click', fillSettings);
 
-  window.Energy = { recordPower, render, loadPrices };
+  window.Energy = { recordPower, setDayReport, render, loadPrices };
   // Tryk på prisgrafen: alle priser i en tabel
   // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
   let detailDay = 0;
