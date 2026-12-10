@@ -1753,6 +1753,21 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .pool-dev span { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pool-dev small { color: var(--muted); }
 .pool-dev.on { background: #fff3d1; }
+/* Varmepumpen fra Fluidra (fluidra.js) øverst på Pool */
+.hp-tile { margin-bottom: 12px; }
+.hp-body { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(12rem, 1fr) 2.2fr; gap: 10px; align-items: stretch; }
+.hp-stat { background: var(--card); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; justify-content: center; }
+.hp-big { font-size: 1.9rem; font-weight: 750; line-height: 1.1; }
+.hp-target { display: flex; align-items: center; gap: 12px; }
+.hp-target .pill-btn { padding: 0 16px; font-size: 1.2rem; background: var(--card-2); }
+.hp-ctl { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+.hp-ctl .seg { width: 100%; } .hp-ctl .seg-btn { flex: 1; }
+.hp-ctl .seg-btn[disabled] { opacity: .4; }
+.hp-power { min-height: calc(40px * var(--scale)); border-radius: 999px; font-weight: 700; background: var(--card); color: var(--muted); }
+.hp-power.on { background: #fff1d6; color: #9a6200; }
+.hp-raw { font-size: .75rem; color: var(--muted); }
+.hp-raw summary { cursor: pointer; }
+.hp-raw div { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-family: ui-monospace, monospace; }
 @media (max-width: 768px) {
   .sh-sub { order: 5; flex: 1 1 100%; margin: 4px 0 0; }
   .sh-sub .seg-btn { flex: 1; padding: 0 6px; }
@@ -1763,4 +1778,6 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .ins-head { flex-wrap: wrap; }
   .ins-head h3 { white-space: normal; flex-basis: 100%; }
   .pool-gs { grid-template-columns: 1fr 1fr; }
+  .hp-body { grid-template-columns: 1fr 1fr; }
+  .hp-ctl { grid-column: 1 / -1; }
 }

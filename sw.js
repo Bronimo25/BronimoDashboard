@@ -1,6 +1,6 @@
 // Simpel service worker: netværk først, cache som fallback (skærmen kører videre hvis nettet driller).
-const CACHE = 'bronimo-home-v70';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'theme.js', 'config.js', 'homey.js', 'robot.js', 'auth.js', 'calendar.js', 'shopping.js', 'energy.js', 'insight.js', 'weather.js', 'chores.js', 'aarshjul.js', 'skole.js', 'protect.js', 'goals.js', 'kb.js', 'emoji.js', 'emoji-picker.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/stores/rema1000.dk.png', 'icons/stores/netto.dk.png', 'icons/stores/superbrugsen.dk.png', 'icons/stores/lidl.dk.png', 'icons/stores/foetex.dk.png', 'icons/stores/bilka.dk.png', 'icons/stores/jysk.dk.png', 'icons/stores/harald-nyborg.dk.png'];
+const CACHE = 'bronimo-home-v71';
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'theme.js', 'config.js', 'homey.js', 'robot.js', 'auth.js', 'calendar.js', 'shopping.js', 'energy.js', 'insight.js', 'fluidra.js', 'weather.js', 'chores.js', 'aarshjul.js', 'skole.js', 'protect.js', 'goals.js', 'kb.js', 'emoji.js', 'emoji-picker.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/stores/rema1000.dk.png', 'icons/stores/netto.dk.png', 'icons/stores/superbrugsen.dk.png', 'icons/stores/lidl.dk.png', 'icons/stores/foetex.dk.png', 'icons/stores/bilka.dk.png', 'icons/stores/jysk.dk.png', 'icons/stores/harald-nyborg.dk.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
