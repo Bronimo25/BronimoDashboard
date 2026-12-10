@@ -457,6 +457,7 @@
     } else if (sub === 'pool') {
       const el = $('#pool');
       el.innerHTML = cfgOk ? poolHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ for at se poolen.</div>';
+      if (window.Fluidra) window.Fluidra.mount(); // varmepumpekortet (fluidra.js) først i gitteret
       drawCharts(el);
     }
   }

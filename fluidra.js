@@ -4,8 +4,11 @@
 (() => {
   'use strict';
   const { $, esc, LOCALE } = window.Dash;
-  const tileEl = $('#heatpump');
-  if (!tileEl) return; // ældre index.html i cachen
+  // Kortet bor i Pool-gitteret (#pool), som insight.js tegner forfra; mount() sætter det ind igen øverst.
+  const tileEl = document.createElement('section');
+  tileEl.id = 'heatpump'; tileEl.className = 'ins-tile hp-tile'; tileEl.hidden = true;
+  function mount() { const g = $('#pool'); if (g && g.firstChild !== tileEl) g.prepend(tileEl); }
+  window.Fluidra = { mount };
 
   // Komponent 14 på LG-varmepumper: værdi -> retning og type
   const PRESET = [
@@ -67,6 +70,7 @@
   const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 7.2a7.5 7.5 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 
   function render() {
+    mount();
     if (state.configured === false) {
       tileEl.hidden = false; tileEl.className = 'ins-tile hp-tile hp-empty';
       tileEl.innerHTML = `<div class="ins-head"><h3>♨️ Varmepumpe</h3></div>
@@ -104,8 +108,6 @@
     else if (running) { st = ['Tændt', `Mål ${tgt}`]; stCls = cooling ? 'cool' : 'heat'; }
     else if (h.water != null && target != null && h.water >= target - 0.2 && !cooling) { st = ['Måltemperatur nået', `Vandet er ${fmt(h.water)}°, kompressoren hviler`]; stCls = 'idle'; }
     else { st = ['Tændt', `Kompressoren hviler · mål ${tgt}`]; stCls = 'idle'; }
-    const raw = Object.entries(d.raw || {}).sort((a, b) => Number(a[0]) - Number(b[0]))
-      .map(([k, v]) => `<span>c${k}: ${esc(JSON.stringify(v.r))}${v.d != null && JSON.stringify(v.d) !== JSON.stringify(v.r) ? ` → ${esc(JSON.stringify(v.d))}` : ''}</span>`).join('');
     const updated = state.at ? new Date(state.at).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : '';
     tileEl.className = `ins-tile hp-tile hp-${stCls}`;
     tileEl.innerHTML = `<div class="hp-pic">${POOL_SVG}
@@ -124,7 +126,6 @@
         </div>
         <div class="hp-status"><i>${stCls === 'heat' ? FLAME : stCls === 'cool' ? '❄️' : stCls === 'off' ? '⏸️' : '✓'}</i><div><b>${esc(st[0])}</b><small>${esc(st[1])}</small></div></div>
       </div><div class="hp-b">
-        <span class="hp-lbl">Varmepumpe</span>
         <div class="hp-onoff">
           <button type="button" class="${on ? 'act' : ''}" data-hp="${on ? '' : 'power'}"><span class="hp-pw">${POWER}</span>Tændt</button>
           <button type="button" class="${on ? '' : 'act'}" data-hp="${on ? 'power' : ''}">Slukket</button>
@@ -134,7 +135,6 @@
           <div class="seg">${KINDS.map(([k, t]) => `<button type="button" class="seg-btn${p && p.kind === k ? ' active' : ''}" data-hp-kind="${k}"${p && p.mode === 'auto' && k !== 'smart' ? ' disabled' : ''}>${t}</button>`).join('')}</div>
         </div>
         ${state.error ? `<div class="settings-status err">${esc(state.error)}</div>` : ''}
-        <details class="hp-raw"><summary>Rå værdier fra Fluidra (${esc(d.id)})</summary><div>${raw || 'ingen'}</div></details>
       </div></div>`;
   }
 
