@@ -261,7 +261,8 @@
     const main = mainMeters(devs).filter((d) => val(d, 'measure_power') != null);
     // Hovedmåleren måler hele huset, så anslåede lamper er allerede med i den
     if (main.length) return main.reduce((s, d) => s + Number(val(d, 'measure_power')), 0);
-    return devs.reduce((s, d) => {
+    const extra = window.Energy && window.Energy.extraWatts ? window.Energy.extraWatts() : 0; // fx Halo25 (measure_halo i kW)
+    return extra + devs.reduce((s, d) => {
       if (val(d, 'measure_power') != null) return s + (val(d, 'onoff') !== false ? Number(val(d, 'measure_power')) : 0);
       return s + (approxPower(d) || 0);
     }, 0);
@@ -293,6 +294,8 @@
   }
 
   function energyToday(devs) {
+    const rep = window.Energy && window.Energy.report && window.Energy.report('day');
+    if (rep && rep.kwh != null) return rep.kwh; // inkl. enheder Homey ikke selv tæller (fx Halo25)
     if (energyDay && energyDay.day === localDate()) return energyDay.kwh;
     const main = mainMeters(devs).filter((d) => meterOf(d) != null);
     const meters = main.length ? main : devs.filter((d) => meterOf(d) != null);
@@ -1154,6 +1157,7 @@
   }
   window.Dash.openDevice = (id) => openDevice(id);
   window.Dash.homeyCfg = () => homeyCfg;
+  window.Dash.homeyDevices = () => homeyDevices;
   function openDevice(id) {
     openDevId = id;
     detail('', '');
