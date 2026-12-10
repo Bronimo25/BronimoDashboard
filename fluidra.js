@@ -71,6 +71,7 @@
 
   function render() {
     mount();
+    if (tileEl.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return; // man er ved at vælge et tidspunkt
     if (state.configured === false) {
       tileEl.hidden = false; tileEl.className = 'ins-tile hp-tile hp-empty';
       tileEl.innerHTML = `<div class="ins-head"><h3>♨️ Varmepumpe</h3></div>
@@ -113,7 +114,7 @@
     tileEl.innerHTML = `<div class="hp-pic">${POOL_SVG}
         <span class="hp-name">♨️ ${esc(d.name || 'Varmepumpe')}</span>
         <span class="hp-upd">${waiting ? 'venter på pumpen… · ' : ''}${updated ? `opdateret ${updated}` : ''}</span></div>
-      <div class="hp-side"><div class="hp-a">
+      <div class="hp-a">
         <span class="hp-lbl">Vandtemperatur</span>
         <b class="hp-water-t">${h.water != null ? `${fmt(h.water)}°` : '–'}</b>
         <span class="hp-sub">${w != null ? `⚡ ${fmt(w, 0)} W lige nu` : '&nbsp;'}</span>
@@ -135,8 +136,81 @@
           <div class="seg">${KINDS.map(([k, t]) => `<button type="button" class="seg-btn${p && p.kind === k ? ' active' : ''}" data-hp-kind="${k}"${p && p.mode === 'auto' && k !== 'smart' ? ' disabled' : ''}>${t}</button>`).join('')}</div>
         </div>
         ${state.error ? `<div class="settings-status err">${esc(state.error)}</div>` : ''}
-      </div></div>`;
+      </div>
+      <div class="hp-sched">${schedHtml()}</div>`;
   }
+
+  /* ---------- Tidsplan (tabel fluidra_schedule; pg_cron kalder edge-funktionen hvert 5. min) ---------- */
+  const DAYS = ['M', 'T', 'O', 'T', 'F', 'L', 'S'];
+  const DAY_NAMES = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'];
+  let rules = null; // null = ikke hentet
+  const hhmm = (t) => String(t || '').slice(0, 5);
+  const toMin = (t) => { const [a, b] = hhmm(t).split(':').map(Number); return a * 60 + b; };
+  function daysTxt(days) {
+    const d = [...days].sort();
+    if (d.length === 7) return 'Hver dag';
+    if (d.join() === '1,2,3,4,5') return 'Hverdage';
+    if (d.join() === '6,7') return 'Weekend';
+    return d.map((x) => DAY_NAMES[x - 1].slice(0, 3)).join(', ');
+  }
+  // Næste skifte inden for en uge
+  function nextEvent() {
+    const on = (rules || []).filter((r) => r.enabled && r.days && r.days.length);
+    if (!on.length) return null;
+    const now = new Date(); let best = null;
+    for (let i = 0; i < 8; i++) {
+      const day = new Date(now); day.setDate(now.getDate() + i); day.setHours(0, 0, 0, 0);
+      const wd = ((day.getDay() + 6) % 7) + 1; const prevWd = wd === 1 ? 7 : wd - 1;
+      for (const r of on) {
+        const s = toMin(r.start_time), e = toMin(r.stop_time);
+        const cand = [];
+        if (r.days.includes(wd)) cand.push(['tænder', s, r.target]);
+        if (e > s ? r.days.includes(wd) : r.days.includes(prevWd)) cand.push(['slukker', e, null]);
+        for (const [k, m, t] of cand) {
+          const at = new Date(day.getTime() + m * 60000);
+          if (at > now && (!best || at < best.at)) best = { k, at, t };
+        }
+      }
+      if (best) break;
+    }
+    return best;
+  }
+  // Kvarterer 00:00–23:45 (altid 24-timers ur, uanset browserens sprog)
+  const QUARTERS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+  function timeSel(v, key, label) {
+    const cur = hhmm(v); const opts = QUARTERS.includes(cur) ? QUARTERS : [cur, ...QUARTERS];
+    return `<select data-r="${key}" aria-label="${label}">${opts.map((q) => `<option${q === cur ? ' selected' : ''}>${q}</option>`).join('')}</select>`;
+  }
+  function schedHtml() {
+    if (rules == null) return '<span class="hp-lbl">⏰ Tidsplan</span><div class="hint">Henter…</div>';
+    const n = nextEvent();
+    const when = n ? (() => {
+      const d0 = new Date(); d0.setHours(0, 0, 0, 0); const diff = Math.round((new Date(n.at).setHours(0, 0, 0, 0) - d0) / 86400000);
+      const day = diff === 0 ? 'i dag' : diff === 1 ? 'i morgen' : DAY_NAMES[(n.at.getDay() + 6) % 7];
+      return `Næste: ${n.k} ${day} kl. ${n.at.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}${n.t != null ? ` (${fmt(n.t, n.t % 1 ? 1 : 0)}°)` : ''}`;
+    })() : 'Ingen aktive tider';
+    const rows = rules.map((r) => `<div class="hps-row${r.enabled ? '' : ' off'}" data-rule="${esc(r.id)}">
+        <label class="hps-sw" title="Slå til/fra"><input type="checkbox" data-r="enabled"${r.enabled ? ' checked' : ''}><i></i></label>
+        <div class="hps-days">${DAYS.map((t, i) => `<button type="button" class="${r.days.includes(i + 1) ? 'on' : ''}" data-r="day" data-day="${i + 1}" title="${DAY_NAMES[i]}">${t}</button>`).join('')}</div>
+        <div class="hps-time">${timeSel(r.start_time, 'start_time', 'Tænd kl.')}<span>–</span>${timeSel(r.stop_time, 'stop_time', 'Sluk kl.')}</div>
+        <div class="hps-tgt"><button type="button" data-r="tminus" aria-label="Lavere">−</button><b>${r.target != null ? `${fmt(r.target, r.target % 1 ? 1 : 0)}°` : 'uænd.'}</b><button type="button" data-r="tplus" aria-label="Højere">+</button></div>
+        <button type="button" class="hps-del" data-r="del" aria-label="Slet">✕</button>
+      </div>`).join('');
+    return `<div class="hps-head"><span class="hp-lbl">⏰ Tidsplan</span><span class="hps-next">${esc(when)}</span></div>
+      ${rows || '<div class="hint">Vælg dage og tidspunkter, så tænder og slukker varmepumpen af sig selv.</div>'}
+      <button type="button" class="hps-add" data-r="add">＋ Tilføj tid</button>
+      <div class="hint hps-note">Tænder eller slukker du selv, gælder det til næste skifte i tidsplanen.</div>`;
+  }
+  async function loadRules() {
+    const { data, error } = await window.sb.from('fluidra_schedule').select('*').order('created_at');
+    if (!error) { rules = (data || []).map((r) => ({ ...r, target: r.target == null ? null : Number(r.target) })); render(); }
+  }
+  async function saveRule(r, patch) {
+    Object.assign(r, patch); render();
+    const { error } = await window.sb.from('fluidra_schedule').update(patch).eq('id', r.id);
+    if (error) { state.error = 'Kunne ikke gemme tidsplanen'; loadRules(); }
+  }
+  const tgtTimers = new Map();
 
   async function load(fresh = false) {
     try {
@@ -164,7 +238,29 @@
     [4000, 15000, 45000].forEach((ms) => setTimeout(() => load(true), ms));
   }
 
-  tileEl.addEventListener('click', (e) => {
+  tileEl.addEventListener('click', async (e) => {
+    const rb = e.target.closest('[data-r]');
+    if (rb && rb.tagName === 'BUTTON') {
+      if (rb.dataset.r === 'add') {
+        const h = hp() && hp().heatpump;
+        const { error } = await window.sb.from('fluidra_schedule').insert({ days: [1, 2, 3, 4, 5, 6, 7], start_time: '08:00', stop_time: '20:00', target: h && h.target != null ? h.target : null });
+        if (error) state.error = 'Kunne ikke gemme tidsplanen';
+        loadRules(); return;
+      }
+      const row = rb.closest('[data-rule]'); const r = row && (rules || []).find((x) => x.id === row.dataset.rule); if (!r) return;
+      if (rb.dataset.r === 'del') { rules = rules.filter((x) => x !== r); render(); await window.sb.from('fluidra_schedule').delete().eq('id', r.id); return; }
+      if (rb.dataset.r === 'day') {
+        const n = Number(rb.dataset.day); const days = r.days.includes(n) ? r.days.filter((x) => x !== n) : [...r.days, n].sort();
+        saveRule(r, { days }); return;
+      }
+      if (rb.dataset.r === 'tminus' || rb.dataset.r === 'tplus') {
+        const cur = r.target != null ? r.target : (hp() && hp().heatpump.target) || 28;
+        r.target = Math.max(10, Math.min(40, Math.round(cur) + (rb.dataset.r === 'tplus' ? 1 : -1))); render();
+        clearTimeout(tgtTimers.get(r.id));
+        tgtTimers.set(r.id, setTimeout(() => saveRule(r, { target: r.target }), 1000));
+      }
+      return;
+    }
     const d = hp(); if (!d) return;
     const h = d.heatpump;
     const b = e.target.closest('[data-hp], [data-hp-mode], [data-hp-kind]');
@@ -185,6 +281,13 @@
     if (b.dataset.hpKind) { const v = presetValue(p.mode === 'auto' ? 'heat' : p.mode, b.dataset.hpKind); if (v >= 0 && v !== pv) set('preset', v); }
   });
 
+  tileEl.addEventListener('change', (e) => {
+    const inp = e.target.closest('[data-r]'); const row = inp && inp.closest('[data-rule]');
+    const r = row && (rules || []).find((x) => x.id === row.dataset.rule); if (!r) return;
+    if (inp.dataset.r === 'enabled') saveRule(r, { enabled: inp.checked });
+    if ((inp.dataset.r === 'start_time' || inp.dataset.r === 'stop_time') && inp.value) saveRule(r, { [inp.dataset.r]: inp.value });
+  });
+
   /* ---------- ⚙️ Indstillinger ---------- */
   const msg = (t, kind = '') => { const m = $('#fluidraMsg'); if (m) { m.textContent = t || ''; m.className = `settings-status ${kind}`; } };
   if ($('#fluidraSave')) {
@@ -197,6 +300,7 @@
         const r = await call({ body: { action: 'save', email, password } });
         $('#fluidraPass').value = ''; $('#fluidraUser').value = ''; $('#fluidraUser').placeholder = r.email;
         state = { configured: true, devices: r.devices || [], error: '', at: Date.now() };
+        loadRules();
         const n = state.devices.filter((d) => d.heatpump).length;
         msg(`Forbundet som ${r.email} · ${state.devices.length} enheder${n ? ', heraf varmepumpe' : ', men ingen varmepumpe fundet'}`, 'ok');
         render();
@@ -218,11 +322,11 @@
       const s = await call({ path: 'fluidra?action=status' });
       if (s.configured && $('#fluidraUser')) { $('#fluidraUser').placeholder = s.email; msg(`Forbundet som ${s.email}`, 'ok'); }
       state.configured = !!s.configured;
-      if (s.configured) load(); else render();
+      if (s.configured) { load(); loadRules(); } else render();
     } catch (e) { state.error = e.message; render(); }
   });
   // Hver 2. minut mens Pool-fanen er fremme, ellers hvert 10. minut
-  setInterval(() => { if (state.configured && (visible() || Date.now() - state.at > 10 * 60000)) load(); }, 2 * 60000);
+  setInterval(() => { if (state.configured && (visible() || Date.now() - state.at > 10 * 60000)) { load(); loadRules(); } }, 2 * 60000);
   window.addEventListener('homey-updated', () => { if (state.configured) render(); });
   $('#shSub').addEventListener('click', () => setTimeout(() => { if (visible() && state.configured && Date.now() - state.at > 60000) load(); }, 0));
 })();
