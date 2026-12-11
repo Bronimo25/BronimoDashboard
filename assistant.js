@@ -8,6 +8,7 @@
   const { $, esc, LOCALE } = window.Dash;
   const KEY = 'bronimo.assistant';
   const WAKE_URL = 'http://localhost:8767';
+  const SETTLE_MS = 750; // så længe skal teksten stå stille, før sætningen regnes for færdig
   const IDLE_MS = 20 * 1000; // samtalen lukkes efter 20 sek. stilhed
   const MAX_MS = 5 * 60 * 1000; // og senest efter 5 min.
   // Priser i USD (dec. 2026). Bruges kun til overslaget under ⚙️.
@@ -423,15 +424,17 @@
       src.connect(node).connect(mute).connect(ac.destination);
       c.micAn = ac.createAnalyser(); c.micAn.fftSize = 512; src.connect(c.micAn);
       meter(c);
-      const q = new URLSearchParams({ model_id: 'scribe_v2_realtime', token, audio_format: 'pcm_16000', language_code: 'da', commit_strategy: 'vad', vad_silence_threshold_secs: '0.8' });
+      const q = new URLSearchParams({ model_id: 'scribe_v2_realtime', token, audio_format: 'pcm_16000', language_code: 'da', commit_strategy: 'vad', vad_silence_threshold_secs: '0.6' });
       const ws = c.ws = new WebSocket(`wss://api.elevenlabs.io/v1/speech-to-text/realtime?${q}`);
       ws.onopen = () => { c.openedAt = Date.now(); setState('listening'); chime(true); bump(); };
       ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onStt(c, m); };
       ws.onclose = () => { if (conv === c && !c.closing) stop('Forbindelsen til talegenkendelsen blev afbrudt.', true); };
-      // Mens assistenten tænker og taler, sendes ingen lyd (så den ikke hører sig selv)
+      // Mens assistenten tænker og taler, sendes mikrofonen ikke (så den ikke hører sig selv)
+      // (der sendes stilhed i stedet, så ElevenLabs afslutter sætningen med det samme)
+      const silence = b64(new Int16Array(1600).buffer);
       node.port.onmessage = (e) => {
-        if (conv !== c || c.busy || ws.readyState !== 1) return;
-        ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: b64(e.data), commit: false, sample_rate: 16000 }));
+        if (conv !== c || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: c.busy ? silence : b64(e.data), commit: false, sample_rate: 16000 }));
       };
       c.max = setTimeout(() => stop('Samtalen var lang, så jeg lukkede den.'), MAX_MS);
     } catch (e) {
@@ -442,8 +445,23 @@
 
   function onStt(c, m) {
     if (conv !== c) return;
-    if (m.message_type === 'partial_transcript') { if (!c.busy && m.text) { partial(m.text); bump(); } return; }
+    if (m.message_type === 'partial_transcript') {
+      if (c.busy || !m.text) return;
+      partial(m.text); bump();
+      // Står teksten stille et øjeblik, er sætningen færdig. Vi venter ikke på ElevenLabs' egen pause-måling,
+      // som kan tage flere sekunder i et køkken med baggrundsstøj.
+      clearTimeout(c.settle);
+      c.settle = setTimeout(() => {
+        if (conv !== c || c.busy) return;
+        const text = String(m.text).trim();
+        if (text.length > 1) { c.skipUntil = Date.now() + 6000; partial(''); turn(c, text); }
+      }, SETTLE_MS);
+      return;
+    }
     if (m.message_type === 'committed_transcript' || m.message_type === 'committed_transcript_with_timestamps') {
+      // Den færdige udgave af en sætning, vi allerede har sendt videre, springes over
+      if (c.skipUntil && Date.now() < c.skipUntil) { c.skipUntil = 0; return; }
+      clearTimeout(c.settle);
       partial('');
       const text = String(m.text || '').trim();
       if (!c.busy && text.length > 1) turn(c, text);
@@ -625,7 +643,7 @@
     const c = conv; conv = null;
     if (c) {
       c.closing = true;
-      clearTimeout(c.idle); clearTimeout(c.max);
+      clearTimeout(c.idle); clearTimeout(c.max); clearTimeout(c.settle);
       if (c.openedAt) logUsage({ kind: 'stt', model: 'scribe_v2_realtime', seconds: Math.round((Date.now() - c.openedAt) / 100) / 10 });
       try { c.ws && c.ws.close(); } catch { /* */ }
       if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
