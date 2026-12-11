@@ -121,6 +121,7 @@
           <button type="button" class="seg-btn active" data-sub="devices">💡 Smarthome</button>
           <button type="button" class="seg-btn" data-sub="insight">📊 Insight</button>
           <button type="button" class="seg-btn" data-sub="pool">🏊 Pool</button>
+          <button type="button" class="seg-btn" data-sub="xpeng">🚗 Xpeng</button>
         </div>
         <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
@@ -150,6 +151,8 @@
         <div class="ins-grid" id="insight"></div>
       </div>
       <div class="sh-pane" id="poolPane" hidden><div class="ins-grid pool-grid" id="pool"></div></div>
+      <!-- Underfanen Xpeng (xpeng.js): bilen via Enode -->
+      <div class="sh-pane xp-pane" id="xpengPane" hidden></div>
     </section>
 
     <section class="card card-wheel" aria-labelledby="h-wheel">
@@ -481,6 +484,7 @@
   <script src="energy.js"></script>
   <script src="insight.js"></script>
   <script src="fluidra.js"></script>
+  <script src="xpeng.js"></script>
   <script src="weather.js"></script>
   <script src="chores.js"></script>
   <script src="aarshjul.js"></script>
