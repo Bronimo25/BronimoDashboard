@@ -7,10 +7,15 @@
 //   GET  ?action=status          -> { configured, appleId, calendars }
 //   POST { action:'save', appleId, password }  -> tester login og gemmer
 //   POST { action:'clear' }      -> sletter oplysningerne
+//   POST { action:'create', calendar, event:{ title, start, end?, allDay?, location? } } -> { uid }
+//        (start/end: "2026-12-12T16:00" i dansk tid, eller "2026-12-12" for heldag)
+//   POST { action:'update', calendar, uid, event:{ …kun det der ændres } } -> { uid }
+//   POST { action:'delete', calendar, uid } -> { ok }   (kun enkeltstående aftaler, ikke serier)
 import ICAL from 'npm:ical.js@2.1.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { expandIcs, type CalEvent } from './expand.ts';
 import { CalDav } from './caldav.ts';
+import { createEvent, deleteEvent, updateEvent, validate } from './write.ts';
 
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
 const CACHE_MS = 5 * 60 * 1000;
@@ -78,6 +83,25 @@ Deno.serve(async (req) => {
         if (error) throw new Error('Kunne ikke gemme oplysningerne');
         client = { id: `${user}:${pass.length}:${pass.slice(-4)}`, dav: test }; cache = null;
         return reply({ configured: true, appleId: mask(user), calendars: cals.map((c) => ({ name: c.name, color: c.color })) });
+      }
+      if (['create', 'update', 'delete'].includes(body.action)) {
+        const creds = await credentials();
+        if (!creds) return reply({ error: 'Kalenderen er ikke sat op' }, 400);
+        const dav = davFor(creds);
+        const cals = await dav.calendars();
+        const want = String(body.calendar || '').trim().toLowerCase();
+        const cal = cals.find((c) => c.name.trim().toLowerCase() === want);
+        if (!cal) return reply({ error: `Fandt ingen kalender ved navn "${body.calendar}". Kalendere: ${cals.map((c) => c.name).join(', ')}` }, 400);
+        const uid = typeof body.uid === 'string' ? body.uid.slice(0, 300) : '';
+        let out: unknown;
+        if (body.action === 'create') {
+          const err = validate(body.event); if (err) return reply({ error: err }, 400);
+          out = await createEvent(dav, cal, body.event);
+        } else if (!uid) return reply({ error: 'Mangler uid' }, 400);
+        else if (body.action === 'update') out = await updateEvent(ICAL, dav, cal, uid, body.event || {});
+        else { await deleteEvent(ICAL, dav, cal, uid); out = { ok: true }; }
+        cache = null;
+        return reply(out);
       }
       return reply({ error: 'Ukendt handling' }, 400);
     }

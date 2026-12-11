@@ -1,0 +1,6 @@
+{
+  "AudioCaptureAllowedUrls": ["https://home.bronimo.dk"],
+  "AutoplayAllowlist": ["https://home.bronimo.dk"],
+  "LocalNetworkAccessAllowedForUrls": ["https://home.bronimo.dk"],
+  "LoopbackNetworkAllowedForUrls": ["https://home.bronimo.dk"]
+}

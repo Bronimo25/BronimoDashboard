@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Hjælpekommando til vækkeordet. Brug: wakeword test | status | log | restart | mic
+set -euo pipefail
+APP="$HOME/wakeword"
+set -a; [ -f "$HOME/.config/wakeword/env" ] && . "$HOME/.config/wakeword/env"; set +a
+case "${1:-}" in
+  test)    systemctl --user stop wakeword.service || true
+           "$APP/venv/bin/python" -I "$APP/wakeword.py" test || true
+           systemctl --user start wakeword.service ;;
+  mic)     echo "Optager 4 sekunder… sig noget"; arecord -q -D "${WAKEWORD_DEVICE:-default}" -f S16_LE -r 16000 -c 1 -d 4 /tmp/mic-test.wav && aplay -q /tmp/mic-test.wav && echo "✅ Hørte du dig selv? Så virker mikrofonen" ;;
+  status)  systemctl --user status wakeword.service --no-pager -n 5 || true ;;
+  log)     journalctl --user -u wakeword.service -n 40 --no-pager ;;
+  restart) systemctl --user restart wakeword.service && echo "✅ Genstartet" ;;
+  *) echo "Brug: wakeword test | mic | status | log | restart"; exit 1 ;;
+esac

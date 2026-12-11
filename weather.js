@@ -246,5 +246,5 @@
   }
   load();
   setInterval(load, 30 * 60 * 1000);
-  window.Weather = { load, wmo };
+  window.Weather = { load, wmo, get data() { return data; } };
 })();

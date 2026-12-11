@@ -1,0 +1,12 @@
+[Unit]
+Description=Vækkeord til stemmeassistenten på dashboardet
+After=pipewire.service sound.target
+
+[Service]
+EnvironmentFile=%h/.config/wakeword/env
+ExecStart=%h/wakeword/venv/bin/python -I %h/wakeword/wakeword.py
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

@@ -3,6 +3,7 @@
 export type CalEvent = {
   title: string; start: string; end: string; allDay: boolean;
   location?: string; calendar: string; color: string;
+  uid?: string; recurring?: boolean;
 };
 
 export function expandIcs(ICAL: any, ics: string, from: Date, to: Date, calendar: string, color: string): CalEvent[] {
@@ -35,6 +36,8 @@ export function expandIcs(ICAL: any, ics: string, from: Date, to: Date, calendar
       allDay: !!s.isDate,
       location: ev.location || undefined,
       calendar, color,
+      uid: ev.uid || undefined,
+      recurring: ev.isRecurring ? (ev.isRecurring() || ev.isRecurrenceException()) : undefined,
     });
   };
 

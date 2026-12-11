@@ -407,6 +407,9 @@
   }
   function alertRow(t) { $('#shopNote').textContent = t; setTimeout(() => { $('#shopNote').textContent = ''; }, 5000); }
 
+  // Til stemmeassistenten
+  window.Shopping = { addItem };
+
   render();
   window.Auth.onReady((user) => {
     me = user;
