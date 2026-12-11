@@ -406,6 +406,7 @@
     setState('connecting');
     $('#asstLog').innerHTML = '';
     wakeBusy(true);
+    try { c.outAc = new AudioContext(); c.outAc.resume(); } catch { /* */ }
     try {
       const [{ token }, stream] = await Promise.all([
         invoke({ action: 'stt_token' }),
@@ -417,7 +418,10 @@
       await ac.audioWorklet.addModule(WORKLET);
       const node = new AudioWorkletNode(ac, 'pcm16');
       const mute = ac.createGain(); mute.gain.value = 0;
-      ac.createMediaStreamSource(stream).connect(node).connect(mute).connect(ac.destination);
+      const src = ac.createMediaStreamSource(stream);
+      src.connect(node).connect(mute).connect(ac.destination);
+      c.micAn = ac.createAnalyser(); c.micAn.fftSize = 512; src.connect(c.micAn);
+      meter(c);
       const q = new URLSearchParams({ model_id: 'scribe_v2_realtime', token, audio_format: 'pcm_16000', language_code: 'da', commit_strategy: 'vad', vad_silence_threshold_secs: '0.8' });
       const ws = c.ws = new WebSocket(`wss://api.elevenlabs.io/v1/speech-to-text/realtime?${q}`);
       ws.onopen = () => { c.openedAt = Date.now(); setState('listening'); chime(true); bump(); };
@@ -515,6 +519,7 @@
     if (!res.ok) { let m = 'Oplæsningen fejlede.'; try { m = (await res.json()).error || m; } catch { /* */ } throw new Error(m); }
     logUsage({ kind: 'tts', model: 'elevenlabs', chars: Number(res.headers.get('X-Chars')) || text.length });
     const audio = c.audio = new Audio();
+    routeOut(c, audio);
     const done = new Promise((resolve) => { audio.onended = resolve; audio.onerror = resolve; c.stopAudio = resolve; });
     if (window.MediaSource && MediaSource.isTypeSupported('audio/mpeg') && res.body) {
       const ms = new MediaSource();
@@ -539,6 +544,36 @@
     await done;
   }
 
+  // Stemmen går gennem en analyser, så kuglen kan bevæge sig med den. Kun hvis lyden må spille (ellers bliver den stum).
+  function routeOut(c, audio) {
+    try {
+      if (!c.outAc) c.outAc = new AudioContext();
+      if (c.outAc.state !== 'running') { c.outAc.resume(); return; }
+      const an = c.outAc.createAnalyser(); an.fftSize = 512;
+      c.outAc.createMediaElementSource(audio).connect(an).connect(c.outAc.destination);
+      c.outAn = an;
+    } catch { c.outAn = null; }
+  }
+
+  // Lydniveau (0–1) → CSS-variablen --lvl på kuglen, ca. 60 gange i sekundet
+  function meter(c) {
+    const buf = new Uint8Array(512);
+    let lvl = 0;
+    const level = (an) => { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; } return Math.sqrt(sum / buf.length); };
+    const tick = () => {
+      if (conv !== c) { const p = panel(); if (p) p.style.setProperty('--lvl', 0); return; }
+      const st = panel().dataset.state;
+      let raw = 0;
+      if (st === 'speaking') raw = c.outAn ? level(c.outAn) * 4 : 0.25 + 0.2 * Math.sin(performance.now() / 120);
+      else if (st === 'listening' && !c.busy && c.micAn) raw = level(c.micAn) * 6;
+      raw = Math.min(1, raw);
+      lvl += (raw - lvl) * (raw > lvl ? 0.5 : 0.12);
+      panel().style.setProperty('--lvl', lvl.toFixed(3));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   function stop(text = '', error = false) {
     const c = conv; conv = null;
     if (c) {
@@ -548,6 +583,7 @@
       try { c.ws && c.ws.close(); } catch { /* */ }
       if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
       try { c.ac && c.ac.close(); } catch { /* */ }
+      try { c.outAc && c.outAc.close(); } catch { /* */ }
       if (c.audio) { c.audio.pause(); c.audio.removeAttribute('src'); }
       if (c.stopAudio) c.stopAudio();
       if (c.openedAt && !error) chime(false);

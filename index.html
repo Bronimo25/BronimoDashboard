@@ -335,12 +335,16 @@
   </dialog>
 
   <div class="asst-panel" id="asstPanel" hidden data-state="off" role="status" aria-live="polite">
-    <div class="asst-orb"><i></i><i></i><i></i></div>
-    <div class="asst-main">
+    <div class="asst-stage">
+      <div class="asst-orb" aria-hidden="true">
+        <div class="asst-halo"></div>
+        <div class="asst-ring"></div>
+        <div class="asst-core"><i></i><i></i><i></i></div>
+      </div>
       <div class="asst-state" id="asstState"></div>
       <div class="asst-log" id="asstLog"></div>
     </div>
-    <button type="button" class="pill-btn" id="asstStop">Stop</button>
+    <button type="button" class="asst-stop" id="asstStop" aria-label="Stop samtalen">✕</button>
   </div>
 
   <dialog id="asstConfirm" class="settings confirm">
