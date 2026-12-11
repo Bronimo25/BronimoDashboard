@@ -336,11 +336,31 @@
 
   <div class="asst-panel" id="asstPanel" hidden data-state="off" role="status" aria-live="polite">
     <div class="asst-stage">
-      <div class="asst-orb" aria-hidden="true">
-        <div class="asst-halo"></div>
-        <div class="asst-ring"></div>
-        <div class="asst-core"><i></i><i></i><i></i></div>
-      </div>
+      <svg class="asst-bot" id="asstBot" viewBox="0 0 400 420" aria-hidden="true">
+        <defs>
+          <radialGradient id="asstShell" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#e9eef7"/><stop offset="1" stop-color="#b9c4d8"/></radialGradient>
+          <linearGradient id="asstVisor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2a44"/><stop offset="1" stop-color="#0b1222"/></linearGradient>
+          <radialGradient id="asstEar" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#cfe0ff"/><stop offset="1" stop-color="#6f8fd0"/></radialGradient>
+          <radialGradient id="asstHaloG"><stop offset="0" stop-color="#5cc8ff" stop-opacity=".55"/><stop offset="1" stop-color="#5cc8ff" stop-opacity="0"/></radialGradient>
+          <filter id="asstGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <circle data-b="halo" cx="200" cy="190" r="180" fill="url(#asstHaloG)"/>
+        <ellipse data-b="shadow" cx="200" cy="405" rx="90" ry="12" fill="#6b7fa8" opacity=".25"/>
+        <g data-b="body">
+          <g data-b="rings"><circle cx="200" cy="175" r="150"/><circle cx="200" cy="175" r="150"/><circle cx="200" cy="175" r="150"/></g>
+          <rect x="44" y="120" width="40" height="110" rx="20" fill="url(#asstEar)"/>
+          <rect x="316" y="120" width="40" height="110" rx="20" fill="url(#asstEar)"/>
+          <rect x="62" y="40" width="276" height="270" rx="120" fill="url(#asstShell)"/>
+          <rect x="92" y="92" width="216" height="160" rx="70" fill="url(#asstVisor)"/>
+          <path d="M118 120 Q150 100 200 102" stroke="#fff" stroke-opacity=".18" stroke-width="10" fill="none" stroke-linecap="round"/>
+          <g class="asst-face" filter="url(#asstGlow)">
+            <ellipse data-b="eyeL" cx="160" cy="165" rx="17" ry="20"/>
+            <ellipse data-b="eyeR" cx="240" cy="165" rx="17" ry="20"/>
+            <path data-b="mouth" d="M172 216 Q200 236 228 216" fill="none" stroke-width="6" stroke-linecap="round"/>
+            <g data-b="dots"><circle cx="180" cy="222" r="5"/><circle cx="200" cy="222" r="5"/><circle cx="220" cy="222" r="5"/></g>
+          </g>
+        </g>
+      </svg>
       <div class="asst-state" id="asstState"></div>
       <div class="asst-log" id="asstLog"></div>
     </div>
