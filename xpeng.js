@@ -63,7 +63,7 @@
         stroke-dasharray="${(p / 100) * c} ${c}" transform="rotate(-90 70 70)"/>${tick}</svg>`;
   }
 
-  // Mørkt kort (CARTO dark, OpenStreetMap-data) bygget af kortfliser, så bilen altid står i midten.
+  // Mørkt kort (OpenStreetMap-fliser gjort mørke med CSS-filter; CARTO kræver nu API-nøgle) bygget af kortfliser, så bilen altid står i midten.
   // Zoom gemmes lokalt. Ingen kortbibliotek: 5×5 fliser à 256 px omkring bilen.
   const ZKEY = 'bronimo.xpeng.zoom';
   let zoom = Math.max(11, Math.min(18, Number(localStorage.getItem(ZKEY)) || 15));
@@ -77,8 +77,7 @@
     for (let dy = -2; dy <= 2; dy++) for (let dx = -3; dx <= 3; dx++) {
       const x = ((tx + dx) % n + n) % n, y = ty + dy;
       if (y < 0 || y >= n) continue;
-      const sd = 'abcd'[(x + y) % 4];
-      tiles += `<img alt="" draggable="false" onerror="this.style.visibility='hidden'" style="left:${(dx + 3) * 256}px;top:${(dy + 2) * 256}px" src="https://${sd}.basemaps.cartocdn.com/dark_all/${zoom}/${x}/${y}.png">`;
+      tiles += `<img alt="" draggable="false" onerror="this.style.visibility='hidden'" style="left:${(dx + 3) * 256}px;top:${(dy + 2) * 256}px" src="https://tile.openstreetmap.org/${zoom}/${x}/${y}.png">`;
     }
     const ox = px - (tx - 3) * 256, oy = py - (ty - 2) * 256;
     return `<div class="xp-map">
@@ -86,7 +85,7 @@
       <div class="xp-marker"><span class="xp-pulse"></span><span class="xp-dot">${CAR_ICON}</span></div>
       ${label ? `<div class="xp-map-label">${label}</div>` : ''}
       <div class="xp-zoom"><button type="button" data-xp="zin" aria-label="Zoom ind">+</button><button type="button" data-xp="zout" aria-label="Zoom ud">−</button></div>
-      <span class="xp-attr">© OpenStreetMap · © CARTO</span>
+      <span class="xp-attr">© OpenStreetMap</span>
     </div>`;
   }
   // Gadenavn til placeringen (OpenStreetMap Nominatim), gemt pr. afrundet position
