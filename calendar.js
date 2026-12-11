@@ -313,7 +313,7 @@
   }
 
   // Stemmeassistenten genindlæser efter at have skrevet i kalenderen
-  window.Calendar = { reload: () => load() };
+  window.Calendar = { reload: () => load(), names: () => calendars.map((c) => c.name) };
 
   async function load() {
     window.Dash.cardStatus('cal', 'loading');
