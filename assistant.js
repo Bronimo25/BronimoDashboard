@@ -1,7 +1,7 @@
 // 🎙️ Stemmeassistent: tal med en AI-"person" på dashboardet.
-// Lyden går kun til OpenAI, mens en samtale er i gang (efter tryk på knappen eller vækkeordet på Pi'en).
-// Supabase-funktionen "assistent" laver en kortlivet nøgle; selve samtalen kører over WebRTC direkte
-// mellem browseren og OpenAI's Realtime API. Værktøjerne køres her i browseren med dashboardets egne adgange.
+// ElevenLabs hører (dansk tale til tekst) og taler (dansk stemme); Claude tænker og vælger værktøjer.
+// Lyd sendes kun, mens en samtale er i gang (efter tryk på 🎙️ eller vækkeordet på Pi'en).
+// Nøglerne ligger i Supabase-funktionen "assistent". Værktøjerne køres her i browseren med dashboardets egne adgange.
 // Følsomme handlinger (lås, alarm, porte, flows, bilens opladning) skal bekræftes på skærmen.
 (() => {
   'use strict';
@@ -10,11 +10,21 @@
   const WAKE_URL = 'http://localhost:8767';
   const IDLE_MS = 20 * 1000; // samtalen lukkes efter 20 sek. stilhed
   const MAX_MS = 5 * 60 * 1000; // og senest efter 5 min.
-  // Priser i USD pr. 1 mio. tokens (gpt-realtime-2.1-mini, dec. 2026) og kurs. Bruges kun til overslaget under ⚙️.
-  const PRICE = { text_in: 0.6, text_cached: 0.06, audio_in: 10, audio_cached: 0.3, text_out: 2.4, audio_out: 20 };
-  const USD_DKK = 6.5;
+  // Priser i USD (dec. 2026). Bruges kun til overslaget under ⚙️.
+  // Claude pr. 1 mio. tokens; ElevenLabs-oplæsning pr. 1.000 tegn; tale til tekst pr. time.
+  const CLAUDE_PRICE = {
+    'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 },
+    'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01, write: 0.125 },
+  };
+  const TTS_PER_1K = 0.04, STT_PER_HOUR = 0.22, USD_DKK = 6.5;
+  const costUsd = (r) => {
+    if (r.kind === 'tts') return (r.chars || 0) / 1000 * TTS_PER_1K;
+    if (r.kind === 'stt') return Number(r.seconds || 0) / 3600 * STT_PER_HOUR;
+    const p = CLAUDE_PRICE[String(r.model || '').replace(/-\d{8}$/, '')] || CLAUDE_PRICE['claude-opus-5-5'];
+    return ((r.input_tokens || 0) * p.in + (r.cache_read || 0) * p.read + (r.cache_write || 0) * p.write + (r.output_tokens || 0) * p.out) / 1e6;
+  };
 
-  const defaults = { on: false, wake: false, name: 'Bronimo', voice: 'marin' };
+  const defaults = { on: false, wake: false, name: 'Bronimo', voice: '', brain: 'opus' };
   let cfg = { ...defaults };
   try { cfg = { ...defaults, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* standard */ }
   const saveCfg = () => localStorage.setItem(KEY, JSON.stringify(cfg));
@@ -23,7 +33,7 @@
 
   /* ---------- Værktøjer ---------- */
   const fn = (name, description, properties = {}, required = []) =>
-    ({ type: 'function', name, description, parameters: { type: 'object', properties, required, additionalProperties: false } });
+    ({ name, description, input_schema: { type: 'object', properties, required, additionalProperties: false } });
   const S = (description) => ({ type: 'string', description });
   const N = (description) => ({ type: 'number', description });
   const B = (description) => ({ type: 'boolean', description });
@@ -310,14 +320,14 @@
       return { slettet: true };
     },
     async afslut_samtale() {
-      // Luk når farvellet er sagt (eller efter 8 sek.)
-      if (conv) { conv.ending = true; setTimeout(() => { if (conv && conv.ending) stop(); }, 8000); }
+      // Lukker, når farvellet er sagt
+      if (conv) conv.ending = true;
       return { ok: true };
     },
   };
 
-  /* ---------- Samtale (WebRTC til OpenAI Realtime) ---------- */
-  let conv = null; // { pc, dc, mic, audio, idle, max, model }
+  /* ---------- Samtale: mikrofon → ElevenLabs (tekst) → Claude (værktøjer) → ElevenLabs (stemme) ---------- */
+  let conv = null; // { messages, ws, ac, stream, busy, ending, idle, max, audio, openedAt }
   const panel = () => $('#asstPanel');
 
   function setState(state, text) {
@@ -328,20 +338,26 @@
     const btn = $('#asstBtn'); if (btn) btn.classList.toggle('active', state !== 'off');
   }
   function line(who, text) {
-    const log = $('#asstLog'); if (!log || !text) return;
+    const log = $('#asstLog'); if (!log || !text) return null;
     const div = document.createElement('div');
     div.className = `asst-line ${who}`;
     div.textContent = text;
     log.append(div);
     while (log.children.length > 8) log.firstChild.remove();
     log.scrollTop = log.scrollHeight;
+    return div;
+  }
+  function partial(text) {
+    const log = $('#asstLog'); if (!log) return;
+    let el = log.querySelector('.asst-line.partial');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) el = line('me partial', text); else el.textContent = text;
   }
   function bump() {
     if (!conv) return;
     clearTimeout(conv.idle);
     conv.idle = setTimeout(() => stop(), IDLE_MS);
   }
-  const send = (ev) => { if (conv && conv.dc.readyState === 'open') conv.dc.send(JSON.stringify(ev)); };
 
   function chime(up = true) {
     try {
@@ -357,56 +373,184 @@
     } catch { /* ingen lyd */ }
   }
 
+  async function invoke(body) {
+    const { data, error } = await sb().functions.invoke('assistent', { method: 'POST', body });
+    if (error) {
+      let m = 'Assistenten svarer ikke.';
+      try { const j = await error.context.json(); if (j.error) m = j.error; } catch { /* ignorer */ }
+      throw new Error(m);
+    }
+    return data;
+  }
+
+  // Mikrofonen som 16 kHz PCM i bidder af 100 ms (AudioWorklet)
+  const WORKLET = URL.createObjectURL(new Blob([`
+    class Pcm16 extends AudioWorkletProcessor {
+      constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; }
+      process(inputs) {
+        const ch = inputs[0] && inputs[0][0];
+        if (ch) for (let i = 0; i < ch.length; i++) {
+          const s = Math.max(-1, Math.min(1, ch[i]));
+          this.buf[this.n++] = s < 0 ? s * 0x8000 : s * 0x7fff;
+          if (this.n === this.buf.length) { this.port.postMessage(this.buf.buffer, [this.buf.buffer]); this.buf = new Int16Array(1600); this.n = 0; }
+        }
+        return true;
+      }
+    }
+    registerProcessor('pcm16', Pcm16);`], { type: 'application/javascript' }));
+  const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+
   async function start(source = 'knap') {
     if (conv || !cfg.on || !window.Auth.user) return;
-    conv = { starting: true };
+    const c = conv = { messages: [], source };
     setState('connecting');
     $('#asstLog').innerHTML = '';
     wakeBusy(true);
     try {
-      const me = window.Auth.user;
-      const { data, error } = await sb().functions.invoke('assistent', { method: 'POST', body: {
-        action: 'session', tools: TOOLS, voice: cfg.voice, name: cfg.name, device: me ? me.displayName : '',
-      } });
-      if (error) {
-        let m = 'Assistenten svarer ikke.';
-        try { const j = await error.context.json(); if (j.error) m = j.error; } catch { /* ignorer */ }
-        throw new Error(m);
-      }
-      if (!conv) return; // stoppet imens
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      const pc = new RTCPeerConnection();
-      const audio = new Audio(); audio.autoplay = true;
-      pc.ontrack = (e) => { audio.srcObject = e.streams[0]; };
-      mic.getTracks().forEach((t) => pc.addTrack(t, mic));
-      const dc = pc.createDataChannel('oai-events');
-      conv = { pc, dc, mic, audio, model: data.model, source, pending: 0 };
-      conv.max = setTimeout(() => stop('Samtalen var lang, så jeg lukkede den.'), MAX_MS);
-      dc.onopen = () => { setState('listening'); chime(true); bump(); };
-      dc.onmessage = (e) => { try { onEvent(JSON.parse(e.data)); } catch (err) { console.warn('assistent', err); } };
-      pc.onconnectionstatechange = () => { if (conv && ['failed', 'disconnected'].includes(pc.connectionState)) stop('Forbindelsen blev afbrudt.'); };
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      const r = await fetch('https://api.openai.com/v1/realtime/calls', {
-        method: 'POST', body: offer.sdp, headers: { Authorization: `Bearer ${data.value}`, 'Content-Type': 'application/sdp' },
-      });
-      if (!r.ok) throw new Error(`OpenAI svarede ${r.status}.`);
-      await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() });
+      const [{ token }, stream] = await Promise.all([
+        invoke({ action: 'stt_token' }),
+        navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }),
+      ]);
+      c.stream = stream;
+      if (conv !== c) { stream.getTracks().forEach((t) => t.stop()); return; }
+      const ac = c.ac = new AudioContext({ sampleRate: 16000 });
+      await ac.audioWorklet.addModule(WORKLET);
+      const node = new AudioWorkletNode(ac, 'pcm16');
+      const mute = ac.createGain(); mute.gain.value = 0;
+      ac.createMediaStreamSource(stream).connect(node).connect(mute).connect(ac.destination);
+      const q = new URLSearchParams({ model_id: 'scribe_v2_realtime', token, audio_format: 'pcm_16000', language_code: 'da', commit_strategy: 'vad', vad_silence_threshold_secs: '0.8' });
+      const ws = c.ws = new WebSocket(`wss://api.elevenlabs.io/v1/speech-to-text/realtime?${q}`);
+      ws.onopen = () => { c.openedAt = Date.now(); setState('listening'); chime(true); bump(); };
+      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onStt(c, m); };
+      ws.onclose = () => { if (conv === c && !c.closing) stop('Forbindelsen til talegenkendelsen blev afbrudt.', true); };
+      // Mens assistenten tænker og taler, sendes ingen lyd (så den ikke hører sig selv)
+      node.port.onmessage = (e) => {
+        if (conv !== c || c.busy || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ message_type: 'input_audio_chunk', audio_base_64: b64(e.data), commit: false, sample_rate: 16000 }));
+      };
+      c.max = setTimeout(() => stop('Samtalen var lang, så jeg lukkede den.'), MAX_MS);
     } catch (e) {
       const msg = e && e.name === 'NotAllowedError' ? 'Ingen adgang til mikrofonen.' : e && e.name === 'NotFoundError' ? 'Fandt ingen mikrofon.' : (e && e.message) || 'Noget gik galt.';
       stop(msg, true);
     }
   }
 
+  function onStt(c, m) {
+    if (conv !== c) return;
+    if (m.message_type === 'partial_transcript') { if (!c.busy && m.text) { partial(m.text); bump(); } return; }
+    if (m.message_type === 'committed_transcript' || m.message_type === 'committed_transcript_with_timestamps') {
+      partial('');
+      const text = String(m.text || '').trim();
+      if (!c.busy && text.length > 1) turn(c, text);
+      return;
+    }
+    if (m.message_type && m.error) {
+      console.warn('assistent stt', m);
+      if (m.message_type === 'insufficient_audio_activity') return;
+      stop(m.message_type === 'auth_error' ? 'ElevenLabs afviste nøglen.' : m.message_type === 'quota_exceeded' ? 'ElevenLabs-kontoen er løbet tør for kredit.' : `Talegenkendelsen fejlede (${m.message_type}).`, true);
+    }
+  }
+
+  const hhmm = () => new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+
+  // Én tur: brugerens sætning → Claude (evt. flere runder med værktøjer) → svaret læses op
+  async function turn(c, text) {
+    c.busy = true;
+    clearTimeout(c.idle);
+    line('me', text);
+    setState('thinking');
+    c.messages.push({ role: 'user', content: `[${hhmm()}] ${text}` });
+    let said = '', shown = '';
+    try {
+      for (let i = 0; i < 8 && conv === c; i++) {
+        const me = window.Auth.user;
+        const r = await invoke({ action: 'chat', model: cfg.brain, name: cfg.name, device: me ? me.displayName : '', tools: TOOLS, messages: c.messages });
+        if (conv !== c) return;
+        logClaude(r);
+        c.messages.push({ role: 'assistant', content: r.content });
+        const words = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(' ').trim();
+        if (words) said = words;
+        if (r.stop_reason === 'refusal') { said = 'Det kan jeg desværre ikke hjælpe med.'; break; }
+        if (r.stop_reason !== 'tool_use') break;
+        const calls = (r.content || []).filter((b) => b.type === 'tool_use');
+        if (words) { line('ai', words); shown = words; }
+        const results = await Promise.all(calls.map(runTool));
+        if (conv !== c) return;
+        c.messages.push({ role: 'user', content: results });
+        // Kun "afslut": spar en runde hos Claude, farvellet er allerede sagt
+        if (calls.every((b) => b.name === 'afslut_samtale')) break;
+      }
+      // Hold samtalen kort, så hver tur ikke bliver dyrere og dyrere
+      while (c.messages.length > 40 && c.messages[0]) { c.messages.shift(); while (c.messages[0] && (c.messages[0].role !== 'user' || typeof c.messages[0].content !== 'string')) c.messages.shift(); }
+      if (said && conv === c) { if (said !== shown) line('ai', said); await speak(c, said); }
+    } catch (e) {
+      if (conv === c) { line('err', (e && e.message) || 'Fejl'); }
+    }
+    if (conv !== c) return;
+    if (c.ending) { stop(); return; }
+    c.busy = false;
+    setState('listening');
+    bump();
+  }
+
+  async function runTool(call) {
+    let out;
+    try {
+      const f = RUN[call.name];
+      out = f ? await f(call.input || {}) : { fejl: 'Ukendt værktøj' };
+    } catch (e) { out = { fejl: (e && e.message) || 'Fejl' }; }
+    return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(out), ...(out && out.fejl ? { is_error: true } : {}) };
+  }
+
+  // Læs teksten op med ElevenLabs. Lyden streames, så den begynder at tale med det samme.
+  async function speak(c, text) {
+    setState('speaking');
+    const session = (await sb().auth.getSession()).data.session;
+    const conf = window.DASHBOARD_CONFIG || {};
+    const res = await fetch(`${conf.supabaseUrl}/functions/v1/assistent`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session ? session.access_token : ''}`, apikey: conf.supabaseAnonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'tts', text, voice: cfg.voice }),
+    });
+    if (!res.ok) { let m = 'Oplæsningen fejlede.'; try { m = (await res.json()).error || m; } catch { /* */ } throw new Error(m); }
+    logUsage({ kind: 'tts', model: 'elevenlabs', chars: Number(res.headers.get('X-Chars')) || text.length });
+    const audio = c.audio = new Audio();
+    const done = new Promise((resolve) => { audio.onended = resolve; audio.onerror = resolve; c.stopAudio = resolve; });
+    if (window.MediaSource && MediaSource.isTypeSupported('audio/mpeg') && res.body) {
+      const ms = new MediaSource();
+      audio.src = URL.createObjectURL(ms);
+      ms.addEventListener('sourceopen', async () => {
+        const buf = ms.addSourceBuffer('audio/mpeg');
+        const reader = res.body.getReader();
+        try {
+          for (;;) {
+            const { value, done: end } = await reader.read();
+            if (end) break;
+            buf.appendBuffer(value);
+            await new Promise((r) => buf.addEventListener('updateend', r, { once: true }));
+          }
+          if (ms.readyState === 'open') ms.endOfStream();
+        } catch { try { ms.endOfStream(); } catch { /* */ } }
+      }, { once: true });
+    } else {
+      audio.src = URL.createObjectURL(await res.blob());
+    }
+    audio.play().catch(() => c.stopAudio && c.stopAudio());
+    await done;
+  }
+
   function stop(text = '', error = false) {
     const c = conv; conv = null;
     if (c) {
+      c.closing = true;
       clearTimeout(c.idle); clearTimeout(c.max);
-      try { c.dc && c.dc.close(); } catch { /* */ }
-      try { c.pc && c.pc.close(); } catch { /* */ }
-      if (c.mic) c.mic.getTracks().forEach((t) => t.stop());
-      if (c.audio) c.audio.srcObject = null;
-      if (c.pc && !error) chime(false);
+      if (c.openedAt) logUsage({ kind: 'stt', model: 'scribe_v2_realtime', seconds: Math.round((Date.now() - c.openedAt) / 100) / 10 });
+      try { c.ws && c.ws.close(); } catch { /* */ }
+      if (c.stream) c.stream.getTracks().forEach((t) => t.stop());
+      try { c.ac && c.ac.close(); } catch { /* */ }
+      if (c.audio) { c.audio.pause(); c.audio.removeAttribute('src'); }
+      if (c.stopAudio) c.stopAudio();
+      if (c.openedAt && !error) chime(false);
     }
     wakeBusy(false);
     if (text) {
@@ -415,53 +559,12 @@
     } else setState('off');
   }
 
-  async function runTool(call) {
-    let args = {};
-    try { args = JSON.parse(call.arguments || '{}'); } catch { /* tomme */ }
-    let out;
-    try {
-      const f = RUN[call.name];
-      out = f ? await f(args) : { fejl: 'Ukendt værktøj' };
-    } catch (e) { out = { fejl: (e && e.message) || 'Fejl' }; }
-    send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(out) } });
+  function logClaude(r) {
+    const u = r.usage || {};
+    logUsage({ kind: 'claude', model: r.model, input_tokens: u.input_tokens || 0, cache_read: u.cache_read_input_tokens || 0, cache_write: u.cache_creation_input_tokens || 0, output_tokens: u.output_tokens || 0 });
   }
-
-  async function onEvent(ev) {
-    if (!conv) return;
-    switch (ev.type) {
-      case 'input_audio_buffer.speech_started': setState('listening'); bump(); break;
-      case 'input_audio_buffer.speech_stopped': setState('thinking'); bump(); break;
-      case 'conversation.item.input_audio_transcription.completed': line('me', ev.transcript && ev.transcript.trim()); break;
-      case 'output_audio_buffer.started': setState('speaking'); clearTimeout(conv.idle); break;
-      case 'response.output_audio_transcript.done': line('ai', ev.transcript); break;
-      case 'output_audio_buffer.stopped': if (conv.ending) { stop(); break; } setState('listening'); bump(); break;
-      case 'error': console.warn('assistent', ev.error); if (ev.error && ev.error.message) line('err', ev.error.message); break;
-      case 'response.done': {
-        bump();
-        const r = ev.response || {};
-        logUsage(r.usage);
-        const calls = (r.output || []).filter((o) => o.type === 'function_call');
-        if (calls.length) {
-          setState('thinking');
-          await Promise.all(calls.map(runTool));
-          send({ type: 'response.create' });
-        }
-        break;
-      }
-      default: break;
-    }
-  }
-
-  function logUsage(u) {
-    if (!u) return;
-    const i = u.input_token_details || {}, o = u.output_token_details || {}, c = i.cached_tokens_details || {};
-    const row = {
-      model: conv && conv.model, device: (window.Auth.user || {}).displayName,
-      text_in: (i.text_tokens || 0) - (c.text_tokens || 0), text_cached: c.text_tokens || 0,
-      audio_in: (i.audio_tokens || 0) - (c.audio_tokens || 0), audio_cached: c.audio_tokens || 0,
-      text_out: o.text_tokens || 0, audio_out: o.audio_tokens || 0,
-    };
-    sb().from('assistant_usage').insert(row).then(() => {}, () => {});
+  function logUsage(row) {
+    sb().from('assistant_usage').insert({ device: (window.Auth.user || {}).displayName, ...row }).then(() => {}, () => {});
   }
 
   /* ---------- Vækkeord fra Pi'en (pi/wakeword) ---------- */
@@ -505,22 +608,38 @@
     const from = new Date(); from.setDate(1); from.setHours(0, 0, 0, 0);
     const { data, error } = await sb().from('assistant_usage').select('*').gte('at', from.toISOString());
     if (error) { el.textContent = ''; return; }
-    const usd = (data || []).reduce((s, r) => s + Object.keys(PRICE).reduce((a, k) => a + (r[k] || 0) * PRICE[k] / 1e6, 0), 0);
-    el.textContent = `Brugt i ${from.toLocaleDateString(LOCALE, { month: 'long' })}: ca. ${(usd * USD_DKK).toFixed(2).replace('.', ',')} kr. (${(data || []).length} svar)`;
+    const rows = data || [];
+    const usd = rows.reduce((s, r) => s + costUsd(r), 0);
+    const turns = rows.filter((r) => r.kind === 'tts').length;
+    el.textContent = `Brugt i ${from.toLocaleDateString(LOCALE, { month: 'long' })}: ca. ${(usd * USD_DKK).toFixed(2).replace('.', ',')} kr. (${turns} svar)`;
+  }
+
+  let voicesLoaded = false;
+  async function loadVoices() {
+    const sel = $('#asstVoice'); if (!sel || voicesLoaded) return;
+    try {
+      const { voices } = await invoke({ action: 'voices' });
+      voicesLoaded = true;
+      sel.innerHTML = '<option value="">Første stemme i kontoen</option>' + voices.map((v) => `<option value="${esc(v.id)}">${esc(v.name)}${v.lang ? ` (${esc(v.lang)})` : ''}</option>`).join('');
+      if (cfg.voice && !voices.some((v) => v.id === cfg.voice)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(cfg.voice)}">${esc(cfg.voice)}</option>`);
+      sel.value = cfg.voice || '';
+    } catch { /* nøglen mangler; vises i status */ }
   }
 
   async function renderSettings() {
     $('#asstOn').checked = cfg.on;
     $('#asstWake').checked = cfg.wake;
     $('#asstName').value = cfg.name;
-    $('#asstVoice').value = cfg.voice;
+    $('#asstBrain').value = cfg.brain;
     $('#asstMore').hidden = !cfg.on;
     renderWakeStatus(es && es.readyState === 1 ? 'ok' : es ? '' : 'fejl');
     const st = $('#asstKeyStatus');
     st.textContent = 'Tjekker…';
     const { data, error } = await sb().functions.invoke('assistent', { method: 'GET' });
+    const miss = error ? [] : [!data.claude && 'Claude (ANTHROPIC_API_KEY)', !data.elevenlabs && 'ElevenLabs (ELEVENLABS_API_KEY)'].filter(Boolean);
     st.textContent = error ? '⚠️ Funktionen "assistent" findes ikke i Supabase endnu.'
-      : data.configured ? `✅ OpenAI-nøglen er sat op (${data.model}).` : '⚠️ Mangler OpenAI-nøglen i Supabase (secret OPENAI_API_KEY).';
+      : miss.length ? `⚠️ Mangler nøgle i Supabase: ${miss.join(' og ')}.` : '✅ Claude og ElevenLabs er sat op.';
+    if (!error && data.elevenlabs) loadVoices();
     renderMemory();
     renderUsage();
   }
@@ -533,6 +652,14 @@
     $('#asstWake').addEventListener('change', (e) => { cfg.wake = e.target.checked; saveCfg(); wakeConnect(); });
     $('#asstName').addEventListener('change', (e) => { cfg.name = e.target.value.trim() || defaults.name; saveCfg(); });
     $('#asstVoice').addEventListener('change', (e) => { cfg.voice = e.target.value; saveCfg(); });
+    $('#asstBrain').addEventListener('change', (e) => { cfg.brain = e.target.value; saveCfg(); });
+    $('#asstTry').addEventListener('click', async () => {
+      const b = $('#asstTry'); b.disabled = true;
+      const c = { busy: true };
+      try { await speak(c, `Hej, jeg hedder ${cfg.name}. Sådan lyder jeg, når jeg taler dansk.`); } catch (e) { $('#asstUsage').textContent = (e && e.message) || 'Fejl'; }
+      if (!conv) setState('off');
+      b.disabled = false;
+    });
     $('#asstMemory').addEventListener('click', async (e) => {
       const b = e.target.closest('[data-forget]'); if (!b) return;
       await sb().from('assistant_memory').delete().eq('id', b.dataset.forget);

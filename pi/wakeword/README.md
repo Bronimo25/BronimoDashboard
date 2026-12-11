@@ -3,7 +3,7 @@
 Gør, at køkkenskærmen lytter efter et vækkeord og så åbner en samtale med 🎙️-assistenten på dashboardet.
 
 - Vækkeordet genkendes **lokalt på Pi'en** med [openWakeWord](https://github.com/dscripka/openWakeWord). Ingen lyd forlader huset, før vækkeordet er sagt.
-- Når det er hørt, sender tjenesten kun beskeden `wake` til Chromium (http://localhost:8767/events). Dashboardet åbner så selv samtalen med OpenAI og lukker den igen efter 20 sekunders stilhed.
+- Når det er hørt, sender tjenesten kun beskeden `wake` til Chromium (http://localhost:8767/events). Dashboardet åbner så selv samtalen (ElevenLabs + Claude) og lukker den igen efter 20 sekunders stilhed.
 - Mens en samtale er i gang, holder tjenesten pause, så assistentens egen stemme ikke vækker den.
 
 Standard-vækkeordet er **"Hey Jarvis"** (engelsk, følger med openWakeWord). Andre indbyggede: `alexa`, `hey_mycroft`, `hey_rhasspy`.
