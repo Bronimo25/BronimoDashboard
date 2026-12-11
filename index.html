@@ -45,6 +45,7 @@
     <div class="waste" id="waste" hidden></div>
     <div class="topbar-right">
       <div class="weather" id="weather"></div>
+      <button class="icon-btn asst-btn" id="asstBtn" aria-label="Tal med assistenten" hidden>🎙️</button>
       <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
       <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
     </div>
@@ -333,6 +334,25 @@
     </div>
   </dialog>
 
+  <div class="asst-panel" id="asstPanel" hidden data-state="off" role="status" aria-live="polite">
+    <div class="asst-orb"><i></i><i></i><i></i></div>
+    <div class="asst-main">
+      <div class="asst-state" id="asstState"></div>
+      <div class="asst-log" id="asstLog"></div>
+    </div>
+    <button type="button" class="pill-btn" id="asstStop">Stop</button>
+  </div>
+
+  <dialog id="asstConfirm" class="settings confirm">
+    <div class="settings-inner">
+      <p id="asstConfirmText"></p>
+      <div class="settings-actions">
+        <button type="button" class="pill-btn" id="asstNo">Nej</button>
+        <button type="button" class="add-btn wide" id="asstYes">Ja, gør det</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="detail" class="settings detail">
     <div class="settings-inner">
       <div class="card-head">
@@ -405,6 +425,32 @@
       <h3>Indkøbslister</h3>
       <p class="hint">Tryk for at vælge, hvilke lister fra indkøbsappen der vises i Indkøb på dashboardet. Nye lister vises automatisk.</p>
       <div class="chips" id="shopListPick"></div>
+      <h3>🎙️ Stemmeassistent</h3>
+      <p class="hint">Tal med en AI-assistent, der kan styre Homey, læse kalender og madplan, skrive på indkøbslisten, se strømpris og bil og huske ting. Tryk på 🎙️ i toppen for at tale. Lyden sendes kun til OpenAI, mens en samtale er i gang. Slås til pr. skærm.</p>
+      <div class="settings-actions">
+        <span class="hint" id="asstKeyStatus" style="flex:1"></span>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="asstOn"><span>Slået til</span></label>
+      </div>
+      <div id="asstMore" hidden>
+        <div class="settings-actions">
+          <label style="flex:1">Navn<input id="asstName" type="text" maxlength="30" placeholder="Bronimo" spellcheck="false"></label>
+          <label style="flex:1">Stemme
+            <select id="asstVoice">
+              <option value="marin">Marin</option><option value="cedar">Cedar</option><option value="coral">Coral</option><option value="sage">Sage</option>
+              <option value="shimmer">Shimmer</option><option value="alloy">Alloy</option><option value="ash">Ash</option><option value="ballad">Ballad</option>
+              <option value="echo">Echo</option><option value="verse">Verse</option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <span class="hint" style="flex:1">Lyt efter vækkeordet "Hey Jarvis" (kun køkkenskærmen, kræver mikrofon og tjenesten pi/wakeword)</span>
+          <label class="pick" style="margin-left:auto"><input type="checkbox" id="asstWake"><span>Vækkeord</span></label>
+        </div>
+        <p class="hint" id="asstWakeStatus"></p>
+        <p class="hint" id="asstUsage"></p>
+        <h3>Det husker assistenten</h3>
+        <div id="asstMemory"></div>
+      </div>
       <h3>Apple-kalender</h3>
       <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
       <label>Apple-ID
@@ -492,5 +538,6 @@
   <script src="protect.js"></script>
   <script src="goals.js"></script>
   <script src="kb.js"></script>
+  <script src="assistant.js"></script>
 </body>
 </html>

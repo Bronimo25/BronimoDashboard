@@ -1967,3 +1967,43 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .xp-hist { grid-template-columns: 1fr; }
   .xp-chip { top: 18px; right: 18px; }
 }
+
+/* ---------- 🎙️ Stemmeassistent ---------- */
+.asst-btn.active { background: var(--accent); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
+#asstMore { display: flex; flex-direction: column; gap: 14px; }
+.settings select {
+  min-height: var(--touch); padding: 0 18px; border-radius: 18px;
+  border: 2px solid var(--line); background: var(--card-2); color: var(--text); font-size: 1.2rem;
+}
+.asst-mem { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.asst-mem span { flex: 1; }
+.asst-mem small { color: var(--muted); }
+.asst-panel {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 50;
+  width: min(760px, 92vw); display: flex; align-items: center; gap: 18px;
+  padding: 16px 20px; border-radius: 26px; background: var(--card); color: var(--text);
+  box-shadow: 0 12px 40px rgba(20,30,50,.25);
+}
+.asst-panel[hidden] { display: none; }
+.asst-main { flex: 1; min-width: 0; }
+.asst-state { font-weight: 700; font-size: 1.1rem; }
+.asst-panel[data-state="error"] .asst-state { color: var(--red); }
+.asst-log { max-height: 9.5em; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 1rem; }
+.asst-log:empty { display: none; }
+.asst-line.me { color: var(--muted); }
+.asst-line.me::before { content: '🗣️ '; }
+.asst-line.err { color: var(--red); font-size: .9rem; }
+.asst-orb { width: 54px; height: 54px; flex: none; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 50%; background: var(--accent); }
+.asst-orb i { width: 6px; height: 14px; border-radius: 3px; background: #fff; opacity: .9; }
+.asst-panel[data-state="listening"] .asst-orb i { animation: asst-bar 1.1s ease-in-out infinite; }
+.asst-panel[data-state="speaking"] .asst-orb i { animation: asst-bar .55s ease-in-out infinite; }
+.asst-panel[data-state="thinking"] .asst-orb, .asst-panel[data-state="connecting"] .asst-orb { animation: asst-pulse 1s ease-in-out infinite; }
+.asst-orb i:nth-child(2) { animation-delay: .15s !important; }
+.asst-orb i:nth-child(3) { animation-delay: .3s !important; }
+.asst-panel[data-state="error"] .asst-orb { background: var(--red); }
+@keyframes asst-bar { 0%, 100% { height: 10px; } 50% { height: 28px; } }
+@keyframes asst-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (max-width: 768px) {
+  .asst-panel { bottom: 12px; padding: 12px 14px; gap: 12px; }
+  .asst-orb { width: 42px; height: 42px; }
+}

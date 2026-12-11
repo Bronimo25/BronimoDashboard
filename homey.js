@@ -161,5 +161,8 @@
     }
   }
 
-  window.Homey = { load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getLog, getEnergyDay, getEnergy, runAppAction };
+  // Rå kald til Homeys API (bruges af stemmeassistenten til flows).
+  const api = (cfg, path, opts) => request(cfg, path, opts);
+
+  window.Homey = { api, load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getLog, getEnergyDay, getEnergy, runAppAction };
 })();
