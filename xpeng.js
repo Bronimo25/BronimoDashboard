@@ -9,6 +9,10 @@
 
   let state = { configured: null, vehicles: [], error: '', at: 0 };
   let busy = false; let pendingCharge = null; // { start, until }
+  // Ladehistorik (Enodes statistik time for time, 30 dage) og smart charging-status
+  let hist = { at: 0, days: null, kwh: 0, kr: null, sessions: [], loading: false };
+  let smart = { at: 0, status: null, locations: null, loading: false };
+  let smartDraft = null; // { deadline, minimum } mens man retter
 
   const fmt = (n, d = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d });
   const visible = () => $('main.grid').dataset.tab === 'smarthome' && !pane.hidden && !document.hidden;
@@ -107,6 +111,81 @@
     return '';
   }
 
+  /* ---------- Ladehistorik i det store kort (30 dage, kWh og anslåede kr.) ---------- */
+  const dayTxt = (t, o = { day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString(LOCALE, o);
+  function histHtml() {
+    if (!hist.days) return `<div class="xp-hist xp-hist-wait">${hist.error ? esc(hist.error) : 'Henter ladehistorik…'}</div>`;
+    const max = Math.max(1, ...hist.days.map((d) => d.kwh));
+    const today = ymdKey(Date.now());
+    const bars = hist.days.map((d) => {
+      const tip = `${dayTxt(d.t, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmt(d.kwh, 1)} kWh${d.kwh > 0 && d.priced ? ` · ca. ${fmt(d.kr)} kr` : ''}`;
+      const lbl = new Date(d.t).getDay() === 1 ? `<span class="xp-bl">${dayTxt(d.t)}</span>` : '';
+      return `<div class="xp-bar${ymdKey(d.t) === today ? ' today' : ''}${d.kwh > 0 ? '' : ' zero'}" title="${esc(tip)}"><i style="height:${d.kwh > 0 ? Math.max(4, (d.kwh / max) * 100) : 0}%"></i>${lbl}</div>`;
+    }).join('');
+    const last = hist.sessions[0];
+    const lastTxt = last ? `Seneste: ${dayTxt(last.from)} kl. ${clock(last.from)}, ${fmt(last.kwhSum, 1)} kWh` : 'Ingen opladninger i perioden';
+    const perKm = hist.kr != null && hist.kwh > 0 ? hist.kr / hist.kwh : null;
+    return `<div class="xp-hist">
+      <div class="xp-hist-sum">
+        <span>Ladet de sidste 30 dage</span>
+        <b>${fmt(hist.kwh)} <small>kWh</small></b>
+        <em>${hist.kr != null ? `ca. ${fmt(hist.kr)} kr${perKm != null ? ` · ${fmt(perKm, 2)} kr/kWh` : ''}` : '&nbsp;'}</em>
+        <small>${hist.sessions.length} opladninger · ${esc(lastTxt)}</small>
+      </div>
+      <div class="xp-hist-chart" aria-label="kWh pr. dag">${bars}</div>
+    </div>`;
+  }
+
+  /* ---------- Smart opladning (Enode lader i de billigste timer før "klar kl.") ---------- */
+  const STATE_TXT = {
+    DISABLED: 'Slået fra', CONSIDERING: 'Venter på at bilen sættes i ved Hjem', FULLY_CHARGED: 'Fuldt opladet', UNKNOWN: 'Ukendt status',
+    'PLAN:EXECUTING:STARTED': 'Lader nu efter planen', 'PLAN:EXECUTING:STARTING': 'Starter opladning', 'PLAN:EXECUTING:STOPPED': 'Venter på billigere strøm',
+    'PLAN:EXECUTING:STOPPING': 'Pauser til billigere strøm', 'PLAN:EXECUTING:OVERRIDDEN': 'Tilsidesat: lader med det samme', 'PLAN:EXECUTING:CHARGE_INTERRUPTED': 'Opladningen blev afbrudt',
+    'PLAN:ENDED:FINISHED': 'Færdig', 'PLAN:ENDED:FAILED': 'Planen fejlede', 'PLAN:ENDED:UNPLUGGED': 'Stikket blev taget ud', 'PLAN:ENDED:DISABLED': 'Slået fra', 'PLAN:ENDED:DEADLINE_CHANGED': 'Ny plan på vej (tidspunkt ændret)',
+  };
+  const addMin = (hhmm, d) => { const [h, m] = hhmm.split(':').map(Number); const t = ((h * 60 + m + d) % 1440 + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+  function smartHtml(v) {
+    const caps = v.capabilities || {};
+    if (caps.smartCharging && caps.smartCharging.isCapable === false) return '';
+    const pol = v.smartChargingPolicy || {};
+    const on = !!pol.isEnabled;
+    const deadline = (smartDraft && smartDraft.deadline) || (pol.deadline ? String(pol.deadline).slice(0, 5) : '07:00');
+    const minimum = smartDraft && smartDraft.minimum != null ? smartDraft.minimum : pol.minimumChargeLimit || 0;
+    const home = (smart.locations || []).find((l) => /hjem|home/i.test(l.name || '')) || (smart.locations || [])[0];
+    const st = smart.status || {};
+    const plan = st.plan || null;
+    let stateTxt = STATE_TXT[st.state] || (st.state ? st.state : '');
+    if (plan && plan.estimatedFinishAt) stateTxt += ` · færdig ca. kl. ${clock(plan.estimatedFinishAt)}`;
+    const loc = v.location || {};
+    const needHome = smart.locations && !home;
+    return `<div class="xp-smart${on ? ' on' : ''}">
+      <div class="xp-smart-head"><b>🌙 Smart opladning</b><small>lader i de billigste timer</small>
+        <label class="hps-sw" title="Slå til/fra"><input type="checkbox" data-xps="toggle"${on ? ' checked' : ''}${busy || needHome ? ' disabled' : ''}><i></i></label></div>
+      ${needHome ? `<div class="xp-smart-home"><span>Enode skal vide, hvor I bor, før den kan planlægge.</span>
+          <button type="button" class="pill-btn" data-xps="home"${loc.latitude == null || busy ? ' disabled' : ''}>📍 Bilen holder hjemme nu: gem som Hjem</button></div>`
+        : `<div class="xp-smart-row">
+          <div class="xp-step"><span>Klar kl.</span><div><button type="button" data-xps="dl-">−</button><b>${esc(deadline)}</b><button type="button" data-xps="dl+">+</button></div></div>
+          <div class="xp-step"><span>Lad altid op til</span><div><button type="button" data-xps="min-">−</button><b>${fmt(minimum)} %</b><button type="button" data-xps="min+">+</button></div></div>
+        </div>
+        <div class="xp-smart-st">${on ? esc(stateTxt || 'Henter status…') : 'Slået fra · bilen lader med det samme, når den sættes i'}</div>
+        ${on ? '<div class="xp-smart-note">Homey-flowet "Halo Lader" slukker også laderen efter pris. Slå dets prisstyring fra, så de to ikke kæmper.</div>' : ''}`}
+    </div>`;
+  }
+  let policyTimer = null;
+  function savePolicy(v, patch) {
+    const pol = v.smartChargingPolicy || (v.smartChargingPolicy = {});
+    Object.assign(pol, patch.enabled != null ? { isEnabled: patch.enabled } : {});
+    smartDraft = { deadline: patch.deadline || (smartDraft && smartDraft.deadline) || (pol.deadline ? String(pol.deadline).slice(0, 5) : '07:00'),
+      minimum: patch.minimum != null ? patch.minimum : smartDraft && smartDraft.minimum != null ? smartDraft.minimum : pol.minimumChargeLimit || 0 };
+    render();
+    clearTimeout(policyTimer);
+    policyTimer = setTimeout(async () => {
+      const body = { action: 'policy', vehicle: v.id, enabled: !!pol.isEnabled, deadline: smartDraft.deadline, minimum: smartDraft.minimum };
+      try { await call(body); pol.deadline = body.deadline; pol.minimumChargeLimit = body.minimum; smartDraft = null; state.error = ''; loadSmart(v, true); }
+      catch (e) { state.error = e.message; render(); }
+    }, patch.enabled != null ? 0 : 1200);
+  }
+
   function render() {
     if (state.configured === false) {
       pane.innerHTML = '<div class="cal-empty">Enode er ikke sat op endnu. Læg ENODE_CLIENT_ID, ENODE_CLIENT_SECRET og ENODE_API_URL ind under Edge Functions → Secrets i Supabase.</div>';
@@ -164,6 +243,7 @@
           <div><span>Ladegrænse</span><b>${limit != null ? `${fmt(limit)} %` : '–'}</b><small>${limit != null && fullRange != null && limit < 100 ? `ca. ${fmt(fullRange * limit / 100)} km ved grænsen` : smart ? 'Smart opladning er slået til' : '&nbsp;'}</small></div>
           <div><span>Sidst set</span><b>${v.lastSeen ? since(v.lastSeen) : '–'}</b><small>${v.isReachable === false ? 'Bilen svarer ikke lige nu' : cs.lastUpdated ? `data fra kl. ${clock(cs.lastUpdated)}` : '&nbsp;'}</small></div>
         </div>
+        ${histHtml()}
       </section>
       <section class="ins-tile xp-chg st-${chipCls}">
         <div class="ins-head"><h3>⚡ Opladning</h3>${canRefresh ? `<button type="button" class="pill-btn xp-refresh" data-xp="refresh"${busy ? ' disabled' : ''}>↻ Opdatér</button>` : `<span class="ins-r">${cs.lastUpdated ? `data fra kl. ${clock(cs.lastUpdated)}` : ''}</span>`}</div>
@@ -177,6 +257,7 @@
           </div>
         </div>
         ${btn}
+        ${smartHtml(v)}
         ${state.error ? `<div class="settings-status err">${esc(state.error)}</div>` : ''}
       </section>
       <section class="ins-tile xp-loc">
@@ -186,6 +267,45 @@
     </div>`;
   }
 
+  const ymdKey = (d) => new Date(d).toLocaleDateString('sv-SE');
+  async function loadHistory(v) {
+    if (hist.loading || Date.now() - hist.at < 30 * 60000) return;
+    hist.loading = true;
+    try {
+      const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 29);
+      const qs = `vehicle=${encodeURIComponent(v.id)}&user=${encodeURIComponent(v.userId)}&start=${start.toISOString()}`;
+      const [st, se] = await Promise.all([callGet(`enode?action=stats&resolution=HOUR&${qs}`), callGet(`enode?action=sessions&${qs}`).catch(() => ({ sessions: [] }))]);
+      const rows = (Array.isArray(st.stats) ? st.stats : (st.stats && st.stats.data) || []).filter((r) => r && r.kwhSum > 0);
+      const days = new Map();
+      for (let i = 0; i < 30; i++) { const d = new Date(start); d.setDate(start.getDate() + i); days.set(ymdKey(d), { t: d.getTime(), kwh: 0, kr: 0, priced: true }); }
+      let kr = 0; let allPriced = true;
+      const priceAt = window.Energy && window.Energy.priceAt;
+      for (const r of rows) {
+        const t = new Date(r.date); const day = days.get(ymdKey(t)); if (!day) continue;
+        day.kwh += r.kwhSum;
+        const p = priceAt ? await priceAt(t).catch(() => null) : null;
+        if (p != null) { day.kr += p * r.kwhSum; kr += p * r.kwhSum; } else { day.priced = false; allPriced = false; }
+      }
+      const sessions = (Array.isArray(se.sessions) ? se.sessions : (se.sessions && se.sessions.data) || []).filter((x) => x && x.kwhSum > 0.5).sort((a, b) => new Date(b.from) - new Date(a.from));
+      hist = { at: Date.now(), days: [...days.values()], kwh: rows.reduce((a, r) => a + r.kwhSum, 0), kr: priceAt ? kr : null, partial: !allPriced, sessions, loading: false };
+    } catch (e) { hist.loading = false; hist.error = e.message; hist.at = Date.now() - 25 * 60000; }
+    render();
+  }
+  async function loadSmart(v, force = false) {
+    if (smart.loading || (!force && Date.now() - smart.at < 2 * 60000)) return;
+    smart.loading = true;
+    try {
+      const r = await callGet(`enode?action=smart&vehicle=${encodeURIComponent(v.id)}&user=${encodeURIComponent(v.userId)}`);
+      smart = { at: Date.now(), status: r.status || null, locations: r.locations || [], loading: false };
+    } catch (e) { smart.loading = false; smart.at = Date.now(); smart.error = e.message; }
+    render();
+  }
+  async function callGet(path) {
+    const { data, error } = await window.sb.functions.invoke(path, { method: 'GET' });
+    if (error) { let msg = 'Enode svarer ikke'; try { const j = await error.context.json(); if (j.error) msg = j.error; } catch { /* ignorer */ } throw new Error(msg); }
+    return data;
+  }
+
   async function load() {
     try {
       const r = await call();
@@ -193,12 +313,34 @@
       // Bilen har nået den ønskede ladetilstand: vis den rigtige status igen
       const v = car();
       if (pendingCharge && (Date.now() > pendingCharge.until || (v && v.chargeState && !!v.chargeState.isCharging === pendingCharge.start))) pendingCharge = null;
+      if (v && v.userId) { loadHistory(v); loadSmart(v); }
     } catch (e) {
       state.error = e.message; if (state.configured == null) state.configured = true;
     }
     render();
   }
 
+  pane.addEventListener('change', (e) => {
+    const t = e.target.closest('[data-xps="toggle"]'); const v = car();
+    if (t && v) savePolicy(v, { enabled: t.checked });
+  });
+  pane.addEventListener('click', async (e) => {
+    const sb = e.target.closest('[data-xps]'); const vv = car();
+    if (sb && vv && sb.dataset.xps !== 'toggle') {
+      const k = sb.dataset.xps; const pol = vv.smartChargingPolicy || {};
+      const dl = (smartDraft && smartDraft.deadline) || (pol.deadline ? String(pol.deadline).slice(0, 5) : '07:00');
+      const mn = smartDraft && smartDraft.minimum != null ? smartDraft.minimum : pol.minimumChargeLimit || 0;
+      if (k === 'dl-' || k === 'dl+') savePolicy(vv, { deadline: addMin(dl, k === 'dl+' ? 30 : -30) });
+      if (k === 'min-' || k === 'min+') savePolicy(vv, { minimum: Math.max(0, Math.min(100, mn + (k === 'min+' ? 10 : -10))) });
+      if (k === 'home') {
+        const loc = vv.location || {}; busy = true; render();
+        try { await call({ action: 'home', user: vv.userId, latitude: loc.latitude, longitude: loc.longitude }); await loadSmart(vv, true); }
+        catch (err) { state.error = err.message; }
+        busy = false; render();
+      }
+      return;
+    }
+  });
   pane.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-xp]'); const v = car();
     if (b && (b.dataset.xp === 'zin' || b.dataset.xp === 'zout')) {

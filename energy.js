@@ -596,7 +596,7 @@
   });
 
   const refreshReports = () => Promise.all([...new Set(['day', 'month', usePeriod])].map((p) => loadReport(p)));
-  window.Energy = { recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts };
+  window.Energy = { recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
   // Tryk på prisgrafen: alle priser i en tabel
   // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
   let detailDay = 0;

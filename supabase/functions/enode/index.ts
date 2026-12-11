@@ -7,6 +7,11 @@
 //   GET                                   -> { configured, vehicles: [Vehicle] }
 //   POST { action:'charge', vehicle, start } -> starter/stopper opladning (Enode Action)
 //   POST { action:'refresh', vehicle }       -> beder Enode hente friske data (refresh-hint)
+//   GET ?action=stats&vehicle=&user=&resolution=HOUR|DAY&start=&end= -> Enodes ladestatistik (kWh pr. periode)
+//   GET ?action=sessions&vehicle=&user=&start=&end=                  -> ladesessioner (start, slut, kWh)
+//   GET ?action=smart&vehicle=&user=  -> { status, locations } (Enodes smart charging: plan/overvejelser + ladesteder)
+//   POST { action:'policy', vehicle, enabled, deadline:'HH:MM', minimum } -> slår smart charging til/fra
+//   POST { action:'home', user, latitude, longitude } -> opretter ladestedet "Hjem" (kræves for smart charging)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
@@ -93,11 +98,34 @@ Deno.serve(async (req) => {
 
   if (!ID || !SECRET) return reply({ configured: false, vehicles: [] });
 
+  const url = new URL(req.url);
   try {
     if (req.method === 'POST') {
       const body = await req.json().catch(() => ({}));
+      if (body.action === 'home') {
+        const la = Number(body.latitude), lo = Number(body.longitude);
+        if (!okId(body.user) || !Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return reply({ error: 'Ugyldig placering' }, 400);
+        const loc = await api(`/users/${encodeURIComponent(body.user)}/locations`, { method: 'POST', body: JSON.stringify({ name: 'Hjem', latitude: la, longitude: lo, timezoneName: 'Europe/Copenhagen' }) });
+        cache = null;
+        return reply({ ok: true, location: loc });
+      }
       if (!okId(body.vehicle)) return reply({ error: 'Ukendt bil' }, 400);
       const v = encodeURIComponent(body.vehicle);
+      if (body.action === 'policy') {
+        const p: Record<string, unknown> = { isEnabled: !!body.enabled };
+        if (body.deadline != null) {
+          if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(body.deadline))) return reply({ error: 'Ugyldigt klokkeslæt' }, 400);
+          p.deadline = String(body.deadline);
+        }
+        if (body.minimum != null) {
+          const m = Number(body.minimum);
+          if (!Number.isInteger(m) || m < 0 || m > 100) return reply({ error: 'Minimum skal være 0–100 %' }, 400);
+          p.minimumChargeLimit = m;
+        }
+        const res = await api(`/vehicles/${v}/smart-charging-policy`, { method: 'PUT', body: JSON.stringify(p) });
+        cache = null;
+        return reply({ ok: true, policy: res });
+      }
       if (body.action === 'charge') {
         const res = await api(`/vehicles/${v}/charging`, { method: 'POST', body: JSON.stringify({ action: body.start ? 'START' : 'STOP' }) });
         cache = null;
@@ -109,6 +137,32 @@ Deno.serve(async (req) => {
         return reply({ ok: true });
       }
       return reply({ error: 'Ukendt handling' }, 400);
+    }
+    const action = url.searchParams.get('action');
+    if (action === 'stats' || action === 'sessions') {
+      const veh = url.searchParams.get('vehicle'); const user = url.searchParams.get('user');
+      if (!okId(veh) || !okId(user)) return reply({ error: 'Ukendt bil' }, 400);
+      const iso = (k: string) => { const d = new Date(url.searchParams.get(k) || ''); return isNaN(d.getTime()) ? null : d.toISOString(); };
+      const start = iso('start'); const end = iso('end') || new Date().toISOString();
+      if (!start) return reply({ error: 'Mangler startdato' }, 400);
+      const q = new URLSearchParams({ type: 'vehicle', id: veh as string, startDate: start, endDate: end });
+      if (action === 'stats') {
+        const res = url.searchParams.get('resolution') || 'DAY';
+        if (!['HOUR', 'DAY', 'WEEK', 'MONTH'].includes(res)) return reply({ error: 'Ukendt opløsning' }, 400);
+        q.set('resolution', res);
+        return reply({ stats: await api(`/users/${encodeURIComponent(user as string)}/statistics/charging?${q}`) });
+      }
+      return reply({ sessions: await api(`/users/${encodeURIComponent(user as string)}/statistics/charging/sessions?${q}`) });
+    }
+    if (action === 'smart') {
+      const veh = url.searchParams.get('vehicle'); const user = url.searchParams.get('user');
+      if (!okId(veh) || !okId(user)) return reply({ error: 'Ukendt bil' }, 400);
+      const [status, locations] = await Promise.all([
+        api(`/vehicles/${encodeURIComponent(veh as string)}/smart-charging-status`).catch((e) => ({ error: (e as Error).message })),
+        api(`/users/${encodeURIComponent(user as string)}/locations`).catch(() => null),
+      ]);
+      const locs = Array.isArray(locations) ? locations : (locations && (locations as { data?: unknown[] }).data) || [];
+      return reply({ status, locations: locs });
     }
     if (cache && Date.now() - cache.at < CACHE_MS) return reply(cache.body);
     const body = { configured: true, env: ENV, vehicles: await vehicles() };
