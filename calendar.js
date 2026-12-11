@@ -312,6 +312,9 @@
     return data;
   }
 
+  // Stemmeassistenten genindlæser efter at have skrevet i kalenderen
+  window.Calendar = { reload: () => load() };
+
   async function load() {
     window.Dash.cardStatus('cal', 'loading');
     try {

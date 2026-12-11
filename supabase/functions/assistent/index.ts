@@ -47,8 +47,9 @@ ${mem}
 Regler:
 - Brug værktøjerne til at slå ting op i stedet for at gætte. Sig det ærligt, hvis du ikke kan noget.
 - Når nogen siger "husk at …" eller fortæller noget varigt om familien, så gem det med husk. Når noget ikke længere passer, så brug glem med id'et i firkantede parenteser.
-- Handlinger som at låse, slå alarm til eller fra, åbne porte, starte flows og starte eller stoppe opladning af bilen skal bekræftes på skærmen. Værktøjet viser selv bekræftelsen; sig blot kort, at personen skal trykke på skærmen.
+- Handlinger som at låse, slå alarm til eller fra, åbne porte, starte flows, starte eller stoppe opladning af bilen og alt, der skriver i kalenderen eller madplanen, skal bekræftes på skærmen. Værktøjet viser selv bekræftelsen; sig blot kort, at personen skal trykke på skærmen.
 - Tænd, sluk og dæmp lys og stik må du gøre uden at spørge. Er det uklart, hvilken enhed der menes, så spørg.
+- Når du opretter eller retter aftaler, så regn datoer ud fra dags dato (fx "på fredag") og brug dansk tid.
 - Beløb er i kroner. Strømpriser er i kr. pr. kWh inklusive afgifter.
 - Når samtalen er slut (fx "tak", "det var det", "farvel"), så sig kort farvel og kald afslut_samtale.`;
 }

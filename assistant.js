@@ -37,7 +37,16 @@
     fn('homey_flows', 'Find flows i Homey (navn og id).', { soeg: S('Tekst at søge efter i flowets navn. Tom = alle.') }),
     fn('homey_start_flow', 'Start et flow i Homey. Kræver bekræftelse på skærmen.', { id: S('Flowets id fra homey_flows') }, ['id']),
     fn('kalender', 'Familiens kalenderaftaler (iCloud). Madplan og affald er ikke med.', { dage: N('Antal dage frem fra i dag, 1-31. Standard 7.') }),
+    fn('kalender_opret', 'Opret en aftale i en af familiens iCloud-kalendere. Kræver bekræftelse på skærmen. Spørg hvilken kalender, hvis det er uklart.',
+      { kalender: S('Kalenderens navn, som det står i kalender-værktøjets "kalendere"'), titel: S('Aftalens titel'),
+        start: S('Start i dansk tid: "ÅÅÅÅ-MM-DDTTT:MM", eller "ÅÅÅÅ-MM-DD" for heldag'), slut: S('Slut i samme format (valgfri; standard 1 time)'),
+        hele_dagen: B('true for heldagsaftale'), sted: S('Sted (valgfri)') }, ['kalender', 'titel', 'start']),
+    fn('kalender_ret', 'Ret en enkeltstående aftale (titel, tid eller sted). Kræver bekræftelse på skærmen. Gentagne aftaler kan ikke rettes. Brug uid fra kalender-værktøjet; angiv kun det, der skal ændres. Flyttes starttiden, bevares varigheden.',
+      { kalender: S('Kalenderens navn'), uid: S('Aftalens uid'), titel: S('Ny titel'), start: S('Ny start, samme format som ved opret'), slut: S('Ny slut'), hele_dagen: B('Heldagsaftale'), sted: S('Nyt sted') }, ['kalender', 'uid']),
+    fn('kalender_slet', 'Slet en enkeltstående aftale. Kræver bekræftelse på skærmen. Gentagne aftaler kan ikke slettes.', { kalender: S('Kalenderens navn'), uid: S('Aftalens uid') }, ['kalender', 'uid']),
     fn('madplan', 'Madplanen: hvilken ret der er planlagt hver dag.', { dage: N('Antal dage frem fra i dag, 1-31. Standard 7.') }),
+    fn('madplan_saet', 'Sæt dagens ret på madplanen for en dato (erstatter en ret, der allerede står der). Kræver bekræftelse på skærmen.',
+      { dato: S('Dato "ÅÅÅÅ-MM-DD"'), ret: S('Rettens navn, fx "Tacos"') }, ['dato', 'ret']),
     fn('affald', 'Hvornår skraldespandene tømmes næste gang.'),
     fn('indkoeb_liste', 'Varerne på indkøbslisten, der ikke er købt endnu.'),
     fn('indkoeb_tilfoej', 'Tilføj en vare til indkøbslisten.', { vare: S('Varens navn, fx "Mælk"'), antal: N('Antal, hvis det er sagt') }, ['vare']),
@@ -67,21 +76,48 @@
   }
   const zoneName = (h, d) => ((h.zones[d.zone] || {}).name || '');
 
+  let calendarNames = [];
   async function calendarEvents(days) {
     const n = Math.max(1, Math.min(31, Math.round(days || 7)));
     const { data, error } = await sb().functions.invoke(`kalender?days=${n}`, { method: 'GET' });
     if (error) throw new Error('Kalenderen svarer ikke.');
     if (!data.configured) throw new Error('Kalenderen er ikke sat op.');
+    calendarNames = (data.calendars || []).map((c) => c.name).filter((n) => !/tømning|skrald|affald/i.test(n) && n.trim().toLowerCase() !== 'madplan');
     return data.events || [];
   }
+  // "2026-12-12T16:00" i dansk tid
+  const localIso = (d) => d.toLocaleString('sv-SE', { timeZone: 'Europe/Copenhagen' }).slice(0, 16).replace(' ', 'T');
   const fmtEvent = (e) => {
-    if (e.allDay) return { dato: e.start, hele_dagen: true, titel: e.title, kalender: e.calendar, sted: e.location || undefined };
+    const extra = { uid: e.uid, kan_rettes: e.uid && !e.recurring ? true : undefined, sted: e.location || undefined };
+    if (e.allDay) return { start: e.start, hele_dagen: true, titel: e.title, kalender: e.calendar, ...extra };
     const s = new Date(e.start), en = new Date(e.end);
-    return {
-      dato: s.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }),
-      fra: s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }), til: en.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }),
-      titel: e.title, kalender: e.calendar, sted: e.location || undefined,
-    };
+    return { dag: s.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }), start: localIso(s), slut: localIso(en), titel: e.title, kalender: e.calendar, ...extra };
+  };
+  // Pæn tekst til bekræftelsen: "tirsdag 15. dec. kl. 08.30–09.15" / "mandag 14. dec. (hele dagen)"
+  function whenText(start, end, allDay) {
+    if (allDay || /^\d{4}-\d{2}-\d{2}$/.test(start || '')) {
+      const d = new Date(`${start}T12:00`);
+      return `${d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' })} (hele dagen)`;
+    }
+    const s = new Date(start);
+    let t = `${s.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' })} kl. ${s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`;
+    if (end) t += `–${new Date(end).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`;
+    return t;
+  }
+  async function calWrite(body) {
+    const { data, error } = await sb().functions.invoke('kalender', { method: 'POST', body });
+    if (error) {
+      let m = 'Kalenderen svarer ikke.';
+      try { const j = await error.context.json(); if (j.error) m = j.error; } catch { /* ignorer */ }
+      throw new Error(m);
+    }
+    if (window.Calendar && window.Calendar.reload) setTimeout(() => window.Calendar.reload(), 500);
+    return data;
+  }
+  const NO = { afvist: 'Personen sagde nej på skærmen.' };
+  const evPatch = (a) => {
+    const allDay = a.hele_dagen === true || (a.start && /^\d{4}-\d{2}-\d{2}$/.test(a.start));
+    return { title: a.titel || undefined, start: a.start || undefined, end: a.slut || undefined, allDay: a.hele_dagen === undefined && !a.start ? undefined : allDay, location: a.sted || undefined };
   };
   const isMeal = (e) => String(e.calendar).trim().toLowerCase() === 'madplan';
   const isWaste = (e) => /tømning|skrald|affald/i.test(e.calendar);
@@ -165,11 +201,45 @@
       return { ok: true };
     },
     async kalender({ dage }) {
-      const ev = (await calendarEvents(dage)).filter((e) => !isMeal(e) && !isWaste(e));
-      return { aftaler: ev.slice(0, 80).map(fmtEvent) };
+      const all = await calendarEvents(dage);
+      const ev = all.filter((e) => !isMeal(e) && !isWaste(e));
+      const kalendere = [...new Set(all.map((e) => e.calendar))].filter((n) => !/tømning|skrald|affald/i.test(n) && n.trim().toLowerCase() !== 'madplan');
+      return { kalendere: calendarNames.length ? calendarNames : kalendere, aftaler: ev.slice(0, 80).map(fmtEvent) };
     },
     async madplan({ dage }) {
       return { madplan: (await calendarEvents(dage)).filter(isMeal).map((e) => ({ dato: e.start, ret: e.title })) };
+    },
+    async kalender_opret(a) {
+      const ev = evPatch(a);
+      if (!ev.title || !ev.start) return { fejl: 'Mangler titel eller start.' };
+      if (!(await confirmOnScreen(`Opret i kalenderen "${a.kalender}": ${ev.title}, ${whenText(ev.start, ev.end, ev.allDay)}${ev.location ? `, ${ev.location}` : ''}?`))) return NO;
+      const r = await calWrite({ action: 'create', calendar: a.kalender, event: ev });
+      return { oprettet: true, uid: r.uid };
+    },
+    async kalender_ret(a) {
+      const ev = evPatch(a);
+      const what = [ev.title && `titel "${ev.title}"`, ev.start && whenText(ev.start, ev.end, ev.allDay), ev.location && `sted ${ev.location}`].filter(Boolean).join(', ');
+      if (!what) return { fejl: 'Intet at ændre.' };
+      const old = (await calendarEvents(31)).find((e) => e.uid === a.uid);
+      if (!(await confirmOnScreen(`Ret "${old ? old.title : 'aftalen'}" i "${a.kalender}" til ${what}?`))) return NO;
+      await calWrite({ action: 'update', calendar: a.kalender, uid: a.uid, event: ev });
+      return { rettet: true };
+    },
+    async kalender_slet(a) {
+      const old = (await calendarEvents(31)).find((e) => e.uid === a.uid);
+      if (!(await confirmOnScreen(`Slet "${old ? old.title : 'aftalen'}"${old ? `, ${whenText(old.allDay ? old.start : old.start, old.allDay ? null : old.end, old.allDay)}` : ''} fra "${a.kalender}"?`))) return NO;
+      await calWrite({ action: 'delete', calendar: a.kalender, uid: a.uid });
+      return { slettet: true };
+    },
+    async madplan_saet({ dato, ret }) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dato || '') || !String(ret || '').trim()) return { fejl: 'Dato skal være ÅÅÅÅ-MM-DD.' };
+      const events = await calendarEvents(31);
+      const cal = (events.find(isMeal) || {}).calendar || 'Madplan';
+      const old = events.find((e) => isMeal(e) && e.allDay && e.start === dato && e.uid && !e.recurring);
+      if (!(await confirmOnScreen(`Madplan ${whenText(dato, null, true).replace(' (hele dagen)', '')}: ${ret}${old ? ` (i stedet for ${old.title})` : ''}?`))) return NO;
+      if (old) await calWrite({ action: 'update', calendar: cal, uid: old.uid, event: { title: String(ret).trim() } });
+      else await calWrite({ action: 'create', calendar: cal, event: { title: String(ret).trim(), start: dato, allDay: true } });
+      return { ok: true, erstattede: old ? old.title : undefined };
     },
     async affald() {
       return { toemninger: (await calendarEvents(31)).filter(isWaste).slice(0, 6).map((e) => ({ dato: e.start, hvad: e.title })) };

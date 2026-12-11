@@ -76,6 +76,39 @@ export class CalDav {
     return out;
   }
 
+  // Én aftale ud fra UID: { href, etag, ics } eller null
+  async find(cal: DavCalendar, uid: string): Promise<{ href: string; etag: string; ics: string } | null> {
+    const esc = uid.replace(/[<>&"]/g, '');
+    const rs = await this.dav('REPORT', cal.url, '1',
+      `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+        <d:prop><d:getetag/><c:calendar-data/></d:prop>
+        <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
+          <c:prop-filter name="UID"><c:text-match collation="i;octet">${esc}</c:text-match></c:prop-filter>
+        </c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`);
+    const r = rs[0];
+    if (!r) return null;
+    const p = this.propOf(r);
+    return { href: new URL(text(r.href), cal.url).toString(), etag: text(p.getetag), ics: text(p['calendar-data']) };
+  }
+
+  // Gem en aftale. Ny: If-None-Match: * (overskriver aldrig). Ret: If-Match med etag.
+  async put(url: string, ics: string, etag?: string) {
+    const res = await this.fetchFn(url, {
+      method: 'PUT',
+      headers: { Authorization: this.auth, 'Content-Type': 'text/calendar; charset=utf-8', ...(etag ? { 'If-Match': etag } : { 'If-None-Match': '*' }) },
+      body: ics,
+    });
+    if (res.status === 401) throw new Error('iCloud afviste login (tjek Apple-ID og app-specifik adgangskode)');
+    if (res.status === 412) throw new Error('Aftalen er ændret imens. Prøv igen.');
+    if (!res.ok) throw new Error(`iCloud gemte ikke aftalen (HTTP ${res.status})`);
+  }
+
+  async remove(url: string, etag?: string) {
+    const res = await this.fetchFn(url, { method: 'DELETE', headers: { Authorization: this.auth, ...(etag ? { 'If-Match': etag } : {}) } });
+    if (res.status === 401) throw new Error('iCloud afviste login (tjek Apple-ID og app-specifik adgangskode)');
+    if (!res.ok && res.status !== 404) throw new Error(`iCloud slettede ikke aftalen (HTTP ${res.status})`);
+  }
+
   async events(cal: DavCalendar, from: Date, to: Date): Promise<string[]> {
     const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
     const rs = await this.dav('REPORT', cal.url, '1',
