@@ -290,9 +290,14 @@
 
   // Blødgøringsanlæg: ultralydssensor, der måler afstanden ned til saltet (Rune 10. dec). Større afstand = mindre salt.
   function saltTile() {
-    const d = devs().find((x) => has(x, 'alarm_tank_empty'));
+    // Støvsugere (Roborock m.fl.) har også alarm_tank_empty, så de skal sorteres fra; navnet med salt/blødgør foretrækkes.
+    const SALT = /salt|blødgør|blodgor|softener/i;
+    const isLevel = ([k, c]) => /^measure_/.test(k) && k !== 'measure_battery' && typeof c.value === 'number';
+    const cands = devs().filter((x) => has(x, 'alarm_tank_empty') && x.class !== 'vacuumcleaner' && !isPool(x)
+      && Object.entries(x.capabilitiesObj || {}).some(isLevel));
+    const d = cands.find((x) => SALT.test(x.name)) || cands[0];
     if (!d) return '';
-    const e = Object.entries(d.capabilitiesObj || {}).find(([k, c]) => /^measure_/.test(k) && typeof c.value === 'number');
+    const e = Object.entries(d.capabilitiesObj || {}).find(isLevel);
     if (!e) return '';
     const [cap, c] = e; const unit = c.units || '';
     const res = rangeOf('salt', 'thisYear');
