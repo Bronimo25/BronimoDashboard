@@ -1913,6 +1913,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-map { flex: 1; min-height: calc(260px * var(--scale)); border-radius: var(--radius-sm); overflow: hidden; background: #262a33; position: relative; isolation: isolate; }
 .xp-tiles { position: absolute; width: calc(7 * 256px); height: calc(5 * 256px); }
 .xp-tiles img { position: absolute; width: 256px; height: 256px; user-select: none; }
+.xp-tiles { filter: invert(1) hue-rotate(200deg) brightness(.85) contrast(.9) saturate(.5); }
 .xp-map::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 60px rgba(0, 0, 0, .55); }
 .xp-marker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 2; }
 .xp-dot { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: #3ee08f; color: #0b1020; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px rgba(11, 16, 32, .8), 0 6px 18px rgba(0, 0, 0, .5); }
