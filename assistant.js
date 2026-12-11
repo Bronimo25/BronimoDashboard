@@ -333,6 +333,7 @@
   function setState(state, text) {
     const p = panel(); if (!p) return;
     p.hidden = state === 'off';
+    if (state !== 'off') bot();
     p.dataset.state = state;
     $('#asstState').textContent = text || ({ connecting: 'Forbinder…', listening: 'Lytter…', thinking: 'Tænker…', speaking: 'Taler…' }[state] || '');
     const btn = $('#asstBtn'); if (btn) btn.classList.toggle('active', state !== 'off');
@@ -555,20 +556,66 @@
     } catch { c.outAn = null; }
   }
 
-  // Lydniveau (0–1) → CSS-variablen --lvl på kuglen, ca. 60 gange i sekundet
+  // Lydniveau (0–1) til robotten, ca. 60 gange i sekundet
   function meter(c) {
     const buf = new Uint8Array(512);
     let lvl = 0;
     const level = (an) => { an.getByteTimeDomainData(buf); let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; } return Math.sqrt(sum / buf.length); };
     const tick = () => {
-      if (conv !== c) { const p = panel(); if (p) p.style.setProperty('--lvl', 0); return; }
+      if (conv !== c) { botLvl = 0; return; }
       const st = panel().dataset.state;
       let raw = 0;
       if (st === 'speaking') raw = c.outAn ? level(c.outAn) * 4 : 0.25 + 0.2 * Math.sin(performance.now() / 120);
       else if (st === 'listening' && !c.busy && c.micAn) raw = level(c.micAn) * 6;
       raw = Math.min(1, raw);
       lvl += (raw - lvl) * (raw > lvl ? 0.5 : 0.12);
-      panel().style.setProperty('--lvl', lvl.toFixed(3));
+      botLvl = lvl;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- Robotten: svæver, blinker og kigger rundt. Munden er en lydbølge, når den taler. ---------- */
+  let botLvl = 0, botRun = false, blinkAt = 0;
+  function bot() {
+    if (botRun) return;
+    const svg = $('#asstBot'); if (!svg) return;
+    const el = Object.fromEntries([...svg.querySelectorAll('[data-b]')].map((e) => [e.dataset.b, e]));
+    const rings = [...el.rings.children], dots = [...el.dots.children];
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    botRun = true;
+    const t0 = performance.now();
+    blinkAt = 1200;
+    const tick = (now) => {
+      const p = panel();
+      if (!p || p.hidden) { botRun = false; return; }
+      const st = p.dataset.state, t = now - t0, s = reduce ? 0 : t / 1000, lvl = botLvl;
+      const think = st === 'thinking' || st === 'connecting';
+      const bob = Math.sin(s * 1.6) * 8;
+      el.body.setAttribute('transform', `translate(0 ${bob.toFixed(1)}) rotate(${(Math.sin(s * 0.8) * 2).toFixed(2)} 200 200)`);
+      el.shadow.setAttribute('rx', (90 - bob * 1.5).toFixed(1));
+      el.halo.setAttribute('r', (170 + lvl * 60).toFixed(1));
+      let open = 1;
+      if (t > blinkAt) { const k = (t - blinkAt) / 140; open = k < 1 ? Math.abs(1 - 2 * k) : 1; if (k >= 1) blinkAt = t + 2200 + Math.random() * 2500; }
+      const lookX = think ? Math.sin(s * 2) * 10 : Math.sin(s * 0.7) * 5, lookY = think ? -10 : 0;
+      for (const [e, x] of [[el.eyeL, 160], [el.eyeR, 240]]) {
+        e.setAttribute('cx', (x + lookX).toFixed(1)); e.setAttribute('cy', 165 + lookY);
+        e.setAttribute('ry', Math.max(2, (st === 'speaking' ? 18 : 20) * open * (think ? 0.55 : 1)).toFixed(1));
+        e.setAttribute('rx', (17 + (st === 'listening' ? lvl * 4 : 0)).toFixed(1));
+      }
+      el.dots.style.display = think ? '' : 'none';
+      if (think) { dots.forEach((d, i) => d.setAttribute('cy', (222 - Math.max(0, Math.sin(s * 6 - i * 0.8)) * 8).toFixed(1))); el.mouth.setAttribute('d', ''); }
+      else if (st === 'speaking') {
+        let d = 'M165 222';
+        for (let x = 0; x <= 70; x += 3.5) d += ` L${165 + x} ${(222 + Math.sin(x / 70 * Math.PI) * Math.sin(x * 0.22 + s * 12) * (2 + lvl * 11)).toFixed(1)}`;
+        el.mouth.setAttribute('d', d);
+      } else if (st === 'error') el.mouth.setAttribute('d', 'M175 228 Q200 212 225 228');
+      else el.mouth.setAttribute('d', `M172 216 Q200 ${(236 + lvl * 8).toFixed(1)} 228 216`);
+      rings.forEach((r, i) => {
+        if (st !== 'listening') { r.style.opacity = 0; return; }
+        const k = (s * 0.6 + i / 3) % 1;
+        r.setAttribute('r', (150 + k * 90).toFixed(1)); r.style.opacity = ((1 - k) * (0.35 + lvl * 0.5)).toFixed(2);
+      });
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
