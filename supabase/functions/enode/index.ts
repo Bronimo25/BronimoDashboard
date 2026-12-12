@@ -12,6 +12,11 @@
 //   GET ?action=smart&vehicle=&user=  -> { status, locations } (Enodes smart charging: plan/overvejelser + ladesteder)
 //   POST { action:'policy', vehicle, enabled, deadline:'HH:MM', minimum } -> slår smart charging til/fra
 //   POST { action:'home', user, latitude, longitude } -> opretter ladestedet "Hjem" (kræves for smart charging)
+//   POST { action:'guard' } (+ header x-cron-key fra pg_cron hvert 5. min) -> prisgrænsen i xpeng_cap: stop over grænsen,
+//        start igen under den. Kun når bilen er sat i ved ladestedet "Hjem". Kan også kaldes af dashboardet.
+//
+// Funktionen deployes med verify_jwt = false, fordi pg_cron ikke har et bruger-JWT: cron-kaldet godkendes med
+// nøglen i xpeng_cron, alle andre kald med is_allowed_user() på brugerens token (som før).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
@@ -24,6 +29,8 @@ const API = (Deno.env.get('ENODE_API_URL') || 'https://api.enode.com').trim().re
 const ENV = (API.match(/enode-api\.([a-z0-9-]+)\.enode\.io/) || [])[1] || 'production';
 const OAUTH = (Deno.env.get('ENODE_TOKEN_URL') || '').trim()
   || (/enode\.io/.test(API) ? `https://oauth.${ENV}.enode.io/oauth2/token` : 'https://oauth.enode.com/oauth2/token');
+
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
 let token: { access: string; exp: number } | null = null;
 let cache: { at: number; body: unknown } | null = null;
@@ -83,12 +90,120 @@ async function vehicles() {
   return out;
 }
 
+/* ---------- Prisvagt ---------- */
+// Homeys tillægsformel, fx "{{([[price]]*1.25)+0.01+0.17}}": kun tal, regnetegn og parenteser tilladt
+function costFn(expr: string) {
+  const fallback = (p: number) => p * 1.25 + 0.18;
+  const body = String(expr || '').replace(/[{}]/g, '').replace(/\[\[price\]\]/g, 'p');
+  if (!/^[\dp.+\-*/()\s]+$/.test(body)) return fallback;
+  // Lille regnemaskine (+ - * / og parenteser) i stedet for eval
+  const calc = (p: number) => {
+    const tk = body.match(/\d+(?:\.\d+)?|p|[()+\-*/]/g) || []; let i = 0;
+    const atom = (): number => {
+      const t = tk[i++];
+      if (t === '(') { const v = sum(); i++; return v; }
+      if (t === '-') return -atom();
+      if (t === 'p') return p;
+      const n = Number(t); if (!isFinite(n)) throw new Error('formel'); return n;
+    };
+    const prod = (): number => { let v = atom(); while (tk[i] === '*' || tk[i] === '/') { const o = tk[i++]; const b = atom(); v = o === '*' ? v * b : v / b; } return v; };
+    const sum = (): number => { let v = prod(); while (tk[i] === '+' || tk[i] === '-') { const o = tk[i++]; const b = prod(); v = o === '+' ? v + b : v - b; } return v; };
+    const v = sum(); if (i !== tk.length || !isFinite(v)) throw new Error('formel'); return v;
+  };
+  try { calc(1); return calc; } catch { return fallback; }
+}
+let spot: { at: number; area: string; rows: { t: number; mins: number; dkk: number }[] } | null = null;
+async function spotNow(area: string): Promise<number | null> {
+  if (!spot || spot.area !== area || Date.now() - spot.at > 30 * 60000) {
+    const ymd = (d: Date) => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Copenhagen' });
+    const d0 = new Date(Date.now() - 86400000); const d2 = new Date(Date.now() + 2 * 86400000);
+    const u = 'https://api.energidataservice.dk/dataset/DayAheadPrices?' + new URLSearchParams({
+      start: ymd(d0), end: ymd(d2), filter: JSON.stringify({ PriceArea: [area] }), sort: 'TimeUTC asc', limit: '800',
+    });
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`Energinet svarede ${r.status}`);
+    const j = await r.json();
+    const pts = (j.records || []).map((x: { TimeUTC: string; DayAheadPriceDKK: number }) => ({ t: new Date(`${x.TimeUTC}Z`).getTime(), dkk: Number(x.DayAheadPriceDKK) }))
+      .filter((x: { t: number; dkk: number }) => isFinite(x.t) && isFinite(x.dkk));
+    const step = pts.length > 1 ? Math.max(15, Math.min(60, Math.round((pts[1].t - pts[0].t) / 60000))) : 60;
+    spot = { at: Date.now(), area, rows: pts.map((x: { t: number; dkk: number }) => ({ ...x, mins: step })) };
+  }
+  const now = Date.now();
+  const p = spot.rows.find((x) => x.t <= now && now < x.t + x.mins * 60000);
+  return p ? p.dkk / 1000 : null;
+}
+const metres = (a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) => {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLa = (b.latitude - a.latitude) * rad, dLo = (b.longitude - a.longitude) * rad;
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+};
+type Veh = { id: string; userId: string; isReachable?: boolean; information?: { brand?: string }; location?: { latitude?: number; longitude?: number };
+  chargeState?: { isPluggedIn?: boolean; isCharging?: boolean; isFullyCharged?: boolean; batteryLevel?: number; chargeLimit?: number };
+  smartChargingPolicy?: { isEnabled?: boolean } };
+async function guard() {
+  const { data: cap, error } = await admin.from('xpeng_cap').select('*').eq('id', 1).maybeSingle();
+  if (error || !cap) throw new Error('Mangler tabellen xpeng_cap');
+  const save = async (patch: Record<string, unknown>) => { await admin.from('xpeng_cap').update({ ...patch, last_tick: new Date().toISOString() }).eq('id', 1); return { ...cap, ...patch }; };
+  const act = async (v: Veh, start: boolean) => {
+    await api(`/vehicles/${encodeURIComponent(v.id)}/charging`, { method: 'POST', body: JSON.stringify({ action: start ? 'START' : 'STOP' }) });
+    cache = null;
+    return { last_action: start ? 'START' : 'STOP', last_action_at: new Date().toISOString() };
+  };
+  const list = (await vehicles()) as Veh[];
+  const v = list.find((x) => /xpeng/i.test((x.information && x.information.brand) || '')) || list[0];
+  if (!v) return save({ last_status: 'Fandt ingen bil' });
+  const cs = v.chargeState || {};
+  // Slået fra: har vagten selv sat opladningen på pause, startes den igen
+  if (!cap.enabled) {
+    if (cap.paused_by_guard && cs.isPluggedIn && !cs.isFullyCharged) return save({ ...(await act(v, true)), paused_by_guard: false, override: false, last_status: 'Prisgrænsen er slået fra, opladningen er startet igen' });
+    return save({ paused_by_guard: false, override: false, last_status: 'Slået fra' });
+  }
+  if (!cs.isPluggedIn) return save({ paused_by_guard: false, override: false, last_status: 'Bilen er ikke sat i' });
+  // Kun derhjemme: ladestedet "Hjem" i Enode, inden for 300 m
+  const locs = await api(`/users/${encodeURIComponent(v.userId)}/locations`).catch(() => null) as { data?: { name?: string; latitude: number; longitude: number }[] } | { name?: string; latitude: number; longitude: number }[] | null;
+  const arr = Array.isArray(locs) ? locs : (locs && locs.data) || [];
+  const home = arr.find((l) => /hjem|home/i.test(l.name || '')) || arr[0];
+  const loc = v.location || {};
+  if (!home) return save({ last_status: 'Mangler ladestedet Hjem: tryk "Bilen holder hjemme nu" på dashboardet' });
+  if (loc.latitude != null && loc.longitude != null && metres(home, loc as { latitude: number; longitude: number }) > 300) return save({ last_status: 'Bilen er sat i ude: prisgrænsen gælder kun hjemme' });
+  const sp = await spotNow(cap.area);
+  if (sp == null) return save({ last_status: 'Ingen spotpris lige nu' });
+  const price = Math.round(costFn(cap.cost_expr)(sp) * 1000) / 1000;
+  const over = price > Number(cap.limit_kr);
+  const recent = cap.last_action_at && Date.now() - new Date(cap.last_action_at).getTime() < 10 * 60000;
+  const smartOn = !!(v.smartChargingPolicy && v.smartChargingPolicy.isEnabled);
+  if (cap.override) {
+    if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) return save({ ...(await act(v, true)), paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris' });
+    return save({ paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris, til stikket tages ud' });
+  }
+  if (over) {
+    if (cs.isCharging && !(recent && cap.last_action === 'STOP')) return save({ ...(await act(v, false)), paused_by_guard: true, last_price: price, last_status: 'Over grænsen: opladningen er stoppet' });
+    return save({ last_price: price, last_status: cs.isCharging ? 'Over grænsen: venter på at bilen stopper' : 'Over grænsen: holder pause' });
+  }
+  // Under grænsen: start igen, hvis det var os der stoppede (med smart opladning bestemmer Enode selv, hvornår der lades)
+  if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) {
+    if (smartOn) return save({ paused_by_guard: false, last_price: price, last_status: 'Under grænsen: smart opladning bestemmer' });
+    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(v, true)), paused_by_guard: false, last_price: price, last_status: 'Under grænsen: opladningen er startet igen' });
+  }
+  return save({ last_price: price, last_status: cs.isCharging ? 'Under grænsen: lader' : 'Under grænsen' });
+}
+
 const okId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9-]{6,64}$/.test(s);
 
 Deno.serve(async (req) => {
   const headers = { ...cors(req), 'Content-Type': 'application/json' };
   if (req.method === 'OPTIONS') return new Response('ok', { headers });
   const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+
+  // pg_cron (prisvagten) med nøglen fra xpeng_cron
+  const cronKey = req.headers.get('x-cron-key');
+  if (cronKey) {
+    const { data: k } = await admin.from('xpeng_cron').select('key').eq('id', 1).maybeSingle();
+    if (!k || !k.key || k.key !== cronKey) return reply({ error: 'Ingen adgang' }, 403);
+    if (!ID || !SECRET) return reply({ configured: false });
+    try { return reply(await guard()); } catch (e) { await admin.from('xpeng_cap').update({ last_tick: new Date().toISOString(), last_status: `Fejl: ${(e as Error).message}` }).eq('id', 1); return reply({ error: (e as Error).message }, 502); }
+  }
 
   const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') || '' } },
@@ -109,6 +224,7 @@ Deno.serve(async (req) => {
         cache = null;
         return reply({ ok: true, location: loc });
       }
+      if (body.action === 'guard') return reply(await guard());
       if (!okId(body.vehicle)) return reply({ error: 'Ukendt bil' }, 400);
       const v = encodeURIComponent(body.vehicle);
       if (body.action === 'policy') {

@@ -168,34 +168,64 @@
           <div class="xp-step"><span>Lad altid op til</span><div><button type="button" data-xps="min-">−</button><b>${fmt(minimum)} %</b><button type="button" data-xps="min+">+</button></div></div>
         </div>
         <div class="xp-smart-st">${on ? esc(stateTxt || 'Henter status…') : 'Slået fra · bilen lader med det samme, når den sættes i'}</div>
-        ${on ? '<div class="xp-smart-note">Homey-flowet "Halo Lader" slukker også laderen efter pris. Slå dets prisstyring fra, så de to ikke kæmper.</div>' : ''}`}
+        `}
     </div>`;
   }
   /* ---------- Prisgrænse ("lad aldrig over X kr/kWh") ----------
-     UDKAST: gemmes indtil videre kun lokalt. Den rigtige styring skal ligge i Supabase (tabel + planlagt job hvert
-     kvarter), så grænsen også holder, når skærmen er slukket. */
+     Gemmes i tabellen xpeng_cap. Selve styringen ligger i Supabase: pg_cron kalder enode (action 'guard') hvert 5. min,
+     så grænsen også holder, når skærmen er slukket. Dashboardet viser bare status og sender ændringer. */
   const CAP_KEY = 'bronimo.xpeng.cap';
-  let cap = { enabled: true, limit: 2, override: false };
+  let cap = { enabled: false, limit: 2, override: false, status: '', tick: null, action: null, actionAt: null };
   try { cap = { ...cap, ...JSON.parse(localStorage.getItem(CAP_KEY) || '{}') }; } catch { /* ignorer */ }
-  const saveCap = () => { localStorage.setItem(CAP_KEY, JSON.stringify(cap)); render(); };
+  const fromRow = (r) => ({ enabled: !!r.enabled, limit: Number(r.limit_kr), override: !!r.override, status: r.last_status || '', tick: r.last_tick, action: r.last_action, actionAt: r.last_action_at, expr: r.cost_expr, area: r.area });
+  async function loadCap() {
+    const { data, error } = await window.sb.from('xpeng_cap').select('*').eq('id', 1).maybeSingle();
+    if (error || !data) return;
+    cap = fromRow(data); localStorage.setItem(CAP_KEY, JSON.stringify(cap));
+    // Hold prisvagtens tillægsformel i trit med Homeys (dashboardet kender den fra Homey Energi)
+    const c = window.Energy && window.Energy.costs ? window.Energy.costs() : null;
+    if (c && c.expr && (c.expr !== data.cost_expr || c.area !== data.area)) window.sb.from('xpeng_cap').update({ cost_expr: c.expr, area: c.area }).eq('id', 1).then(() => {});
+    render();
+  }
+  let capTimer = null;
+  function saveCap(runNow = false) {
+    localStorage.setItem(CAP_KEY, JSON.stringify(cap)); render();
+    clearTimeout(capTimer);
+    capTimer = setTimeout(async () => {
+      const c = window.Energy && window.Energy.costs ? window.Energy.costs() : {};
+      const patch = { enabled: cap.enabled, limit_kr: cap.limit, override: cap.override, updated_at: new Date().toISOString(), ...(c.expr ? { cost_expr: c.expr, area: c.area } : {}) };
+      const { error } = await window.sb.from('xpeng_cap').update(patch).eq('id', 1);
+      if (error) { state.error = 'Kunne ikke gemme prisgrænsen'; render(); return; }
+      // Kør prisvagten med det samme, så man ikke skal vente op til 5 min
+      try { await call({ action: 'guard' }); } catch (e) { /* cron prøver igen */ }
+      loadCap(); setTimeout(() => load(), 20000);
+    }, runNow ? 0 : 1200);
+  }
+  if (window.sb.channel) window.sb.channel('xpeng_cap').on('postgres_changes', { event: '*', schema: 'public', table: 'xpeng_cap' }, (p) => { if (p.new && p.new.id === 1) { cap = fromRow(p.new); render(); } }).subscribe();
+  if (window.Auth) window.Auth.onReady(() => loadCap());
   const krf = (v) => fmt(v, 2);
   function capHtml(v) {
     const E = window.Energy;
     const now = E && E.priceNow ? E.priceNow() : null;
     const plugged = !!(v.chargeState || {}).isPluggedIn;
+    const needHome = smart.locations && !(smart.locations || []).length;
     let st = ''; let over = false;
     if (cap.override) st = `<b>Lader uanset pris</b><small>indtil stikket tages ud</small>`;
     else if (now == null) st = '<b>Venter på strømprisen…</b>';
     else if (now > cap.limit) { over = true; st = `<b>Nu ${krf(now)} kr: over grænsen</b><small>${plugged ? 'Laderen holder pause, til prisen er under igen' : 'Bilen lader ikke, før prisen er under grænsen'}</small>`; }
     else st = `<b>Nu ${krf(now)} kr: under grænsen</b><small>${plugged ? 'Bilen må gerne lade nu' : 'Bilen må lade, når den sættes i'}</small>`;
+    const guardTxt = cap.status ? `<div class="xp-cap-guard">Prisvagten${cap.tick ? ` kl. ${clock(cap.tick)}` : ''}: ${esc(cap.status)}${cap.action && cap.actionAt ? ` · sidst ${cap.action === 'STOP' ? 'stoppet' : 'startet'} kl. ${clock(cap.actionAt)}` : ''}</div>` : '';
     return `<div class="xp-cap${cap.enabled ? '' : ' off'}">
-      <div class="xp-smart-head"><b>🛡️ Prisgrænse</b><small>lad aldrig over grænsen</small>
+      <div class="xp-smart-head"><b>🛡️ Prisgrænse</b><small>lad aldrig over grænsen, også når skærmen er slukket</small>
         <label class="hps-sw" title="Slå til/fra"><input type="checkbox" data-xpc="toggle"${cap.enabled ? ' checked' : ''}><i></i></label></div>
       <div class="xp-cap-row">
         <div class="xp-step"><span>Højeste pris</span><div><button type="button" data-xpc="-">−</button><b>${krf(cap.limit)} kr/kWh</b><button type="button" data-xpc="+">+</button></div></div>
         <button type="button" class="pill-btn" data-xpc="override"${cap.enabled ? '' : ' disabled'}>${cap.override ? '↩︎ Følg grænsen igen' : '⚡ Lad nu uanset pris'}</button>
       </div>
       ${cap.enabled ? `<div class="xp-cap-st${over && !cap.override ? ' over' : ''}"><i></i><span>${st}</span></div>` : ''}
+      ${cap.enabled && needHome ? `<div class="xp-smart-home"><span>Grænsen gælder kun hjemme, så Enode skal vide, hvor I bor.</span>
+          <button type="button" class="pill-btn" data-xps="home"${(v.location || {}).latitude == null || busy ? ' disabled' : ''}>📍 Bilen holder hjemme nu: gem som Hjem</button></div>` : ''}
+      ${cap.enabled ? guardTxt : ''}
     </div>`;
   }
   /* ---------- Forventet opladet: ladeeffekt lært fra Halo25 (Homey Insights) + kommende priser + prisgrænsen ---------- */
@@ -504,9 +534,9 @@
     if (k === '-') cap.limit = Math.max(0.25, Math.round((cap.limit - 0.25) * 100) / 100);
     if (k === '+') cap.limit = Math.min(6, Math.round((cap.limit + 0.25) * 100) / 100);
     if (k === 'override') cap.override = !cap.override;
-    saveCap();
+    saveCap(k === 'override');
   });
-  pane.addEventListener('change', (e) => { if (e.target.matches('[data-xpc="toggle"]')) { cap.enabled = e.target.checked; if (!cap.enabled) cap.override = false; saveCap(); } });
+  pane.addEventListener('change', (e) => { if (e.target.matches('[data-xpc="toggle"]')) { cap.enabled = e.target.checked; if (!cap.enabled) cap.override = false; saveCap(true); } });
   document.addEventListener('energy-prices', () => { if (visible()) render(); });
   learnRate();
   function show() { learnRate(); if (Date.now() - state.at > 60000) load(); else render(); }

@@ -639,7 +639,7 @@
   // Prisen for kvarteret/timen der dækker t (kr/kWh), ud fra de indlæste priser
   const priceNow = (t = new Date()) => { const p = (raw || []).find((x) => x.t <= t && t < endOf(x)); return p ? priceOf(p.dkk) : null; };
 
-  window.Energy = { upcomingHtml, upcoming, priceNow, recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
+  window.Energy = { costs: () => ({ ...costs }), upcomingHtml, upcoming, priceNow, recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
   // Tryk på prisgrafen: alle priser i en tabel
   // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
   let detailDay = 0;
