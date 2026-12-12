@@ -789,6 +789,9 @@ button:focus:not(:focus-visible) { outline: none; }
 .pt-row.q i { height: 10px; }
 .price-chart .now-line { stroke: #9aa3b5; stroke-width: 1.5; stroke-dasharray: 3 3; }
 .price-chart .cheap-band { fill: #2f9e6b; opacity: .07; }
+.price-chart .over-band { fill: #8a94a6; opacity: .13; }
+.price-chart .limit-line { stroke: #c2413a; stroke-width: 2; stroke-dasharray: 8 6; }
+.price-chart .limit-txt { fill: #c2413a; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
 .price-chart .cheap-bar { fill: #2f9e6b; }
 .energy-facts .price-now { font-size: 1.9rem; line-height: 1.1; }
 .energy-facts .price-now small { font-size: .9rem; font-weight: 600; }
@@ -1851,8 +1854,9 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 /* ---------- 🚗 Xpeng (xpeng.js, 11. dec): bilen via Enode. Stil efter Xpeng-appen: stjernehimmel, stor rækkevidde, bilen i midten ---------- */
 .xp-pane { overflow: hidden; }
-.xp-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-.xp-hero { grid-row: 1 / span 2; position: relative; overflow: hidden; border-radius: var(--radius); color: #fff; min-height: calc(420px * var(--scale));
+.xp-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
+/* Venstre: bilen øverst og strømprisen de kommende timer under. Højre: opladning + prisgrænse + smart, kortet under. */
+.xp-hero { grid-row: 1; grid-column: 1; position: relative; overflow: hidden; border-radius: var(--radius); color: #fff; min-height: calc(420px * var(--scale));
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; row-gap: 12px; padding: 26px 30px 22px;
   background: radial-gradient(120% 70% at 50% 100%, #33415a 0%, #1a2235 38%, #0b1020 70%, #070a14 100%); }
 .xp-stars { position: absolute; inset: 0; pointer-events: none; opacity: .9;
@@ -1892,6 +1896,21 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-facts b { font-size: 1.6rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xp-facts small { color: #a9b6cc; font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .xp-chg, .xp-loc { gap: 10px; grid-column: 2 !important; }
+.xp-chg { grid-row: 1; overflow-y: auto; }
+.xp-chg .xp-btn { margin-top: 4px; }
+.xp-loc { grid-row: 2; }
+.xp-price { grid-row: 2; grid-column: 1 !important; gap: 6px; cursor: pointer; }
+.xp-price .energy-facts { gap: 40px; }
+.xp-price .chart { margin-top: 0; }
+.xp-cap { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.xp-cap-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.xp-cap .xp-step b { min-width: 9rem; }
+.xp-cap-st { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--card); border: 1px solid var(--line); font-weight: 600; }
+.xp-cap-st i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2f9e6b; }
+.xp-cap-st.over i { background: #c2413a; }
+.xp-cap-st small { display: block; color: var(--muted); font-weight: 500; }
+.xp-cap .pill-btn { min-height: calc(42px * var(--scale)); }
+.xp-cap.off .xp-cap-row, .xp-cap.off .xp-cap-st { opacity: .45; }
 .xp-refresh { min-height: calc(30px * var(--scale)); padding: 0 14px; font-size: .85rem; margin-left: auto; }
 .xp-ch-body { display: flex; align-items: center; gap: 18px; }
 .xp-ring-wrap { position: relative; width: calc(150px * var(--scale)); flex: none; }
@@ -1959,7 +1978,9 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 @media (max-width: 768px) {
   .xp-pane { overflow-y: auto; }
   .xp-grid { grid-template-columns: 1fr; grid-template-rows: auto; flex: none; }
-  .xp-chg, .xp-loc { grid-column: 1 !important; }
+  .xp-chg, .xp-loc, .xp-price { grid-column: 1 !important; grid-row: auto; }
+  .xp-price .energy-facts { flex-wrap: wrap; gap: 12px 24px; }
+  .xp-cap-row { grid-template-columns: 1fr; }
   .xp-map { min-height: 18rem; }
   .xp-hero { grid-row: auto; min-height: 30rem; padding: 18px; }
   .xp-range b { font-size: 4.2rem; }
