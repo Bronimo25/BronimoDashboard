@@ -1924,11 +1924,20 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-cap-guard { color: var(--muted); font-size: .8rem; }
 .xp-hist[data-xp="stats"] { cursor: pointer; }
 .xp-cap-val { cursor: pointer; text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
-.xp-cap-edit { display: flex; flex-direction: column; gap: 14px; max-width: 34rem; }
-.xp-cap-edit label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-.xp-cap-edit input { min-height: var(--touch); padding: 0 18px; border-radius: 18px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font-size: 1.6rem; font-weight: 700; }
-.xp-cap-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail.xp-narrow { width: min(440px, 92vw); }
+.xp-cap-edit { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.xp-cap-lbl { color: var(--muted); font-weight: 600; }
+.xp-cap-in { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+.detail .xp-cap-in input { width: 3.6em; min-width: 0; flex: none; text-align: center; padding: 6px 10px; border-radius: 16px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font-size: 2.4rem; font-weight: 750; }
+.xp-cap-in span { color: var(--muted); font-weight: 600; }
+.xp-cap-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.xp-cap-chips .pill-btn { padding: 0 12px; font-size: .95rem; min-height: calc(36px * var(--scale)); }
 .xp-cap-chips .active { background: var(--accent); color: #fff; }
+.xp-np { display: grid; grid-template-columns: repeat(3, calc(76px * var(--scale))); gap: 8px; }
+.xp-np-k { height: calc(58px * var(--scale)); border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 1.5rem; font-weight: 650; color: var(--text); }
+.xp-np-k:active { background: var(--line); }
+.xp-np-k.del { color: var(--muted); }
+.xp-cap-edit .xp-btn { width: 100%; }
 .xp-cap-err { color: #b3332a; font-weight: 600; min-height: 1em; }
 .xp-more { font-style: normal; color: #9cc8ff; letter-spacing: .06em; }
 .st-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
