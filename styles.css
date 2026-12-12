@@ -1912,10 +1912,13 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-cap-st small { display: block; color: var(--muted); font-weight: 500; }
 .xp-cap .pill-btn { min-height: calc(42px * var(--scale)); }
 .xp-eta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 14px; align-items: center; padding: 12px 14px; border-radius: var(--radius-sm); background: color-mix(in srgb, #2f7de1 9%, var(--card)); border: 1px solid color-mix(in srgb, #2f7de1 25%, var(--line)); }
-.xp-eta > i { grid-row: 1 / span 3; font-style: normal; font-size: 1.8rem; }
+.xp-eta > i { grid-row: 1 / span 3; align-self: start; font-style: normal; font-size: 1.8rem; }
 .xp-eta span { text-transform: uppercase; letter-spacing: .12em; font-size: .68rem; font-weight: 650; color: var(--muted); }
 .xp-eta b { font-size: 1.6rem; }
 .xp-eta small { color: var(--muted); font-size: .9rem; }
+.xp-eta-due { grid-column: 2; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, #2f7de1 30%, var(--line)); }
+.xp-eta-due span { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--muted); font-weight: 600; }
+.xp-eta-due b { font-size: 1.2rem; }
 .xp-eta em { font-style: normal; color: var(--text); font-weight: 600; }
 .xp-cap.off .xp-cap-row, .xp-cap.off .xp-cap-st { opacity: .45; }
 .xp-refresh { min-height: calc(30px * var(--scale)); padding: 0 14px; font-size: .85rem; margin-left: auto; }
