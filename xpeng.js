@@ -652,16 +652,33 @@
   pane.addEventListener('click', (e) => { if (e.target.closest('[data-xp="stats"]')) openStats(); });
   // Tryk på grænsen: skriv en pris (skærmtastaturet kommer frem i dialogen) eller vælg en af de faste
   function editCap() {
-    const chips = [1, 1.5, 2, 2.5, 3].map((v) => `<button type="button" class="pill-btn${Math.abs(v - cap.limit) < 0.001 ? ' active' : ''}" data-xpcset="${v}">${krf(v)} kr</button>`).join('');
+    const chips = [1, 1.5, 2, 2.5, 3].map((v) => `<button type="button" class="pill-btn${Math.abs(v - cap.limit) < 0.001 ? ' active' : ''}" data-xpcset="${v}">${krf(v)}</button>`).join('');
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map((k) => `<button type="button" class="xp-np-k${k === '⌫' ? ' del' : ''}" data-xpnp="${k}">${k}</button>`).join('');
     window.Dash.detail('🛡️ Prisgrænse', `<form class="xp-cap-edit" id="xpCapForm">
-      <label>Højeste pris, kr/kWh (inkl. tillæg)<input id="xpCapInput" type="text" inputmode="decimal" autocomplete="off" value="${krf(cap.limit)}"></label>
+      <span class="xp-cap-lbl">Højeste pris inkl. tillæg</span>
+      <div class="xp-cap-in"><input id="xpCapInput" type="text" inputmode="none" data-nokb autocomplete="off" maxlength="5" value="${krf(cap.limit)}"><span>kr/kWh</span></div>
       <div class="xp-cap-chips">${chips}</div>
+      <div class="xp-np">${keys}</div>
       <div class="xp-cap-err" id="xpCapErr"></div>
       <button type="submit" class="xp-btn">Gem grænse</button>
     </form>`);
-    const inp = document.getElementById('xpCapInput'); setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    const dlg = document.getElementById('detail'); dlg.classList.add('xp-narrow');
+    dlg.addEventListener('close', () => dlg.classList.remove('xp-narrow'), { once: true });
+    fresh = true;
   }
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-xpcset]'); if (b) { const i = document.getElementById('xpCapInput'); if (i) i.value = krf(Number(b.dataset.xpcset)); } });
+  // Taltastatur: kun tal og ét komma, højst 2 decimaler. Første tryk erstatter den gamle værdi.
+  let fresh = true;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-xpnp]'); if (!b) return;
+    const i = document.getElementById('xpCapInput'); if (!i) return;
+    const k = b.dataset.xpnp; let v = fresh ? '' : i.value; fresh = false;
+    if (k === '⌫') v = v.slice(0, -1);
+    else if (k === ',') { if (!v.includes(',')) v = (v || '0') + ','; }
+    else if (!(v.includes(',') && v.split(',')[1].length >= 2) && v.length < 5) v = v === '0' ? k : v + k;
+    i.value = v; document.getElementById('xpCapErr').textContent = '';
+  });
+  document.addEventListener('input', (e) => { if (e.target.id === 'xpCapInput') { fresh = false; e.target.value = e.target.value.replace('.', ',').replace(/[^\d,]/g, '').replace(/,(?=.*,)/g, ''); } });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-xpcset]'); if (b) { const i = document.getElementById('xpCapInput'); if (i) { i.value = krf(Number(b.dataset.xpcset)); fresh = true; } } });
   document.addEventListener('submit', (e) => {
     if (e.target.id !== 'xpCapForm') return;
     e.preventDefault();
