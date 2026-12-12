@@ -168,8 +168,169 @@
           <div class="xp-step"><span>Lad altid op til</span><div><button type="button" data-xps="min-">−</button><b>${fmt(minimum)} %</b><button type="button" data-xps="min+">+</button></div></div>
         </div>
         <div class="xp-smart-st">${on ? esc(stateTxt || 'Henter status…') : 'Slået fra · bilen lader med det samme, når den sættes i'}</div>
-        ${on ? '<div class="xp-smart-note">Homey-flowet "Halo Lader" slukker også laderen efter pris. Slå dets prisstyring fra, så de to ikke kæmper.</div>' : ''}`}
+        `}
     </div>`;
+  }
+  /* ---------- Prisgrænse ("lad aldrig over X kr/kWh") ----------
+     Gemmes i tabellen xpeng_cap. Selve styringen ligger i Supabase: pg_cron kalder enode (action 'guard') hvert 5. min,
+     så grænsen også holder, når skærmen er slukket. Dashboardet viser bare status og sender ændringer. */
+  const CAP_KEY = 'bronimo.xpeng.cap';
+  let cap = { enabled: false, limit: 2, override: false, status: '', tick: null, action: null, actionAt: null };
+  try { cap = { ...cap, ...JSON.parse(localStorage.getItem(CAP_KEY) || '{}') }; } catch { /* ignorer */ }
+  const fromRow = (r) => ({ enabled: !!r.enabled, limit: Number(r.limit_kr), override: !!r.override, status: r.last_status || '', tick: r.last_tick, action: r.last_action, actionAt: r.last_action_at, expr: r.cost_expr, area: r.area });
+  async function loadCap() {
+    const { data, error } = await window.sb.from('xpeng_cap').select('*').eq('id', 1).maybeSingle();
+    if (error || !data) return;
+    cap = fromRow(data); localStorage.setItem(CAP_KEY, JSON.stringify(cap));
+    // Hold prisvagtens tillægsformel i trit med Homeys (dashboardet kender den fra Homey Energi)
+    const c = window.Energy && window.Energy.costs ? window.Energy.costs() : null;
+    if (c && c.expr && (c.expr !== data.cost_expr || c.area !== data.area)) window.sb.from('xpeng_cap').update({ cost_expr: c.expr, area: c.area }).eq('id', 1).then(() => {});
+    render();
+  }
+  let capTimer = null;
+  function saveCap(runNow = false) {
+    localStorage.setItem(CAP_KEY, JSON.stringify(cap)); render();
+    clearTimeout(capTimer);
+    capTimer = setTimeout(async () => {
+      const c = window.Energy && window.Energy.costs ? window.Energy.costs() : {};
+      const patch = { enabled: cap.enabled, limit_kr: cap.limit, override: cap.override, updated_at: new Date().toISOString(), ...(c.expr ? { cost_expr: c.expr, area: c.area } : {}) };
+      const { error } = await window.sb.from('xpeng_cap').update(patch).eq('id', 1);
+      if (error) { state.error = 'Kunne ikke gemme prisgrænsen'; render(); return; }
+      // Kør prisvagten med det samme, så man ikke skal vente op til 5 min
+      try { await call({ action: 'guard' }); } catch (e) { /* cron prøver igen */ }
+      loadCap(); setTimeout(() => load(), 20000);
+    }, runNow ? 0 : 1200);
+  }
+  if (window.sb.channel) window.sb.channel('xpeng_cap').on('postgres_changes', { event: '*', schema: 'public', table: 'xpeng_cap' }, (p) => { if (p.new && p.new.id === 1) { cap = fromRow(p.new); render(); } }).subscribe();
+  if (window.Auth) window.Auth.onReady(() => loadCap());
+  const krf = (v) => fmt(v, 2);
+  function capHtml(v) {
+    const E = window.Energy;
+    const now = E && E.priceNow ? E.priceNow() : null;
+    const plugged = !!(v.chargeState || {}).isPluggedIn;
+    const needHome = smart.locations && !(smart.locations || []).length;
+    let st = ''; let over = false;
+    if (cap.override) st = `<b>Lader uanset pris</b><small>indtil stikket tages ud</small>`;
+    else if (now == null) st = '<b>Venter på strømprisen…</b>';
+    else if (now > cap.limit) { over = true; st = `<b>Nu ${krf(now)} kr: over grænsen</b><small>${plugged ? 'Laderen holder pause, til prisen er under igen' : 'Bilen lader ikke, før prisen er under grænsen'}</small>`; }
+    else st = `<b>Nu ${krf(now)} kr: under grænsen</b><small>${plugged ? 'Bilen må gerne lade nu' : 'Bilen må lade, når den sættes i'}</small>`;
+    const guardTxt = cap.status ? `<div class="xp-cap-guard">Prisvagten${cap.tick ? ` kl. ${clock(cap.tick)}` : ''}: ${esc(cap.status)}${cap.action && cap.actionAt ? ` · sidst ${cap.action === 'STOP' ? 'stoppet' : 'startet'} kl. ${clock(cap.actionAt)}` : ''}</div>` : '';
+    return `<div class="xp-cap${cap.enabled ? '' : ' off'}">
+      <div class="xp-smart-head"><b>🛡️ Prisgrænse</b><small>lad aldrig over grænsen, også når skærmen er slukket</small>
+        <label class="hps-sw" title="Slå til/fra"><input type="checkbox" data-xpc="toggle"${cap.enabled ? ' checked' : ''}><i></i></label></div>
+      <div class="xp-cap-row">
+        <div class="xp-step"><span>Højeste pris</span><div><button type="button" data-xpc="-">−</button><b>${krf(cap.limit)} kr/kWh</b><button type="button" data-xpc="+">+</button></div></div>
+        <button type="button" class="pill-btn" data-xpc="override"${cap.enabled ? '' : ' disabled'}>${cap.override ? '↩︎ Følg grænsen igen' : '⚡ Lad nu uanset pris'}</button>
+      </div>
+      ${cap.enabled ? `<div class="xp-cap-st${over && !cap.override ? ' over' : ''}"><i></i><span>${st}</span></div>` : ''}
+      ${cap.enabled && needHome ? `<div class="xp-smart-home"><span>Grænsen gælder kun hjemme, så Enode skal vide, hvor I bor.</span>
+          <button type="button" class="pill-btn" data-xps="home"${(v.location || {}).latitude == null || busy ? ' disabled' : ''}>📍 Bilen holder hjemme nu: gem som Hjem</button></div>` : ''}
+      ${cap.enabled ? guardTxt : ''}
+    </div>`;
+  }
+  /* ---------- Forventet opladet: ladeeffekt lært fra Halo25 (Homey Insights) + kommende priser + prisgrænsen ---------- */
+  const RATE_KEY = 'bronimo.xpeng.rate';
+  const EFF = 0.9; // AC-tab: ca. 10 % af strømmen fra laderen når ikke batteriet
+  let rate = { kw: 6.6, src: 'standard', at: 0 };
+  try { rate = { ...rate, ...JSON.parse(localStorage.getItem(RATE_KEY) || '{}') }; } catch { /* ignorer */ }
+  async function learnRate() {
+    if (Date.now() - rate.at < 6 * 3600000 || !window.Homey || !window.Dash.homeyCfg) return;
+    const cfg = window.Dash.homeyCfg(); if (!cfg || !cfg.token) return;
+    try {
+      const devs = window.Dash.homeyDevices && window.Dash.homeyDevices() || await window.Homey.getDevices(cfg);
+      const halo = Object.values(devs || {}).find((d) => d.capabilitiesObj && d.capabilitiesObj.measure_halo);
+      if (!halo) return;
+      const r = await window.Homey.getInsights(cfg, halo.id, 'measure_halo', 'last31Days');
+      const vals = ((r && r.values) || []).map((p) => Number(p && p.v)).filter((v) => v > 1);
+      if (!vals.length) return;
+      // Typisk fuld ladeeffekt: medianen af perioderne, hvor laderen kørte næsten fuldt
+      const top = Math.max(...vals); const full = vals.filter((v) => v >= top * 0.8).sort((a, b) => a - b);
+      rate = { kw: full[Math.floor(full.length / 2)], src: 'Halo25, sidste 31 dage', at: Date.now() };
+      localStorage.setItem(RATE_KEY, JSON.stringify(rate));
+      render();
+    } catch { /* behold sidst kendte */ }
+  }
+  // Ladeplan: gå frem kvarter for kvarter, spring kvarterer over grænsen over, til batteriet når ladegrænsen.
+  function chargePlan(v) {
+    const cs = v.chargeState || {};
+    const pct = cs.batteryLevel; const target = cs.chargeLimit || 100; const capKwh = cs.batteryCapacity || 75.8;
+    if (pct == null || !cs.isPluggedIn || pct >= target) return null;
+    const live = cs.isCharging && cs.chargeRate > 0.5 ? cs.chargeRate : null;
+    const kw = live || rate.kw;
+    const need = ((target - pct) / 100) * capKwh / EFF;
+    const E = window.Energy; const fut = E && E.upcoming ? E.upcoming() : [];
+    const now = Date.now();
+    const useCap = cap.enabled && !cap.override;
+    let got = 0, krs = 0, mins = 0, end = null; const plan = [];
+    for (const p of fut) {
+      if (useCap && p.v > cap.limit) continue;
+      const from = Math.max(now, p.t.getTime()); const to = p.t.getTime() + p.mins * 60000;
+      let h = (to - from) / 3600000; if (h <= 0) continue;
+      const left = need - got; if (kw * h > left) h = left / kw;
+      got += kw * h; krs += kw * h * p.v; mins += h * 60;
+      end = new Date(from + h * 3600000);
+      const last = plan[plan.length - 1];
+      if (last && last.to.getTime() === from) last.to = end; else plan.push({ from: new Date(from), to: end });
+      if (got >= need - 1e-6) break;
+    }
+    const done = got >= need - 1e-6;
+    // Idé 2: batteriet ved "klar kl." (smart opladnings tidspunkt, ellers 07:00), næste gang klokken bliver det
+    const pol = v.smartChargingPolicy || {};
+    const dl = pol.deadline ? String(pol.deadline).slice(0, 5) : '07:00';
+    const due = new Date(); const [dh, dm] = dl.split(':').map(Number); due.setHours(dh, dm, 0, 0); if (due.getTime() <= now) due.setDate(due.getDate() + 1);
+    const kwhBy = plan.reduce((a, b) => a + Math.max(0, Math.min(b.to.getTime(), due.getTime()) - b.from.getTime()) / 3600000 * kw, 0);
+    const known = fut.length && fut[fut.length - 1].t.getTime() + fut[fut.length - 1].mins * 60000 >= due.getTime();
+    const atDue = { time: dl, pct: Math.min(target, pct + (kwhBy * EFF / capKwh) * 100), known: known || done };
+    // Idé 4: med smart opladning slået til viser vi Enodes egen plan i stedet for vores
+    const sp = pol.isEnabled && smart.status && smart.status.plan;
+    if (sp) {
+      const slots = enodeSlots(sp);
+      const fin = sp.estimatedFinishAt ? new Date(sp.estimatedFinishAt) : slots.length ? slots[slots.length - 1].to : null;
+      const sKrs = slots.reduce((a, b) => { let k = 0; fut.forEach((p) => { const o = Math.min(b.to, p.t.getTime() + p.mins * 60000) - Math.max(b.from, p.t.getTime()); if (o > 0) k += o / 3600000 * kw * p.v; }); return a + k; }, 0);
+      const sMins = slots.reduce((a, b) => a + (b.to - b.from) / 60000, 0);
+      const sKwhBy = slots.reduce((a, b) => a + Math.max(0, Math.min(b.to.getTime(), due.getTime()) - b.from.getTime()) / 3600000 * kw, 0);
+      return { enode: true, done: !!fin, end: fin, kw, live: !!live, need, got: need, krs: slots.length ? sKrs : null, mins: sMins || null, target, pctAt: target, plan: slots,
+        atDue: { time: dl, pct: slots.length ? Math.min(target, pct + (sKwhBy * EFF / capKwh) * 100) : fin && fin <= due ? target : null, known: true } };
+    }
+    return { atDue, done, end, kw, live: !!live, need, got, krs, mins, target, pctAt: Math.min(target, pct + (got * EFF / capKwh) * 100), plan, lastKnown: fut.length ? new Date(fut[fut.length - 1].t.getTime() + fut[fut.length - 1].mins * 60000) : null };
+  }
+  // Enodes plan kan indeholde ladeperioder; feltnavnene varierer, så vi leder efter lister med start/slut
+  function enodeSlots(plan) {
+    const out = [];
+    const walk = (o, depth) => {
+      if (!o || typeof o !== 'object' || depth > 3) return;
+      if (Array.isArray(o)) { o.forEach((x) => walk(x, depth + 1)); return; }
+      const a = o.startTime || o.startAt || o.start || o.from; const b = o.endTime || o.endAt || o.end || o.to;
+      if (a && b && !isNaN(new Date(a)) && !isNaN(new Date(b)) && (o.shouldCharge !== false)) { out.push({ from: new Date(a), to: new Date(b) }); return; }
+      Object.values(o).forEach((x) => walk(x, depth + 1));
+    };
+    walk(plan, 0);
+    return out.filter((x) => x.to > Date.now()).sort((x, y) => x.from - y.from);
+  }
+  const whenTxt = (d) => `${new Date(d).toDateString() === new Date().toDateString() ? 'i dag' : new Date(d).toLocaleDateString(LOCALE, { weekday: 'short' })} kl. ${clock(d)}`;
+  function etaHtml(v) {
+    const pl = chargePlan(v);
+    if (!pl) return '';
+    const due = pl.atDue && pl.atDue.pct != null && pl.atDue.known ? `<div class="xp-eta-due"><span>Kl. ${esc(pl.atDue.time.replace(':', '.'))}</span><b>ca. ${fmt(pl.atDue.pct)} %</b>${pl.atDue.pct < pl.target - 0.5 ? '<small>ikke helt opladet</small>' : '<small>klar ✓</small>'}</div>` : '';
+    if (pl.enode) return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet (${fmt(pl.target)} %) · Enodes plan</span>
+      <b>${pl.end ? whenTxt(pl.end) : 'Enode planlægger…'}</b>
+      <small>${pl.mins ? `<em>${dur(pl.mins)} opladning${pl.krs != null ? ` · ca. ${fmt(pl.krs)} kr` : ''}</em> · ` : ''}smart opladning vælger de billigste timer${cap.enabled && !cap.override ? `, grænsen ${krf(cap.limit)} kr gælder stadig` : ''}</small>${due}</div>`;
+    const sub = `regnet med ${fmt(pl.kw, 1)} kW (${pl.live ? 'lige nu' : esc(rate.src)})${cap.enabled && !cap.override ? ` og pauser over ${krf(cap.limit)} kr` : ''}`;
+    if (!pl.done) return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet</span>
+      <b>${pl.got > 0 ? `ca. ${fmt(pl.pctAt)} % ${pl.lastKnown ? whenTxt(pl.lastKnown) : ''}` : 'Ikke inden for de kendte priser'}</b>
+      <small>Priserne under grænsen rækker ikke til ${fmt(pl.target)} %. Morgendagens priser kommer ved 13-tiden. ${sub}</small>${due}</div>`;
+    return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet (${fmt(pl.target)} %)</span>
+      <b>${whenTxt(pl.end)}</b>
+      <small><em>${dur(pl.mins)} opladning · ca. ${fmt(pl.need, 0)} kWh · ca. ${fmt(pl.krs)} kr</em> · ${sub}</small>${due}</div>`;
+  }
+  function priceHtml(v) {
+    const pl = v ? chargePlan(v) : null;
+    const E = window.Energy;
+    const body = E && E.upcomingHtml ? E.upcomingHtml({ limit: cap.enabled ? cap.limit : null, plan: pl ? pl.plan : [] }) : '<div class="cal-empty">Strømprisen er ikke klar.</div>';
+    return `<section class="ins-tile xp-price" data-more="prices">
+      <div class="ins-head"><h3>⚡ Strømpris de kommende timer</h3><span class="ins-r">${pl && pl.plan.length ? '<b style="color:#2f7de1">▬</b> forventet opladning · ' : ''}${cap.enabled ? 'grå = over grænsen · ' : ''}tryk for alle priser ›</span></div>
+      ${body}
+    </section>`;
   }
   let policyTimer = null;
   function savePolicy(v, patch) {
@@ -256,10 +417,13 @@
             ${pendingCharge ? '<span class="xp-wait">Venter på bilen…</span>' : ''}
           </div>
         </div>
+        ${etaHtml(v)}
         ${btn}
+        ${capHtml(v)}
         ${smartHtml(v)}
         ${state.error ? `<div class="settings-status err">${esc(state.error)}</div>` : ''}
       </section>
+      ${priceHtml(v)}
       <section class="ins-tile xp-loc">
         <div class="ins-head"><h3>📍 Placering</h3><span class="ins-r">${loc.lastUpdated ? `opdateret ${since(loc.lastUpdated)}` : ''}</span></div>
         ${mapHtml(loc, esc(address(loc)))}
@@ -363,7 +527,19 @@
   });
 
   // Hent når underfanen vises, og hvert 2. minut mens den er synlig (Enode cacher selv i 1 min)
-  function show() { if (Date.now() - state.at > 60000) load(); else render(); }
+  pane.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-xpc]');
+    if (!b || b.tagName === 'INPUT') return;
+    const k = b.dataset.xpc;
+    if (k === '-') cap.limit = Math.max(0.25, Math.round((cap.limit - 0.25) * 100) / 100);
+    if (k === '+') cap.limit = Math.min(6, Math.round((cap.limit + 0.25) * 100) / 100);
+    if (k === 'override') cap.override = !cap.override;
+    saveCap(k === 'override');
+  });
+  pane.addEventListener('change', (e) => { if (e.target.matches('[data-xpc="toggle"]')) { cap.enabled = e.target.checked; if (!cap.enabled) cap.override = false; saveCap(true); } });
+  document.addEventListener('energy-prices', () => { if (visible()) render(); });
+  learnRate();
+  function show() { learnRate(); if (Date.now() - state.at > 60000) load(); else render(); }
   setInterval(() => { if (visible()) load(); }, 2 * 60000);
   document.addEventListener('visibilitychange', () => { if (visible()) show(); });
   window.Xpeng = { show, carSvg: CAR_SVG };
