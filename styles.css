@@ -1921,6 +1921,21 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-eta-due b { font-size: 1.2rem; }
 .xp-eta em { font-style: normal; color: var(--text); font-weight: 600; }
 .xp-cap-guard { color: var(--muted); font-size: .8rem; }
+.xp-hist[data-xp="stats"] { cursor: pointer; }
+.xp-cap-val { cursor: pointer; text-decoration: underline dotted var(--muted); text-underline-offset: 4px; }
+.xp-cap-edit { display: flex; flex-direction: column; gap: 14px; max-width: 34rem; }
+.xp-cap-edit label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.xp-cap-edit input { min-height: var(--touch); padding: 0 18px; border-radius: 18px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font-size: 1.6rem; font-weight: 700; }
+.xp-cap-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.xp-cap-chips .active { background: var(--accent); color: #fff; }
+.xp-cap-err { color: #b3332a; font-weight: 600; min-height: 1em; }
+.xp-more { font-style: normal; color: #9cc8ff; letter-spacing: .06em; }
+.st-two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 12px; }
+.st-guard { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: var(--radius-sm); background: var(--card); border: 1px solid var(--line); align-self: start; }
+.st-guard small { color: var(--muted); }
+.st-tab { width: 100%; border-collapse: collapse; font-size: .95rem; }
+.st-tab th { text-align: left; color: var(--muted); font-weight: 600; font-size: .8rem; padding: 4px 6px; }
+.st-tab td { padding: 6px; border-top: 1px solid var(--line); }
 .xp-cap.off .xp-cap-row, .xp-cap.off .xp-cap-st { opacity: .45; }
 .xp-refresh { min-height: calc(30px * var(--scale)); padding: 0 14px; font-size: .85rem; margin-left: auto; }
 .xp-ch-body { display: flex; align-items: center; gap: 18px; }
@@ -1992,6 +2007,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .xp-chg, .xp-loc, .xp-price { grid-column: 1 !important; grid-row: auto; }
   .xp-price .energy-facts { flex-wrap: wrap; gap: 12px 24px; }
   .xp-cap-row { grid-template-columns: 1fr; }
+  .st-two { grid-template-columns: 1fr; }
   .xp-map { min-height: 18rem; }
   .xp-hero { grid-row: auto; min-height: 30rem; padding: 18px; }
   .xp-range b { font-size: 4.2rem; }
