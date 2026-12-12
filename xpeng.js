@@ -198,11 +198,72 @@
       ${cap.enabled ? `<div class="xp-cap-st${over && !cap.override ? ' over' : ''}"><i></i><span>${st}</span></div>` : ''}
     </div>`;
   }
-  function priceHtml() {
+  /* ---------- Forventet opladet: ladeeffekt lært fra Halo25 (Homey Insights) + kommende priser + prisgrænsen ---------- */
+  const RATE_KEY = 'bronimo.xpeng.rate';
+  const EFF = 0.9; // AC-tab: ca. 10 % af strømmen fra laderen når ikke batteriet
+  let rate = { kw: 6.6, src: 'standard', at: 0 };
+  try { rate = { ...rate, ...JSON.parse(localStorage.getItem(RATE_KEY) || '{}') }; } catch { /* ignorer */ }
+  async function learnRate() {
+    if (Date.now() - rate.at < 6 * 3600000 || !window.Homey || !window.Dash.homeyCfg) return;
+    const cfg = window.Dash.homeyCfg(); if (!cfg || !cfg.token) return;
+    try {
+      const devs = window.Dash.homeyDevices && window.Dash.homeyDevices() || await window.Homey.getDevices(cfg);
+      const halo = Object.values(devs || {}).find((d) => d.capabilitiesObj && d.capabilitiesObj.measure_halo);
+      if (!halo) return;
+      const r = await window.Homey.getInsights(cfg, halo.id, 'measure_halo', 'last31Days');
+      const vals = ((r && r.values) || []).map((p) => Number(p && p.v)).filter((v) => v > 1);
+      if (!vals.length) return;
+      // Typisk fuld ladeeffekt: medianen af perioderne, hvor laderen kørte næsten fuldt
+      const top = Math.max(...vals); const full = vals.filter((v) => v >= top * 0.8).sort((a, b) => a - b);
+      rate = { kw: full[Math.floor(full.length / 2)], src: 'Halo25, sidste 31 dage', at: Date.now() };
+      localStorage.setItem(RATE_KEY, JSON.stringify(rate));
+      render();
+    } catch { /* behold sidst kendte */ }
+  }
+  // Ladeplan: gå frem kvarter for kvarter, spring kvarterer over grænsen over, til batteriet når ladegrænsen.
+  function chargePlan(v) {
+    const cs = v.chargeState || {};
+    const pct = cs.batteryLevel; const target = cs.chargeLimit || 100; const capKwh = cs.batteryCapacity || 75.8;
+    if (pct == null || !cs.isPluggedIn || pct >= target) return null;
+    const live = cs.isCharging && cs.chargeRate > 0.5 ? cs.chargeRate : null;
+    const kw = live || rate.kw;
+    const need = ((target - pct) / 100) * capKwh / EFF;
+    const E = window.Energy; const fut = E && E.upcoming ? E.upcoming() : [];
+    const now = Date.now();
+    const useCap = cap.enabled && !cap.override;
+    let got = 0, krs = 0, mins = 0, end = null; const plan = [];
+    for (const p of fut) {
+      if (useCap && p.v > cap.limit) continue;
+      const from = Math.max(now, p.t.getTime()); const to = p.t.getTime() + p.mins * 60000;
+      let h = (to - from) / 3600000; if (h <= 0) continue;
+      const left = need - got; if (kw * h > left) h = left / kw;
+      got += kw * h; krs += kw * h * p.v; mins += h * 60;
+      end = new Date(from + h * 3600000);
+      const last = plan[plan.length - 1];
+      if (last && last.to.getTime() === from) last.to = end; else plan.push({ from: new Date(from), to: end });
+      if (got >= need - 1e-6) break;
+    }
+    const done = got >= need - 1e-6;
+    return { done, end, kw, live: !!live, need, got, krs, mins, target, pctAt: Math.min(target, pct + (got * EFF / capKwh) * 100), plan, lastKnown: fut.length ? new Date(fut[fut.length - 1].t.getTime() + fut[fut.length - 1].mins * 60000) : null };
+  }
+  const whenTxt = (d) => `${new Date(d).toDateString() === new Date().toDateString() ? 'i dag' : new Date(d).toLocaleDateString(LOCALE, { weekday: 'short' })} kl. ${clock(d)}`;
+  function etaHtml(v) {
+    const pl = chargePlan(v);
+    if (!pl) return '';
+    const sub = `regnet med ${fmt(pl.kw, 1)} kW (${pl.live ? 'lige nu' : esc(rate.src)})${cap.enabled && !cap.override ? ` og pauser over ${krf(cap.limit)} kr` : ''}`;
+    if (!pl.done) return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet</span>
+      <b>${pl.got > 0 ? `ca. ${fmt(pl.pctAt)} % ${pl.lastKnown ? whenTxt(pl.lastKnown) : ''}` : 'Ikke inden for de kendte priser'}</b>
+      <small>Priserne under grænsen rækker ikke til ${fmt(pl.target)} %. Morgendagens priser kommer ved 13-tiden. ${sub}</small></div>`;
+    return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet (${fmt(pl.target)} %)</span>
+      <b>${whenTxt(pl.end)}</b>
+      <small><em>${dur(pl.mins)} opladning · ca. ${fmt(pl.need, 0)} kWh · ca. ${fmt(pl.krs)} kr</em> · ${sub}</small></div>`;
+  }
+  function priceHtml(v) {
+    const pl = v ? chargePlan(v) : null;
     const E = window.Energy;
-    const body = E && E.upcomingHtml ? E.upcomingHtml({ limit: cap.enabled ? cap.limit : null }) : '<div class="cal-empty">Strømprisen er ikke klar.</div>';
+    const body = E && E.upcomingHtml ? E.upcomingHtml({ limit: cap.enabled ? cap.limit : null, plan: pl ? pl.plan : [] }) : '<div class="cal-empty">Strømprisen er ikke klar.</div>';
     return `<section class="ins-tile xp-price" data-more="prices">
-      <div class="ins-head"><h3>⚡ Strømpris de kommende timer</h3><span class="ins-r">${cap.enabled ? 'grå = over grænsen · ' : ''}tryk for alle priser ›</span></div>
+      <div class="ins-head"><h3>⚡ Strømpris de kommende timer</h3><span class="ins-r">${pl && pl.plan.length ? '<b style="color:#2f7de1">▬</b> forventet opladning · ' : ''}${cap.enabled ? 'grå = over grænsen · ' : ''}tryk for alle priser ›</span></div>
       ${body}
     </section>`;
   }
@@ -291,12 +352,13 @@
             ${pendingCharge ? '<span class="xp-wait">Venter på bilen…</span>' : ''}
           </div>
         </div>
+        ${etaHtml(v)}
         ${btn}
         ${capHtml(v)}
         ${smartHtml(v)}
         ${state.error ? `<div class="settings-status err">${esc(state.error)}</div>` : ''}
       </section>
-      ${priceHtml()}
+      ${priceHtml(v)}
       <section class="ins-tile xp-loc">
         <div class="ins-head"><h3>📍 Placering</h3><span class="ins-r">${loc.lastUpdated ? `opdateret ${since(loc.lastUpdated)}` : ''}</span></div>
         ${mapHtml(loc, esc(address(loc)))}
@@ -411,7 +473,8 @@
   });
   pane.addEventListener('change', (e) => { if (e.target.matches('[data-xpc="toggle"]')) { cap.enabled = e.target.checked; if (!cap.enabled) cap.override = false; saveCap(); } });
   document.addEventListener('energy-prices', () => { if (visible()) render(); });
-  function show() { if (Date.now() - state.at > 60000) load(); else render(); }
+  learnRate();
+  function show() { learnRate(); if (Date.now() - state.at > 60000) load(); else render(); }
   setInterval(() => { if (visible()) load(); }, 2 * 60000);
   document.addEventListener('visibilitychange', () => { if (visible()) show(); });
   window.Xpeng = { show, carSvg: CAR_SVG };

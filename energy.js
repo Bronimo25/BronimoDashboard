@@ -203,7 +203,7 @@
   // Trappelinje over priserne (kvarter eller time), farvet efter pris, med udfyldning under,
   // lodret streg og prik for "nu" og et diskret grønt bånd ved de billigste 3 timer.
   // limit (valgfri): vandret stiplet grænse i kr/kWh; tider over grænsen tones ned (Xpeng-siden).
-  function priceChart(pts, { cur, bests, lo, hi, limit = null, H = 240, W = 1000, tickH = 6 }) {
+  function priceChart(pts, { cur, bests, lo, hi, limit = null, plan = [], H = 240, W = 1000, tickH = 6 }) {
     const padL = 44, padR = 8, padB = 26, padT = 12;
     if (!pts.length) return '';
     const t0 = pts[0].t.getTime(); const t1 = endOf(pts[pts.length - 1]).getTime();
@@ -251,7 +251,8 @@
       pts.forEach((p) => { if (p.v > limit) s += `<rect x="${x(p.t.getTime())}" y="${padT}" width="${Math.max(1, x(endOf(p).getTime()) - x(p.t.getTime()))}" height="${H - padT - padB}" class="over-band"/>`; });
     }
     s += `<path d="${area}" fill="url(#${id}c)" mask="url(#${id}m)"/><path d="${d}" fill="none" stroke="url(#${id}c)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
-    if (limit != null) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(limit)}" y2="${y(limit)}" class="limit-line"/><text x="${padL + 8}" y="${y(limit) - 7}" class="limit-txt">Grænse ${kr(limit)} kr</text>`;
+    plan.forEach((b) => { s += `<rect x="${x(b.from.getTime())}" y="${H - padB - 10}" width="${Math.max(2, x(b.to.getTime()) - x(b.from.getTime()))}" height="8" rx="3" class="plan-bar"><title>Lader her (forventet)</title></rect>`; });
+    if (limit != null) s += `<line x1="${padL}" x2="${W - padR}" y1="${y(limit)}" y2="${y(limit)}" class="limit-line"/><text x="${padL + 24}" y="${y(limit) - 8}" class="limit-txt">Grænse ${kr(limit)} kr</text>`;
     // Tidsakse 0:00 / 6:00 / 12:00 / 18:00 (eller hver tickH. time fra første hele time)
     const tStart = new Date(t0); if (tickH !== 6 || tStart.getMinutes()) { tStart.setMinutes(0, 0, 0); while (tStart.getTime() < t0 || tStart.getHours() % tickH) tStart.setTime(tStart.getTime() + 3600000); }
     for (let t = tStart; t.getTime() <= t1; t = new Date(t.getTime() + tickH * 3600000)) {
@@ -605,7 +606,7 @@
 
   const refreshReports = () => Promise.all([...new Set(['day', 'month', usePeriod])].map((p) => loadReport(p)));
   // Strømpris fra nu og frem (Xpeng-siden): nøgletal + samme graf som Smarthome, med prisgrænsen tegnet ind.
-  function upcomingHtml({ limit = null } = {}) {
+  function upcomingHtml({ limit = null, plan = [] } = {}) {
     if (prices === null) return `<div class="cal-empty">Kunne ikke hente strømpriser lige nu.</div>`;
     if (!prices.length) return '<div class="cal-empty">Henter strømpriser…</div>';
     const now = new Date();
@@ -631,12 +632,14 @@
         <div><span class="stat-label">Pris nu</span><b class="price-now" style="color:${textColorAt(cur.v, lo, hi)}">${kr(cur.v)} <small>kr/kWh</small></b></div>
         ${best ? `<div><span class="stat-label">Billigste 3 timer</span><b class="cheap">${day(best.from)}${hm(best.from)}–${hm(best.to)}</b><span class="stat-sub">gns. ${kr(best.avg)} kr/kWh</span></div>` : ''}
         ${limitFact}
-      </div>${priceChart(pts, { cur: { ...cur }, bests: best ? [best] : [], lo, hi, limit, H: 300, W: window.innerWidth <= 768 ? 640 : 1600, tickH: window.innerWidth <= 768 ? 6 : 3 })}`;
+      </div>${priceChart(pts, { cur: { ...cur }, bests: best ? [best] : [], lo, hi, limit, plan, H: 300, W: window.innerWidth <= 768 ? 640 : 1600, tickH: window.innerWidth <= 768 ? 6 : 3 })}`;
   }
+  // Kommende priser (kr/kWh) i den fineste opløsning, til at regne en ladeplan ud
+  const upcoming = () => { const now = new Date(); return (raw || []).filter((p) => endOf(p) > now).map((p) => ({ t: p.t, mins: p.mins, v: priceOf(p.dkk) })); };
   // Prisen for kvarteret/timen der dækker t (kr/kWh), ud fra de indlæste priser
   const priceNow = (t = new Date()) => { const p = (raw || []).find((x) => x.t <= t && t < endOf(x)); return p ? priceOf(p.dkk) : null; };
 
-  window.Energy = { upcomingHtml, priceNow, recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
+  window.Energy = { upcomingHtml, upcoming, priceNow, recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
   // Tryk på prisgrafen: alle priser i en tabel
   // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
   let detailDay = 0;
