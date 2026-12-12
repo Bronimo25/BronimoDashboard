@@ -125,9 +125,9 @@
     const last = hist.sessions[0];
     const lastTxt = last ? `Seneste: ${dayTxt(last.from)} kl. ${clock(last.from)}, ${fmt(last.kwhSum, 1)} kWh` : 'Ingen opladninger i perioden';
     const perKm = hist.kr != null && hist.kwh > 0 ? hist.kr / hist.kwh : null;
-    return `<div class="xp-hist">
+    return `<div class="xp-hist" data-xp="stats" role="button" title="Tryk for ladestatistik">
       <div class="xp-hist-sum">
-        <span>Ladet de sidste 30 dage</span>
+        <span>Ladet de sidste 30 dage <em class="xp-more">· statistik ›</em></span>
         <b>${fmt(hist.kwh)} <small>kWh</small></b>
         <em>${hist.kr != null ? `ca. ${fmt(hist.kr)} kr${perKm != null ? ` · ${fmt(perKm, 2)} kr/kWh` : ''}` : '&nbsp;'}</em>
         <small>${hist.sessions.length} opladninger · ${esc(lastTxt)}</small>
@@ -219,7 +219,7 @@
       <div class="xp-smart-head"><b>🛡️ Prisgrænse</b><small>lad aldrig over grænsen, også når skærmen er slukket</small>
         <label class="hps-sw" title="Slå til/fra"><input type="checkbox" data-xpc="toggle"${cap.enabled ? ' checked' : ''}><i></i></label></div>
       <div class="xp-cap-row">
-        <div class="xp-step"><span>Højeste pris</span><div><button type="button" data-xpc="-">−</button><b>${krf(cap.limit)} kr/kWh</b><button type="button" data-xpc="+">+</button></div></div>
+        <div class="xp-step"><span>Højeste pris</span><div><button type="button" data-xpc="-">−</button><b class="xp-cap-val" data-xpc="edit" role="button" title="Tryk for at skrive en pris">${krf(cap.limit)} kr/kWh</b><button type="button" data-xpc="+">+</button></div></div>
         <button type="button" class="pill-btn" data-xpc="override"${cap.enabled ? '' : ' disabled'}>${cap.override ? '↩︎ Følg grænsen igen' : '⚡ Lad nu uanset pris'}</button>
       </div>
       ${cap.enabled ? `<div class="xp-cap-st${over && !cap.override ? ' over' : ''}"><i></i><span>${st}</span></div>` : ''}
@@ -323,6 +323,126 @@
       <b>${whenTxt(pl.end)}</b>
       <small><em>${dur(pl.mins)} opladning · ca. ${fmt(pl.need, 0)} kWh · ca. ${fmt(pl.krs)} kr</em> · ${sub}</small>${due}</div>`;
   }
+  /* ---------- 📊 Ladestatistik (popup): Halo25's måler i Homey × timepriser ----------
+     Homey gemmer meter_halo pr. time de sidste 7 dage og pr. 6 timer længere tilbage. Vi tager stigningerne
+     (fald og urealistiske hop springes over), ganger med timeprisen og sammenligner med døgnets gennemsnitspris. */
+  const STAT_RES = { d7: 'last7Days', d30: 'last31Days', year: 'thisYear' };
+  const STAT_TXT = { d7: '7 dage', d30: '30 dage', year: 'I år' };
+  let statTab = 'd30'; const statCache = {};
+  const haloDev = async () => {
+    const cfg = window.Dash.homeyCfg && window.Dash.homeyCfg();
+    if (!cfg || !cfg.token || !window.Homey) return null;
+    const devs = (window.Dash.homeyDevices && window.Dash.homeyDevices()) || await window.Homey.getDevices(cfg);
+    return Object.values(devs || {}).find((d) => d.capabilitiesObj && d.capabilitiesObj.meter_halo) || null;
+  };
+  async function statData(tab) {
+    if (statCache[tab] && Date.now() - statCache[tab].at < 15 * 60000) return statCache[tab];
+    const halo = await haloDev();
+    if (!halo) throw new Error('Halo25 blev ikke fundet i Homey. Statistikken kræver, at Homey er forbundet.');
+    const r = await window.Homey.getInsights(window.Dash.homeyCfg(), halo.id, 'meter_halo', STAT_RES[tab]);
+    const pts = ((r && r.values) || []).filter((p) => p && p.v != null).map((p) => ({ t: new Date(p.t), v: Number(p.v) })).sort((a, b) => a.t - b.t);
+    const buckets = [];
+    for (let i = 1; i < pts.length; i++) {
+      const d = pts[i].v - pts[i - 1].v; const hrs = (pts[i].t - pts[i - 1].t) / 3600000;
+      if (!(d > 0.05) || d > hrs * 12 || hrs <= 0) continue; // fald (måler nulstillet) og hop over 12 kW springes over
+      buckets.push({ from: pts[i - 1].t, to: pts[i].t, kwh: d, hrs });
+    }
+    // Pris: gennemsnit af timerne i perioden; døgnets gennemsnit til "sparet"
+    const dayCache = {};
+    const day = async (t) => { const k = t.toDateString(); if (!(k in dayCache)) dayCache[k] = await window.Energy.dayPrices(new Date(t.getFullYear(), t.getMonth(), t.getDate(), 12)); return dayCache[k]; };
+    let kr = 0, ref = 0, priced = 0;
+    for (const b of buckets) {
+      const ps = []; const avgs = [];
+      for (let h = new Date(b.from); h < b.to; h = new Date(h.getTime() + 3600000)) {
+        const dp = await day(h); if (!dp) continue;
+        if (dp[h.getHours()] != null) ps.push(dp[h.getHours()]);
+        const ok = dp.filter((x) => x != null); if (ok.length) avgs.push(ok.reduce((a, x) => a + x, 0) / ok.length);
+      }
+      if (ps.length) { b.price = ps.reduce((a, x) => a + x, 0) / ps.length; b.ref = avgs.reduce((a, x) => a + x, 0) / avgs.length; kr += b.kwh * b.price; ref += b.kwh * b.ref; priced += b.kwh; }
+    }
+    const kwh = buckets.reduce((a, b) => a + b.kwh, 0);
+    // Opladninger = sammenhængende perioder med strøm
+    let sessions = 0; buckets.forEach((b, i) => { if (!i || buckets[i - 1].to.getTime() !== b.from.getTime()) sessions++; });
+    // Fordeling: pr. måned (I år) eller pr. dag; og pr. tidspunkt på døgnet (time for time eller 6-timers blokke)
+    const per = new Map();
+    buckets.forEach((b) => {
+      const k = tab === 'year' ? `${b.from.getFullYear()}-${b.from.getMonth()}` : b.from.toDateString();
+      const e = per.get(k) || { t: b.from, kwh: 0, kr: 0, pk: 0 }; e.kwh += b.kwh; if (b.price != null) { e.kr += b.kwh * b.price; e.pk += b.kwh; } per.set(k, e);
+    });
+    const step = buckets.length ? Math.round(buckets[0].hrs) || 1 : 1;
+    const hod = new Map();
+    buckets.forEach((b) => { const h = b.from.getHours(); hod.set(h, (hod.get(h) || 0) + b.kwh); });
+    const out = { at: Date.now(), kwh, kr: priced ? kr * kwh / priced : null, avg: priced ? kr / priced : null, saved: priced ? (ref - kr) * kwh / priced : null, sessions, per: [...per.values()], hod: [...hod.entries()].sort((a, b) => a[0] - b[0]), step, partial: priced < kwh * 0.95 };
+    statCache[tab] = out;
+    return out;
+  }
+  function statBars(items, W, H) {
+    const max = Math.max(...items.map((x) => x.v), 0.1), padL = 46, padB = 26, padT = 8, bw = (W - padL) / Math.max(1, items.length);
+    let s = `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img">`;
+    [0, max / 2, max].forEach((t) => { const y = padT + (H - padT - padB) * (1 - t / max); s += `<line x1="${padL}" x2="${W}" y1="${y}" y2="${y}" class="grid"/><text x="${padL - 6}" y="${y + 4}" class="axis" text-anchor="end">${fmt(t)}</text>`; });
+    items.forEach((x, i) => {
+      const h = (H - padT - padB) * x.v / max;
+      s += `<g><rect x="${padL + i * bw + 2}" y="${H - padB - h}" width="${Math.max(2, bw - 4)}" height="${Math.max(1, h)}" rx="4" fill="${x.c}"/><title>${esc(x.tip)}</title></g>`;
+      if (x.l) s += `<text x="${padL + i * bw + bw / 2}" y="${H - 8}" class="axis" text-anchor="middle">${esc(x.l)}</text>`;
+    });
+    return s + '</svg>';
+  }
+  const priceCol = (v, lo, hi) => { const C = ['#2f9e6b', '#8cbf3f', '#e0b22e', '#ef8a2f', '#d9483b']; if (v == null) return '#9dbdf2'; const f = hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : 0; return C[Math.round(f * 4)]; };
+  async function guardLog(days) {
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const { data } = await window.sb.from('xpeng_guard_log').select('at, action, price').gte('at', since).order('at');
+    const rows = data || []; let pauses = 0, hrs = 0, start = null, sum = 0, n = 0;
+    rows.forEach((r) => { if (r.action === 'STOP') { pauses++; start = new Date(r.at); if (r.price != null) { sum += Number(r.price); n++; } } else if (r.action === 'START' && start) { hrs += (new Date(r.at) - start) / 3600000; start = null; } });
+    if (start) hrs += (Date.now() - start) / 3600000;
+    return { pauses, hrs, avoided: n ? sum / n : null };
+  }
+  async function openStats(tab = statTab) {
+    statTab = tab;
+    const tabs = `<div class="seg pd-tabs">${Object.keys(STAT_RES).map((k) => `<button type="button" class="seg-btn${k === tab ? ' active' : ''}" data-xpstat="${k}">${STAT_TXT[k]}</button>`).join('')}</div>`;
+    window.Dash.detail('📊 Ladestatistik', `${tabs}<div class="cal-empty">Henter Halo25's måler og timepriser…</div>`);
+    let d, g;
+    try { [d, g] = await Promise.all([statData(tab), guardLog(tab === 'd7' ? 7 : tab === 'd30' ? 31 : 366).catch(() => null)]); }
+    catch (e) { if (statTab === tab) window.Dash.detail('📊 Ladestatistik', `${tabs}<div class="cal-empty">${esc(e.message)}</div>`); return; }
+    if (statTab !== tab || !document.getElementById('detail').open) return;
+    const card = (l, v, sub, c) => `<div class="pd-card"><span>${l}</span><b${c ? ` style="color:${c}"` : ''}>${v}</b><small>${sub}</small></div>`;
+    const prices = d.per.map((x) => (x.pk ? x.kr / x.pk : null)).filter((x) => x != null).sort((a, b) => a - b);
+    const lo = prices[0] || 0, hi = prices[prices.length - 1] || 1;
+    const perItems = tab === 'year'
+      ? Array.from({ length: 12 }, (_, m) => { const e = d.per.find((x) => x.t.getMonth() === m); const p = e && e.pk ? e.kr / e.pk : null; return { v: e ? e.kwh : 0, c: priceCol(p, lo, hi), l: new Date(2026, m, 1).toLocaleDateString(LOCALE, { month: 'short' }).replace('.', ''), tip: `${fmt(e ? e.kwh : 0)} kWh${p != null ? ` · ${fmt(p, 2)} kr/kWh` : ''}` }; })
+      : (() => { const n = tab === 'd7' ? 7 : 31; const t0 = new Date(); t0.setHours(0, 0, 0, 0); return Array.from({ length: n }, (_, i) => { const t = new Date(t0.getTime() - (n - 1 - i) * 86400000); const e = d.per.find((x) => x.t.toDateString() === t.toDateString()); const p = e && e.pk ? e.kr / e.pk : null; return { v: e ? e.kwh : 0, c: priceCol(p, lo, hi), l: n === 7 || t.getDay() === 1 ? t.toLocaleDateString(LOCALE, n === 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) : '', tip: `${t.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmt(e ? e.kwh : 0, 1)} kWh${p != null ? ` · ${fmt(p, 2)} kr/kWh` : ''}` }; }); })();
+    const hodItems = d.step <= 1
+      ? Array.from({ length: 24 }, (_, h) => { const v = (d.hod.find((x) => x[0] === h) || [0, 0])[1]; return { v, c: h < 6 ? '#2f9e6b' : h < 17 ? '#e0b22e' : '#ef8a2f', l: h % 3 === 0 ? String(h).padStart(2, '0') : '', tip: `kl. ${String(h).padStart(2, '0')}: ${fmt(v, 1)} kWh` }; })
+      : (() => { const s0 = d.hod.length ? d.hod[0][0] % d.step : 0; return Array.from({ length: Math.round(24 / d.step) }, (_, i) => { const h = s0 + i * d.step; return [h, (d.hod.find((x) => x[0] === h) || [0, 0])[1]]; }); })().map(([h, v]) => ({ v, c: h < 6 ? '#2f9e6b' : h < 17 ? '#e0b22e' : '#ef8a2f', l: `${String(h).padStart(2, '0')}–${String((h + d.step) % 24).padStart(2, '0')}`, tip: `kl. ${String(h).padStart(2, '0')}–${String((h + d.step) % 24).padStart(2, '0')}: ${fmt(v)} kWh` }));
+    const sess = (hist.sessions || []).slice(0, 6);
+    const sessRows = [];
+    for (const x of sess) {
+      let p = null; const ps = [];
+      for (let h = new Date(x.from); h < new Date(x.to || x.from); h = new Date(h.getTime() + 3600000)) { const dp = await window.Energy.dayPrices(h); if (dp && dp[h.getHours()] != null) ps.push(dp[h.getHours()]); }
+      if (!ps.length) { const h = new Date(x.from); const dp = await window.Energy.dayPrices(h); if (dp && dp[h.getHours()] != null) ps.push(dp[h.getHours()]); }
+      if (ps.length) p = ps.reduce((a, b) => a + b, 0) / ps.length;
+      sessRows.push(`<tr><td>${esc(dayTxt(x.from, { weekday: 'short', day: 'numeric', month: 'short' }))}</td><td>${clock(x.from)}–${x.to ? clock(x.to) : ''}</td><td>${fmt(x.kwhSum, 1)}</td><td>${p != null ? fmt(x.kwhSum * p) : '–'}</td><td>${p != null ? fmt(p, 2) : '–'}</td></tr>`);
+    }
+    if (statTab !== tab || !document.getElementById('detail').open) return;
+    const body = `${tabs}<div class="pd-cards">
+        ${card('Ladet', `${fmt(d.kwh)} kWh`, `ca. ${fmt(d.kwh * EFF / 0.2)} km kørsel`)}
+        ${card('Betalt ca.', d.kr != null ? `${fmt(d.kr)} kr` : '–', d.partial ? 'nogle timer mangler pris' : 'Halo25-måler × timepris')}
+        ${card('Gns. pris', d.avg != null ? `${fmt(d.avg, 2)} kr` : '–', 'pr. kWh, inkl. tillæg', '#1f7a50')}
+        ${card(d.saved != null && d.saved < 0 ? 'Dyrere ca.' : 'Sparet ca.', d.saved != null ? `${fmt(Math.abs(d.saved))} kr` : '–', 'ift. døgnets gennemsnitspris', d.saved > 0 ? '#1f7a50' : d.saved < 0 ? '#b3332a' : '')}
+        ${card('Opladninger', fmt(d.sessions), `${d.sessions ? `ca. ${fmt(d.kwh / d.sessions)} kWh pr. gang · ` : ''}typisk ${fmt(rate.kw, 1)} kW`)}
+      </div>
+      <div class="st-two">
+        <div><div class="pd-grid-head"><span>kWh pr. ${tab === 'year' ? 'måned' : 'dag'} · farve = gns. pris</span></div>${statBars(perItems, 1000, 260)}</div>
+        <div><div class="pd-grid-head"><span>Hvornår lader vi? kWh ${d.step <= 1 ? 'pr. time på døgnet' : `i ${d.step}-timers blokke (Homey gemmer ikke finere så langt tilbage)`}</span></div>${statBars(hodItems, 1000, 260)}</div>
+      </div>
+      <div class="st-two">
+        <div class="st-guard"><b>🛡️ Prisvagten</b>${g ? `<span><b>${fmt(g.pauses)} ${g.pauses === 1 ? 'pause' : 'pauser'}</b> · ${fmt(g.hrs, 1)} timer på pause${g.avoided != null ? ` · undgik i gns. ${fmt(g.avoided, 2)} kr/kWh` : ''}</span>` : '<span>Ingen data endnu</span>'}<small>Tælles fra 12. dec. Hver gang vagten stopper eller starter opladningen, bliver det gemt.</small></div>
+        <div><div class="pd-grid-head"><span>Seneste opladninger (Enode)</span></div>
+          ${sessRows.length ? `<table class="st-tab"><thead><tr><th>Dag</th><th>Tid</th><th>kWh</th><th>kr</th><th>kr/kWh</th></tr></thead><tbody>${sessRows.join('')}</tbody></table>` : '<div class="cal-empty">Ingen opladninger de sidste 30 dage</div>'}</div>
+      </div>
+      <div class="dt-sub">Fra Halo25's måler i Homey og timepriser fra Homey Energi/Energinet. "Sparet" sammenligner med, hvad samme kWh ville have kostet til døgnets gennemsnitspris.</div>`;
+    window.Dash.detail('📊 Ladestatistik', body);
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-xpstat]'); if (b) openStats(b.dataset.xpstat); });
   function priceHtml(v) {
     const pl = v ? chargePlan(v) : null;
     const E = window.Energy;
@@ -527,12 +647,35 @@
   });
 
   // Hent når underfanen vises, og hvert 2. minut mens den er synlig (Enode cacher selv i 1 min)
+  pane.addEventListener('click', (e) => { if (e.target.closest('[data-xp="stats"]')) openStats(); });
+  // Tryk på grænsen: skriv en pris (skærmtastaturet kommer frem i dialogen) eller vælg en af de faste
+  function editCap() {
+    const chips = [1, 1.5, 2, 2.5, 3].map((v) => `<button type="button" class="pill-btn${Math.abs(v - cap.limit) < 0.001 ? ' active' : ''}" data-xpcset="${v}">${krf(v)} kr</button>`).join('');
+    window.Dash.detail('🛡️ Prisgrænse', `<form class="xp-cap-edit" id="xpCapForm">
+      <label>Højeste pris, kr/kWh (inkl. tillæg)<input id="xpCapInput" type="text" inputmode="decimal" autocomplete="off" value="${krf(cap.limit)}"></label>
+      <div class="xp-cap-chips">${chips}</div>
+      <div class="xp-cap-err" id="xpCapErr"></div>
+      <button type="submit" class="xp-btn">Gem grænse</button>
+    </form>`);
+    const inp = document.getElementById('xpCapInput'); setTimeout(() => { inp.focus(); inp.select(); }, 50);
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-xpcset]'); if (b) { const i = document.getElementById('xpCapInput'); if (i) i.value = krf(Number(b.dataset.xpcset)); } });
+  document.addEventListener('submit', (e) => {
+    if (e.target.id !== 'xpCapForm') return;
+    e.preventDefault();
+    const v = Number(String(document.getElementById('xpCapInput').value).replace(/\s|kr/gi, '').replace(',', '.'));
+    if (!isFinite(v) || v < 0.1 || v > 19.99) { document.getElementById('xpCapErr').textContent = 'Skriv en pris mellem 0,10 og 19,99 kr, fx 1,85'; return; }
+    cap.limit = Math.round(v * 100) / 100;
+    document.getElementById('detail').close();
+    saveCap(true);
+  });
   pane.addEventListener('click', (e) => {
     const b = e.target.closest('[data-xpc]');
     if (!b || b.tagName === 'INPUT') return;
     const k = b.dataset.xpc;
-    if (k === '-') cap.limit = Math.max(0.25, Math.round((cap.limit - 0.25) * 100) / 100);
-    if (k === '+') cap.limit = Math.min(6, Math.round((cap.limit + 0.25) * 100) / 100);
+    if (k === '-') cap.limit = Math.max(0.1, Math.round((cap.limit - 0.25) * 100) / 100);
+    if (k === '+') cap.limit = Math.min(19.99, Math.round((cap.limit + 0.25) * 100) / 100);
+    if (k === 'edit') { editCap(); return; }
     if (k === 'override') cap.override = !cap.override;
     saveCap(k === 'override');
   });

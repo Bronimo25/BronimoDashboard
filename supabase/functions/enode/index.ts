@@ -145,9 +145,10 @@ async function guard() {
   const { data: cap, error } = await admin.from('xpeng_cap').select('*').eq('id', 1).maybeSingle();
   if (error || !cap) throw new Error('Mangler tabellen xpeng_cap');
   const save = async (patch: Record<string, unknown>) => { await admin.from('xpeng_cap').update({ ...patch, last_tick: new Date().toISOString() }).eq('id', 1); return { ...cap, ...patch }; };
-  const act = async (v: Veh, start: boolean) => {
+  const act = async (v: Veh, start: boolean, price: number | null = null) => {
     await api(`/vehicles/${encodeURIComponent(v.id)}/charging`, { method: 'POST', body: JSON.stringify({ action: start ? 'START' : 'STOP' }) });
     cache = null;
+    await admin.from('xpeng_guard_log').insert({ action: start ? 'START' : 'STOP', price, limit_kr: cap.limit_kr });
     return { last_action: start ? 'START' : 'STOP', last_action_at: new Date().toISOString() };
   };
   const list = (await vehicles()) as Veh[];
@@ -174,17 +175,17 @@ async function guard() {
   const recent = cap.last_action_at && Date.now() - new Date(cap.last_action_at).getTime() < 10 * 60000;
   const smartOn = !!(v.smartChargingPolicy && v.smartChargingPolicy.isEnabled);
   if (cap.override) {
-    if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) return save({ ...(await act(v, true)), paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris' });
+    if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) return save({ ...(await act(v, true, price)), paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris' });
     return save({ paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris, til stikket tages ud' });
   }
   if (over) {
-    if (cs.isCharging && !(recent && cap.last_action === 'STOP')) return save({ ...(await act(v, false)), paused_by_guard: true, last_price: price, last_status: 'Over grænsen: opladningen er stoppet' });
+    if (cs.isCharging && !(recent && cap.last_action === 'STOP')) return save({ ...(await act(v, false, price)), paused_by_guard: true, last_price: price, last_status: 'Over grænsen: opladningen er stoppet' });
     return save({ last_price: price, last_status: cs.isCharging ? 'Over grænsen: venter på at bilen stopper' : 'Over grænsen: holder pause' });
   }
   // Under grænsen: start igen, hvis det var os der stoppede (med smart opladning bestemmer Enode selv, hvornår der lades)
   if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) {
     if (smartOn) return save({ paused_by_guard: false, last_price: price, last_status: 'Under grænsen: smart opladning bestemmer' });
-    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(v, true)), paused_by_guard: false, last_price: price, last_status: 'Under grænsen: opladningen er startet igen' });
+    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(v, true, price)), paused_by_guard: false, last_price: price, last_status: 'Under grænsen: opladningen er startet igen' });
   }
   return save({ last_price: price, last_status: cs.isCharging ? 'Under grænsen: lader' : 'Under grænsen' });
 }
