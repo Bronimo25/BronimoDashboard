@@ -1878,6 +1878,31 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-range small { font-size: .95rem; color: #a9b6cc; letter-spacing: .04em; }
 .xp-pct { margin-top: 14px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .22); overflow: hidden; }
 .xp-pct i { display: block; height: 100%; background: #fff; border-radius: 3px; }
+/* Batteri i toppen af Xpeng-siden; lader: grøn glød, glidende glans og bølge op mod ladegrænsen */
+.xp-batt { --c1: #e9eef7; --c2: #ffffff; margin-top: 16px; display: flex; align-items: center; gap: 3px; width: 300px; max-width: 100%; }
+.xp-batt.charging { --c1: #1fae68; --c2: #5ef0a4; }
+.xp-batt.charging.low { --c1: #d9473f; --c2: #ff8a6b; }
+.xp-batt.charging.mid { --c1: #e08a12; --c2: #ffc552; }
+.xp-batt-body { position: relative; flex: 1; height: 34px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, .55); padding: 3px;
+  background: rgba(255, 255, 255, .06); overflow: hidden; }
+.xp-batt-nub { width: 6px; height: 14px; border-radius: 0 3px 3px 0; background: rgba(255, 255, 255, .55); }
+.xp-batt-fill { position: absolute; left: 3px; top: 3px; bottom: 3px; max-width: calc(100% - 6px); border-radius: 4px;
+  background: linear-gradient(90deg, var(--c1), var(--c2)); transition: width .8s ease; }
+.xp-batt.charging .xp-batt-fill { box-shadow: 0 0 14px var(--c2); overflow: hidden; }
+.xp-batt.charging .xp-batt-fill::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .55) 45%, transparent 70%); background-size: 220% 100%;
+  animation: xpShine 2.2s linear infinite; }
+.xp-batt-to { position: absolute; top: 3px; bottom: 3px; border-radius: 0 4px 4px 0; transform-origin: left center;
+  background: linear-gradient(90deg, var(--c2), transparent); opacity: .5; animation: xpFillUp 2.6s cubic-bezier(.45, 0, .2, 1) infinite; }
+.xp-batt-lim { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .5); }
+.xp-batt-bolt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff;
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, .45)); animation: xpBolt 1.6s ease-in-out infinite; }
+.xp-batt-bolt svg { width: 20px; height: 20px; }
+.xp-hero.st-charge::after { background: radial-gradient(60% 55% at 50% 60%, rgba(52, 199, 123, .32), transparent 70%); animation: xpAura 3s ease-in-out infinite; }
+@keyframes xpAura { 50% { opacity: .55; } }
+@keyframes xpShine { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+@keyframes xpFillUp { 0% { transform: scaleX(0); opacity: .75; } 70% { transform: scaleX(1); opacity: .45; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes xpBolt { 50% { transform: scale(1.18); opacity: .8; } }
 .xp-pctl { margin-top: 6px; color: #c7d2e4; font-size: 1.05rem; }
 .xp-pctl span { color: #8f9cb3; }
 .xp-chip { position: absolute; z-index: 1; top: 26px; right: 30px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 18px; border-radius: 999px;
@@ -1951,7 +1976,14 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-ch-body { display: flex; align-items: center; gap: 18px; }
 .xp-ring-wrap { position: relative; width: calc(150px * var(--scale)); flex: none; }
 .xp-ring { width: 100%; display: block; }
-.xp-ring.charging .xp-ring-v { animation: xpPulse 2s ease-in-out infinite; }
+.xp-ring { overflow: visible; }
+.xp-ring.charging .xp-ring-v { filter: drop-shadow(0 0 5px rgba(52, 199, 123, .55)); }
+.xp-ring-go { opacity: .22; animation: xpGo 2.4s ease-in-out infinite; }
+.xp-ring-flow { opacity: .9; stroke-dashoffset: var(--from); animation: xpFlow 2.4s cubic-bezier(.45, 0, .2, 1) infinite; filter: drop-shadow(0 0 4px #fff); }
+.xp-ring-head { filter: drop-shadow(0 0 6px currentColor); animation: xpHead 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes xpGo { 50% { opacity: .4; } }
+@keyframes xpFlow { 0% { stroke-dashoffset: var(--from); opacity: 0; } 15% { opacity: .9; } 85% { opacity: .9; } 100% { stroke-dashoffset: var(--to); opacity: 0; } }
+@keyframes xpHead { 50% { transform: scale(.55); } }
 .xp-ring-t { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .xp-ring-t b { font-size: 2.3rem; font-weight: 750; line-height: 1; }
 .xp-ring-t b small { font-size: 1rem; font-weight: 600; margin-left: 2px; }

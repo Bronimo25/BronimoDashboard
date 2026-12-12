@@ -64,7 +64,28 @@
     return `<svg class="xp-ring${charging ? ' charging' : ''}" viewBox="0 0 140 140" aria-hidden="true">
       <circle cx="70" cy="70" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/>
       <circle class="xp-ring-v" cx="70" cy="70" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round"
-        stroke-dasharray="${(p / 100) * c} ${c}" transform="rotate(-90 70 70)"/>${tick}</svg>`;
+        stroke-dasharray="${(p / 100) * c} ${c}" transform="rotate(-90 70 70)"/>${charging ? (() => {
+      const to = Math.max(p, Math.min(100, limit != null ? limit : 100)); const seg = ((to - p) / 100) * c;
+      const a = (p / 100) * 2 * Math.PI - Math.PI / 2;
+      return `<circle class="xp-ring-go" cx="70" cy="70" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round"
+        stroke-dasharray="${seg} ${c}" stroke-dashoffset="${-(p / 100) * c}" transform="rotate(-90 70 70)"/>
+      <circle class="xp-ring-flow" cx="70" cy="70" r="${r}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"
+        stroke-dasharray="${seg > 0 ? `0.1 ${seg + c}` : `0 ${c}`}" style="--from:${-(p / 100) * c}px;--to:${-((p / 100) * c + seg)}px" transform="rotate(-90 70 70)"/>
+      <circle class="xp-ring-head" cx="${70 + r * Math.cos(a)}" cy="${70 + r * Math.sin(a)}" r="9" fill="${col}" style="color:${col}"/>`;
+    })() : ''}${tick}</svg>`;
+  }
+
+  // Batteri i toppen: fyldes op til ladegrænsen med en glidende bølge, mens bilen lader
+  function battHtml(pct, limit, charging) {
+    const p = Math.max(0, Math.min(100, pct || 0)); const to = Math.max(p, Math.min(100, limit != null ? limit : 100));
+    const col = p < 20 ? 'low' : p < 40 ? 'mid' : 'ok';
+    return `<div class="xp-batt ${col}${charging ? ' charging' : ''}" aria-hidden="true">
+      <div class="xp-batt-body">
+        ${charging ? `<i class="xp-batt-to" style="left:${p}%;width:${to - p}%"></i>` : ''}
+        <i class="xp-batt-fill" style="width:${p}%"></i>
+        ${limit != null && limit < 100 ? `<i class="xp-batt-lim" style="left:${limit}%"></i>` : ''}
+        ${charging ? `<span class="xp-batt-bolt">${BOLT}</span>` : ''}
+      </div><span class="xp-batt-nub"></span></div>`;
   }
 
   // Mørkt kort (OpenStreetMap-fliser gjort mørke med CSS-filter; CARTO kræver nu API-nøgle) bygget af kortfliser, så bilen altid står i midten.
@@ -469,6 +490,21 @@
     }, patch.enabled != null ? 0 : 1200);
   }
 
+  // Halo25's øjeblikkelige effekt fra Homey (slukket lader tæller ikke: measure_halo bliver hængende)
+  function haloNow() {
+    const devs = window.Dash.homeyDevices && window.Dash.homeyDevices();
+    const d = Object.values(devs || {}).find((x) => x.capabilitiesObj && x.capabilitiesObj.measure_halo);
+    if (!d) return null;
+    const c = d.capabilitiesObj; const on = !(c.onoff && c.onoff.value === false);
+    const kw = Number(c.measure_halo.value) || 0;
+    return { on, kw, charging: on && kw > 0.5 };
+  }
+  let haloWas = null;
+  window.addEventListener('homey-updated', () => {
+    const h = haloNow(); const k = h ? `${h.charging}` : '';
+    if (k !== haloWas) { haloWas = k; if (visible() && car()) render(); }
+  });
+
   function render() {
     if (state.configured === false) {
       pane.innerHTML = '<div class="cal-empty">Enode er ikke sat op endnu. Læg ENODE_CLIENT_ID, ENODE_CLIENT_SECRET og ENODE_API_URL ind under Edge Functions → Secrets i Supabase.</div>';
@@ -482,13 +518,15 @@
     const info = v.information || {}; const cs = v.chargeState || {}; const caps = v.capabilities || {};
     const pct = cs.batteryLevel; const range = cs.range;
     const limit = cs.chargeLimit;
-    const charging = pendingCharge ? pendingCharge.start : !!cs.isCharging;
-    const plugged = !!cs.isPluggedIn;
+    const hl = haloNow(); // Halo25 i Homey: hurtigere end Enode
+    const charging = pendingCharge ? pendingCharge.start : !!cs.isCharging || !!(hl && hl.charging);
+    const kwNow = cs.isCharging && cs.chargeRate > 0.5 ? cs.chargeRate : hl && hl.charging ? hl.kw : null;
+    const plugged = !!cs.isPluggedIn || charging;
     const full = !!cs.isFullyCharged;
     const name = [info.brand && info.brand.toUpperCase(), info.model].filter(Boolean).join(' ') || 'Bilen';
     let chip; let chipCls;
     if (v.isReachable === false) { chip = 'Offline'; chipCls = 'off'; }
-    else if (charging) { chip = `Lader${cs.chargeRate ? ` · ${fmt(cs.chargeRate, 1)} kW` : ''}`; chipCls = 'charge'; }
+    else if (charging) { chip = `Lader${kwNow ? ` · ${fmt(kwNow, 1)} kW` : ''}`; chipCls = 'charge'; }
     else if (plugged) { chip = full ? 'Fuldt opladet' : 'Tilsluttet'; chipCls = 'plug'; }
     else { chip = 'Parkeret'; chipCls = 'park'; }
     const img = info.imageUrl ? `<img class="xp-car-img" src="${esc(info.imageUrl)}" alt="" onerror="this.replaceWith(document.createRange().createContextualFragment(window.Xpeng.carSvg))">` : CAR_SVG;
@@ -515,7 +553,7 @@
         <div class="xp-stars" aria-hidden="true"></div>
         <div class="xp-top">
           <div class="xp-range"><b>${range != null ? fmt(range) : '–'}</b><span><small>${esc(name)}</small>km</span></div>
-          <div class="xp-pct"><i style="width:${Math.max(0, Math.min(100, pct || 0))}%"></i></div>
+          ${battHtml(pct, limit, charging)}
           <div class="xp-pctl">${pct != null ? `${fmt(pct)} %` : ''}${limit != null ? ` <span>· grænse ${fmt(limit)} %</span>` : ''}</div>
         </div>
         <span class="xp-chip ${chipCls}">${chipCls === 'charge' ? BOLT : ''}${esc(chip)}</span>
@@ -536,7 +574,7 @@
           <div class="xp-ch-info">
             <b class="xp-ch-state">${charging ? 'Lader' : plugged ? (full ? 'Fuldt opladet' : 'Tilsluttet') : 'Ikke tilsluttet'}</b>
             <span>${esc(chargeTxt)}</span>
-            ${charging && cs.chargeRate ? `<span>⚡ ${fmt(cs.chargeRate, 1)} kW lige nu</span>` : ''}
+            ${charging && kwNow ? `<span>⚡ ${fmt(kwNow, 1)} kW lige nu</span>` : ''}
             ${pendingCharge ? '<span class="xp-wait">Venter på bilen…</span>' : ''}
           </div>
         </div>
