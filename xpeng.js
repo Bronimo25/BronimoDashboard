@@ -507,7 +507,8 @@
     else chargeTxt = 'Ikke tilsluttet en lader';
     const btn = charging
       ? `<button type="button" class="xp-btn stop" data-xp="stop"${canStop && !busy ? '' : ' disabled'}>⏹ Stop opladning</button>`
-      : `<button type="button" class="xp-btn" data-xp="start"${plugged && !full && canStart && !busy ? '' : ' disabled'}>${BOLT} Start opladning</button>`;
+      : cap.enabled && !cap.override ? '' // prisgrænsen styrer: brug "Lad nu uanset pris"
+        : `<button type="button" class="xp-btn" data-xp="start"${plugged && !full && canStart && !busy ? '' : ' disabled'}>${BOLT} Start opladning</button>`;
 
     pane.innerHTML = `<div class="xp-grid">
       <section class="xp-hero st-${chipCls}">
