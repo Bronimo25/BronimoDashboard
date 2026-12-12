@@ -165,7 +165,9 @@ async function halo(): Promise<Halo | null> {
   const status = String((c.haloCarConnected && c.haloCarConnected.value) || '');
   const kw = Number((c.measure_halo && c.measure_halo.value) || 0);
   const plugged = /charg|connect|suspend|pause|finish|full|wait/i.test(status) && !/not|dis|available|unplug/i.test(status);
-  return { id: d.id, plugged: plugged || kw > 0.5, charging: kw > 0.5 || /^charging$/i.test(status), on: !(c.onoff && c.onoff.value === false), kw, status };
+  const on = !(c.onoff && c.onoff.value === false);
+  // Slukket lader lader ikke, selv om Homey stadig viser den sidste effekt (measure_halo opdateres ikke, når den er slukket)
+  return { id: d.id, plugged: on && (plugged || kw > 0.5), charging: on && (kw > 0.5 || /^charging$/i.test(status)), on, kw, status };
 }
 const haloSet = (h: Halo, on: boolean) => homeyApi(`/api/manager/devices/device/${encodeURIComponent(h.id)}/capability/onoff`, { method: 'PUT', body: JSON.stringify({ value: on }) });
 
