@@ -13,7 +13,8 @@
 //   POST { action:'policy', vehicle, enabled, deadline:'HH:MM', minimum } -> slår smart charging til/fra
 //   POST { action:'home', user, latitude, longitude } -> opretter ladestedet "Hjem" (kræves for smart charging)
 //   POST { action:'guard' } (+ header x-cron-key fra pg_cron hvert 5. min) -> prisgrænsen i xpeng_cap: stop over grænsen,
-//        start igen under den. Kun når bilen er sat i ved ladestedet "Hjem". Kan også kaldes af dashboardet.
+//        start igen under den. Bruger Halo25-laderen i Homey (tænd/sluk), ellers Enode (kun ved ladestedet "Hjem").
+//        Kan også kaldes af dashboardet.
 //
 // Funktionen deployes med verify_jwt = false, fordi pg_cron ikke har et bruger-JWT: cron-kaldet godkendes med
 // nøglen i xpeng_cron, alle andre kald med is_allowed_user() på brugerens token (som før).
@@ -141,53 +142,94 @@ const metres = (a: { latitude: number; longitude: number }, b: { latitude: numbe
 type Veh = { id: string; userId: string; isReachable?: boolean; information?: { brand?: string }; location?: { latitude?: number; longitude?: number };
   chargeState?: { isPluggedIn?: boolean; isCharging?: boolean; isFullyCharged?: boolean; batteryLevel?: number; chargeLimit?: number };
   smartChargingPolicy?: { isEnabled?: boolean } };
+// Halo25-laderen i Homey (via Homey-skyen med nøglen fra Vault): den ved med det samme, om bilen er sat i og lader,
+// mens bilens egne data i Enode kan være mange minutter forsinkede. Findes den ikke, bruges Enode som før.
+type Halo = { id: string; plugged: boolean; charging: boolean; on: boolean; kw: number; status: string };
+let homey: { base: string; token: string } | null = null;
+async function homeyApi(path: string, init: RequestInit = {}) {
+  if (!homey) {
+    const { data } = await admin.rpc('xpeng_homey_secrets');
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.token || !row.cloud_id) throw new Error('Homey er ikke sat op');
+    homey = { base: `https://${String(row.cloud_id).trim()}.connect.athom.com`, token: String(row.token).trim() };
+  }
+  const r = await fetch(`${homey.base}${path}`, { ...init, headers: { Authorization: `Bearer ${homey.token}`, 'Content-Type': 'application/json' } });
+  if (!r.ok) { if (r.status === 401) homey = null; throw new Error(`Homey svarede ${r.status}`); }
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+async function halo(): Promise<Halo | null> {
+  const devs = await homeyApi('/api/manager/devices/device/') as Record<string, { id: string; capabilitiesObj?: Record<string, { value: unknown }> }>;
+  const d = Object.values(devs || {}).find((x) => x.capabilitiesObj && (x.capabilitiesObj.haloCarConnected || x.capabilitiesObj.measure_halo));
+  if (!d) return null;
+  const c = d.capabilitiesObj || {};
+  const status = String((c.haloCarConnected && c.haloCarConnected.value) || '');
+  const kw = Number((c.measure_halo && c.measure_halo.value) || 0);
+  const plugged = /charg|connect|suspend|pause|finish|full|wait/i.test(status) && !/not|dis|available|unplug/i.test(status);
+  return { id: d.id, plugged: plugged || kw > 0.5, charging: kw > 0.5 || /^charging$/i.test(status), on: !(c.onoff && c.onoff.value === false), kw, status };
+}
+const haloSet = (h: Halo, on: boolean) => homeyApi(`/api/manager/devices/device/${encodeURIComponent(h.id)}/capability/onoff`, { method: 'PUT', body: JSON.stringify({ value: on }) });
+
 async function guard() {
   const { data: cap, error } = await admin.from('xpeng_cap').select('*').eq('id', 1).maybeSingle();
   if (error || !cap) throw new Error('Mangler tabellen xpeng_cap');
   const save = async (patch: Record<string, unknown>) => { await admin.from('xpeng_cap').update({ ...patch, last_tick: new Date().toISOString() }).eq('id', 1); return { ...cap, ...patch }; };
-  const act = async (v: Veh, start: boolean, price: number | null = null) => {
-    await api(`/vehicles/${encodeURIComponent(v.id)}/charging`, { method: 'POST', body: JSON.stringify({ action: start ? 'START' : 'STOP' }) });
+  // Laderen: Halo25 via Homey (sikker på "hjemme", da laderen står hjemme). Ellers bilen via Enode.
+  let h: Halo | null = null;
+  try { h = await halo(); } catch (e) { console.warn('Homey:', (e as Error).message); }
+  let v: Veh | undefined;
+  if (!h) {
+    const list = (await vehicles()) as Veh[];
+    v = list.find((x) => /xpeng/i.test((x.information && x.information.brand) || '')) || list[0];
+    if (!v) return save({ last_status: 'Fandt hverken Halo25 i Homey eller bilen i Enode' });
+  }
+  const act = async (start: boolean, price: number | null = null) => {
+    if (h) await haloSet(h, start);
+    else await api(`/vehicles/${encodeURIComponent(v!.id)}/charging`, { method: 'POST', body: JSON.stringify({ action: start ? 'START' : 'STOP' }) });
     cache = null;
     await admin.from('xpeng_guard_log').insert({ action: start ? 'START' : 'STOP', price, limit_kr: cap.limit_kr });
     return { last_action: start ? 'START' : 'STOP', last_action_at: new Date().toISOString() };
   };
-  const list = (await vehicles()) as Veh[];
-  const v = list.find((x) => /xpeng/i.test((x.information && x.information.brand) || '')) || list[0];
-  if (!v) return save({ last_status: 'Fandt ingen bil' });
-  const cs = v.chargeState || {};
+  const cs = h ? { isPluggedIn: h.plugged || (!h.on && cap.paused_by_guard), isCharging: h.charging, isFullyCharged: false } : (v!.chargeState || {});
+  const src = h ? 'Halo25' : 'Enode';
   // Slået fra: har vagten selv sat opladningen på pause, startes den igen
   if (!cap.enabled) {
-    if (cap.paused_by_guard && cs.isPluggedIn && !cs.isFullyCharged) return save({ ...(await act(v, true)), paused_by_guard: false, override: false, last_status: 'Prisgrænsen er slået fra, opladningen er startet igen' });
+    if (cap.paused_by_guard) return save({ ...(await act(true)), paused_by_guard: false, override: false, last_status: 'Prisgrænsen er slået fra, laderen er tændt igen' });
     return save({ paused_by_guard: false, override: false, last_status: 'Slået fra' });
   }
-  if (!cs.isPluggedIn) return save({ paused_by_guard: false, override: false, last_status: 'Bilen er ikke sat i' });
-  // Kun derhjemme: ladestedet "Hjem" i Enode, inden for 300 m
-  const locs = await api(`/users/${encodeURIComponent(v.userId)}/locations`).catch(() => null) as { data?: { name?: string; latitude: number; longitude: number }[] } | { name?: string; latitude: number; longitude: number }[] | null;
-  const arr = Array.isArray(locs) ? locs : (locs && locs.data) || [];
-  const home = arr.find((l) => /hjem|home/i.test(l.name || '')) || arr[0];
-  const loc = v.location || {};
-  if (!home) return save({ last_status: 'Mangler ladestedet Hjem: tryk "Bilen holder hjemme nu" på dashboardet' });
-  if (loc.latitude != null && loc.longitude != null && metres(home, loc as { latitude: number; longitude: number }) > 300) return save({ last_status: 'Bilen er sat i ude: prisgrænsen gælder kun hjemme' });
+  if (!cs.isPluggedIn) {
+    // Stikket er taget ud: tænd laderen igen, så den er klar næste gang
+    if (cap.paused_by_guard && h) return save({ ...(await act(true)), paused_by_guard: false, override: false, last_status: 'Bilen er ikke sat i (laderen er tændt igen)' });
+    return save({ paused_by_guard: false, override: false, last_status: `Bilen er ikke sat i (${src})` });
+  }
+  if (!h) {
+    // Kun Enode: kun derhjemme, ladestedet "Hjem" inden for 300 m
+    const locs = await api(`/users/${encodeURIComponent(v!.userId)}/locations`).catch(() => null) as { data?: { name?: string; latitude: number; longitude: number }[] } | { name?: string; latitude: number; longitude: number }[] | null;
+    const arr = Array.isArray(locs) ? locs : (locs && locs.data) || [];
+    const home = arr.find((l) => /hjem|home/i.test(l.name || '')) || arr[0];
+    const loc = v!.location || {};
+    if (!home) return save({ last_status: 'Mangler ladestedet Hjem: tryk "Bilen holder hjemme nu" på dashboardet' });
+    if (loc.latitude != null && loc.longitude != null && metres(home, loc as { latitude: number; longitude: number }) > 300) return save({ last_status: 'Bilen er sat i ude: prisgrænsen gælder kun hjemme' });
+  }
   const sp = await spotNow(cap.area);
   if (sp == null) return save({ last_status: 'Ingen spotpris lige nu' });
   const price = Math.round(costFn(cap.cost_expr)(sp) * 1000) / 1000;
   const over = price > Number(cap.limit_kr);
   const recent = cap.last_action_at && Date.now() - new Date(cap.last_action_at).getTime() < 10 * 60000;
-  const smartOn = !!(v.smartChargingPolicy && v.smartChargingPolicy.isEnabled);
+  const smartOn = !h && !!(v!.smartChargingPolicy && v!.smartChargingPolicy.isEnabled);
   if (cap.override) {
-    if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) return save({ ...(await act(v, true, price)), paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris' });
+    if (cap.paused_by_guard) return save({ ...(await act(true, price)), paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris' });
     return save({ paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris, til stikket tages ud' });
   }
   if (over) {
-    if (cs.isCharging && !(recent && cap.last_action === 'STOP')) return save({ ...(await act(v, false, price)), paused_by_guard: true, last_price: price, last_status: 'Over grænsen: opladningen er stoppet' });
-    return save({ last_price: price, last_status: cs.isCharging ? 'Over grænsen: venter på at bilen stopper' : 'Over grænsen: holder pause' });
+    if (cs.isCharging && !(recent && cap.last_action === 'STOP')) return save({ ...(await act(false, price)), paused_by_guard: true, last_price: price, last_status: `Over grænsen: opladningen er stoppet (${src})` });
+    return save({ last_price: price, last_status: cs.isCharging ? 'Over grænsen: venter på at laderen stopper' : 'Over grænsen: holder pause' });
   }
   // Under grænsen: start igen, hvis det var os der stoppede (med smart opladning bestemmer Enode selv, hvornår der lades)
-  if (cap.paused_by_guard && !cs.isCharging && !cs.isFullyCharged) {
+  if (cap.paused_by_guard && !cs.isCharging) {
     if (smartOn) return save({ paused_by_guard: false, last_price: price, last_status: 'Under grænsen: smart opladning bestemmer' });
-    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(v, true, price)), paused_by_guard: false, last_price: price, last_status: 'Under grænsen: opladningen er startet igen' });
+    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(true, price)), paused_by_guard: false, last_price: price, last_status: `Under grænsen: opladningen er startet igen (${src})` });
   }
-  return save({ last_price: price, last_status: cs.isCharging ? 'Under grænsen: lader' : 'Under grænsen' });
+  return save({ last_price: price, last_status: cs.isCharging ? `Under grænsen: lader (${src})` : `Under grænsen (${src})` });
 }
 
 const okId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9-]{6,64}$/.test(s);
