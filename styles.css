@@ -1916,6 +1916,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .xp-eta span { text-transform: uppercase; letter-spacing: .12em; font-size: .68rem; font-weight: 650; color: var(--muted); }
 .xp-eta b { font-size: 1.6rem; }
 .xp-eta small { color: var(--muted); font-size: .9rem; }
+.xp-eta.ifnow { background: var(--card); border-style: dashed; }
 .xp-eta-due { grid-column: 2; display: flex; align-items: baseline; gap: 10px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed color-mix(in srgb, #2f7de1 30%, var(--line)); }
 .xp-eta-due span { text-transform: none; letter-spacing: 0; font-size: .95rem; color: var(--muted); font-weight: 600; }
 .xp-eta-due b { font-size: 1.2rem; }

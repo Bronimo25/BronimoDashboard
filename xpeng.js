@@ -254,7 +254,8 @@
   function chargePlan(v) {
     const cs = v.chargeState || {};
     const pct = cs.batteryLevel; const target = cs.chargeLimit || 100; const capKwh = cs.batteryCapacity || 75.8;
-    if (pct == null || !cs.isPluggedIn || pct >= target) return null;
+    if (pct == null || pct >= target) return null;
+    const plugged = !!cs.isPluggedIn; // ikke sat i: "hvis du sætter i nu"
     const live = cs.isCharging && cs.chargeRate > 0.5 ? cs.chargeRate : null;
     const kw = live || rate.kw;
     const need = ((target - pct) / 100) * capKwh / EFF;
@@ -282,7 +283,7 @@
     const known = fut.length && fut[fut.length - 1].t.getTime() + fut[fut.length - 1].mins * 60000 >= due.getTime();
     const atDue = { time: dl, pct: Math.min(target, pct + (kwhBy * EFF / capKwh) * 100), known: known || done };
     // Idé 4: med smart opladning slået til viser vi Enodes egen plan i stedet for vores
-    const sp = pol.isEnabled && smart.status && smart.status.plan;
+    const sp = plugged && pol.isEnabled && smart.status && smart.status.plan;
     if (sp) {
       const slots = enodeSlots(sp);
       const fin = sp.estimatedFinishAt ? new Date(sp.estimatedFinishAt) : slots.length ? slots[slots.length - 1].to : null;
@@ -292,7 +293,7 @@
       return { enode: true, done: !!fin, end: fin, kw, live: !!live, need, got: need, krs: slots.length ? sKrs : null, mins: sMins || null, target, pctAt: target, plan: slots,
         atDue: { time: dl, pct: slots.length ? Math.min(target, pct + (sKwhBy * EFF / capKwh) * 100) : fin && fin <= due ? target : null, known: true } };
     }
-    return { atDue, done, end, kw, live: !!live, need, got, krs, mins, target, pctAt: Math.min(target, pct + (got * EFF / capKwh) * 100), plan, lastKnown: fut.length ? new Date(fut[fut.length - 1].t.getTime() + fut[fut.length - 1].mins * 60000) : null };
+    return { plugged, atDue, done, end, kw, live: !!live, need, got, krs, mins, target, pctAt: Math.min(target, pct + (got * EFF / capKwh) * 100), plan, lastKnown: fut.length ? new Date(fut[fut.length - 1].t.getTime() + fut[fut.length - 1].mins * 60000) : null };
   }
   // Enodes plan kan indeholde ladeperioder; feltnavnene varierer, så vi leder efter lister med start/slut
   function enodeSlots(plan) {
@@ -316,10 +317,11 @@
       <b>${pl.end ? whenTxt(pl.end) : 'Enode planlægger…'}</b>
       <small>${pl.mins ? `<em>${dur(pl.mins)} opladning${pl.krs != null ? ` · ca. ${fmt(pl.krs)} kr` : ''}</em> · ` : ''}smart opladning vælger de billigste timer${cap.enabled && !cap.override ? `, grænsen ${krf(cap.limit)} kr gælder stadig` : ''}</small>${due}</div>`;
     const sub = `regnet med ${fmt(pl.kw, 1)} kW (${pl.live ? 'lige nu' : esc(rate.src)})${cap.enabled && !cap.override ? ` og pauser over ${krf(cap.limit)} kr` : ''}`;
-    if (!pl.done) return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet</span>
+    const head = pl.plugged ? 'Forventet opladet' : 'Sætter du i nu: opladet';
+    if (!pl.done) return `<div class="xp-eta${pl.plugged ? '' : ' ifnow'}"><i>🔋</i><span>${head}</span>
       <b>${pl.got > 0 ? `ca. ${fmt(pl.pctAt)} % ${pl.lastKnown ? whenTxt(pl.lastKnown) : ''}` : 'Ikke inden for de kendte priser'}</b>
       <small>Priserne under grænsen rækker ikke til ${fmt(pl.target)} %. Morgendagens priser kommer ved 13-tiden. ${sub}</small>${due}</div>`;
-    return `<div class="xp-eta"><i>🔋</i><span>Forventet opladet (${fmt(pl.target)} %)</span>
+    return `<div class="xp-eta${pl.plugged ? '' : ' ifnow'}"><i>🔋</i><span>${head} (${fmt(pl.target)} %)</span>
       <b>${whenTxt(pl.end)}</b>
       <small><em>${dur(pl.mins)} opladning · ca. ${fmt(pl.need, 0)} kWh · ca. ${fmt(pl.krs)} kr</em> · ${sub}</small>${due}</div>`;
   }
