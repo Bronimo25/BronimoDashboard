@@ -93,6 +93,12 @@ input { -webkit-user-select: text; user-select: text; }
     "cal   shop"
     "pwr   chm";
 }
+/* ☑️ Todo står som smal kolonne mellem Skole og Indkøb (Runes ønske 13. dec) */
+.card-todo { grid-area: todo; }
+.grid[data-tab="hjem"] {
+  grid-template-columns: 1.25fr 0.6fr 1fr;
+  grid-template-areas: "meals meals meals" "cal todo wx" "cal todo shop" "pwr pwr chm";
+}
 .card-weather { grid-area: wx; }
 .card-calendar { grid-area: cal; }
 .card-meals { grid-area: meals; }
@@ -105,11 +111,12 @@ input { -webkit-user-select: text; user-select: text; }
 .card-energy-home .energy-col > :last-child { margin-top: auto; }
 .card-chores { grid-area: chores; }
 .card-school { grid-area: school; }
+.card-school[hidden] { display: none; }
 /* Skole-kortet (Aula) får en række i højre kolonne, kun når det vises */
 /* Skole står som smal kolonne til højre for kalenderen (Runes ønske 8. dec) */
 .grid[data-tab="hjem"]:has(.card-school:not([hidden])) {
-  grid-template-columns: 1.15fr 0.45fr 1fr;
-  grid-template-areas: "meals meals meals" "cal school wx" "cal school shop" "pwr pwr chm";
+  grid-template-columns: 1fr 0.42fr 0.52fr 0.86fr;
+  grid-template-areas: "meals meals meals meals" "cal school todo wx" "cal school todo shop" "pwr pwr pwr chm";
 }
 
 .card {
@@ -232,8 +239,12 @@ input { -webkit-user-select: text; user-select: text; }
     grid-template-columns: 1fr 1fr; grid-template-rows: auto 1.3fr 1fr auto;
     grid-template-areas: "meals meals" "wx wx" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto auto 1.3fr auto 1fr auto;
   }
+  .grid[data-tab="hjem"] {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "meals meals" "wx wx" "cal cal" "pwr pwr" "todo shop" "chm chm"; grid-template-rows: auto auto 1.3fr auto 1fr auto;
+  }
   .grid[data-tab="hjem"]:has(.card-school:not([hidden])) {
-    grid-template-areas: "meals meals" "wx wx" "school school" "cal cal" "pwr pwr" "shop shop" "chm chm"; grid-template-rows: auto auto auto 1.3fr auto 1fr auto;
+    grid-template-areas: "meals meals" "wx wx" "school school" "cal cal" "pwr pwr" "todo shop" "chm chm"; grid-template-rows: auto auto auto 1.3fr auto 1fr auto;
   }
 }
 
@@ -394,6 +405,7 @@ body.locked > header, body.locked > main { visibility: hidden; }
 body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .grid:not([data-tab="hjem"]) .card-energy-home { display: none; }
 .grid:not([data-tab="hjem"]) .card-school { display: none; }
+.grid:not([data-tab="hjem"]) .card-todo { display: none; }
 .grid[data-tab="opgaver"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "chores"; }
 .grid[data-tab="opgaver"] > .card:not(.card-chores) { display: none; }
 .grid[data-tab="smarthome"] { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "home"; }
@@ -1008,6 +1020,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .grid[data-tab="hjem"] .card-meals { order: 1; }
   .grid[data-tab="hjem"] .card-calendar { order: 2; }
   .grid[data-tab="hjem"] .card-chores-mini { order: 3; }
+  .grid[data-tab="hjem"] .card-todo { order: 4; }
   .grid[data-tab="hjem"] .card-shopping { order: 4; }
   .grid[data-tab="hjem"] .card-energy-home { order: 5; }
   /* Vejrkort på mobil: under madplanen, dagene under "nu" */
@@ -2326,3 +2339,34 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .md-kpis b { font-size: 1.1rem; }
   .md-saved { grid-template-columns: 1fr; }
 }
+
+/* ☑️ Todo (todo.js) */
+.card-todo { display: flex; flex-direction: column; min-height: 0; }
+.card-todo .card-head { min-height: 0; }
+.card-todo .card-head h2 { font-size: 1.2rem; white-space: nowrap; }
+.td-add { padding: 0 14px; font-size: 1.2rem; color: #fff; background: var(--accent); }
+.td-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.td-sec { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 8px 2px 2px; }
+.td-sec:first-child { margin-top: 0; }
+.td-sec.late { color: var(--red); }
+.td-item { display: flex; align-items: center; gap: 8px; min-height: calc(40px * var(--scale)); padding: 4px 8px 4px 6px; border-radius: 10px; background: var(--card-2); }
+.td-cb { flex: none; width: calc(26px * var(--scale)); height: calc(26px * var(--scale)); border-radius: 50%; border: 2px solid var(--muted); background: none; display: grid; place-items: center; color: #fff; font-size: .8rem; }
+.td-item.done .td-cb { background: var(--green); border-color: var(--green); }
+.td-item.done .td-cb::after { content: "✓"; font-weight: 800; }
+.td-item.done .td-t { text-decoration: line-through; color: var(--muted); }
+.td-t { flex: 1; min-width: 0; text-align: left; font-size: .98rem; font-weight: 600; color: var(--text); line-height: 1.25; overflow-wrap: anywhere; padding: 2px 0; }
+.td-sub { font-weight: 500; color: var(--muted); font-size: .8rem; margin-left: 6px; }
+.td-due { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); white-space: nowrap; }
+.td-due.today { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+.td-due.late { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.td-av { flex: none; width: calc(22px * var(--scale)); height: calc(22px * var(--scale)); border-radius: 50%; display: grid; place-items: center; font-size: .68rem; font-weight: 800; color: #fff; }
+.td-av.all { background: var(--line); font-size: .72rem; }
+.td-dialog { width: min(900px, 94vw); }
+.td-dialog #todoText { font-size: 1.3rem; }
+.td-lbl { font-size: .9rem; font-weight: 700; color: var(--muted); margin: 10px 2px 6px; }
+.td-dialog .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.td-dialog .chip { min-height: calc(44px * var(--scale)); padding: 0 16px; font-size: 1.02rem; display: inline-flex; align-items: center; gap: 6px; }
+.td-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.yt-who { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: .75rem; font-weight: 700; color: #fff; background: var(--w); vertical-align: 2px; text-decoration: none; }
+.yr-who { align-items: center; }
+.yr-who-l { font-size: .9rem; color: var(--muted); font-weight: 600; margin-right: 4px; }

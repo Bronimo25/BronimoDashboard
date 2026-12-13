@@ -101,6 +101,16 @@
       <div class="card-body sk-body" id="school"></div>
     </section>
 
+    <!-- ☑️ Todo (todo.js): åbne opgaver fra todo.bronimo.dk + månedens årshjul -->
+    <section class="card card-todo" id="todoCard" aria-labelledby="h-todo">
+      <div class="card-head">
+        <h2 id="h-todo">☑️ Todo</h2>
+        <span class="card-status" data-status="todo"></span>
+        <button type="button" class="pill-btn td-add" id="todoAdd" aria-label="Ny opgave">＋</button>
+      </div>
+      <div class="card-body td-body" id="todo"></div>
+    </section>
+
     <section class="card card-shopping" aria-labelledby="h-shop">
       <div class="card-head">
         <h2 id="h-shop">🛒 Indkøb</h2>
@@ -328,6 +338,22 @@
       <div class="settings-actions">
         <button type="button" class="pill-btn ed-del" id="goalDelete" hidden>Slet mål</button>
         <button type="button" class="add-btn wide" id="goalSave" style="margin-left:auto">Gem</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="todoDialog" class="settings td-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2 id="todoDlgTitle">☑️ Ny opgave</h2>
+        <button type="button" class="pill-btn" id="todoClose">Luk</button>
+      </div>
+      <input type="text" id="todoText" placeholder="Hvad skal gøres?" autocomplete="off">
+      <div id="todoOpts"></div>
+      <p class="hint" id="todoMsg"></p>
+      <div class="settings-actions">
+        <button type="button" class="pill-btn ed-del" id="todoDel" hidden>Slet</button>
+        <button type="button" class="add-btn wide" id="todoSave" style="margin-left:auto">Tilføj</button>
       </div>
     </div>
   </dialog>
@@ -584,6 +610,7 @@
   <script src="weather.js"></script>
   <script src="chores.js"></script>
   <script src="aarshjul.js"></script>
+  <script src="todo.js"></script>
   <script src="skole.js"></script>
   <script src="protect.js"></script>
   <script src="goals.js"></script>

@@ -36,6 +36,9 @@
   ].map(([title, emoji, months], i) => ({ id: `demo-${i}`, title, emoji, months, note: null, created_at: new Date().toISOString(), years_interval: 1, start_year: 2026, active: true, position: i }));
 
   let tasks = []; let done = [];
+  let people = []; // familien fra chores_kids (navn + farve) til "ansvarlig"
+  const ORDER = ['Rune', 'Lærke', 'Filippa', 'William'];
+  const whoChip = (n) => { if (!n) return ''; const p = people.find((x) => x.name === n); return `<span class="yt-who" style="--w:${esc(p ? p.color : '#8a93a3')}">${esc(n)}</span>`; };
   let demo = false; let loaded = false; let status = 'Henter årshjulet…';
   let me = null;
   const now = () => new Date();
@@ -54,11 +57,13 @@
   const addMonths = (y, m, n) => { const i = y * 12 + (m - 1) + n; return [Math.floor(i / 12), (i % 12) + 1]; };
 
   async function load() {
-    const [t, d, st] = await Promise.all([
+    const [t, d, st, k] = await Promise.all([
       sb().from('aarshjul_tasks').select('*').order('position'),
       sb().from('aarshjul_done').select('*'),
       sb().from('aarshjul_settings').select('colors').eq('id', 1).maybeSingle(),
+      sb().from('chores_kids').select('name,color,position').order('position'),
     ]);
+    people = (k.data || []).sort((a, b) => ((ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99)) || a.position - b.position);
     colsShared = !st.error;
     if (!st.error && st.data && validCols(st.data.colors)) setCols(st.data.colors, false);
     const err = t.error || d.error;
@@ -189,7 +194,7 @@
     const d = doneRow(t, y, m);
     return `<button type="button" class="yt-item${d ? ' done' : ''}${flashTask === t.id ? ' flash' : ''}" data-yt="${esc(t.id)}" data-y="${y}" data-m="${m}" style="--c:${QCOL[Math.floor((m - 1) / 3)]}">
       <span class="mo-check"></span><span class="mo-emoji">${esc(t.emoji || '🔧')}</span>
-      <span class="yt-main"><span class="mo-text">${esc(t.title)}</span>${t.note ? `<span class="yt-note">${esc(t.note)}</span>` : ''}</span>
+      <span class="yt-main"><span class="mo-text">${esc(t.title)}${whoChip(t.assignee)}</span>${t.note ? `<span class="yt-note">${esc(t.note)}</span>` : ''}</span>
       ${d ? `<span class="yt-by">${esc(d.done_by || '')}${d.done_by ? ' · ' : ''}${fmtDay(d.created_at)}</span>` : extra}</button>`;
   }
   function renderTodo() {
@@ -327,6 +332,7 @@
         <input type="text" class="ed-in yr-note" data-id="${t.id}" data-field="note" value="${esc(t.note || '')}" placeholder="Note, fx filtertype eller hvor den købes">
         <div class="ed-days yr-months">${MON_SHORT.map((l, i) => `<button type="button" class="day${t.months.includes(i + 1) ? ' on' : ''}" data-act="month" data-id="${t.id}" data-m="${i + 1}" title="${MONTHS[i]}">${l}</button>`).join('')}</div>
         <div class="ed-chips">${PRESETS.map(([k, v]) => `<button type="button" class="chip" data-act="preset" data-id="${t.id}" data-p="${k}">${v}</button>`).join('')}</div>
+        ${people.length ? `<div class="ed-chips yr-who"><span class="yr-who-l">Ansvarlig:</span>${[[null, '👪 Fælles'], ...people.map((p) => [p.name, p.name])].map(([n, l]) => `<button type="button" class="chip${(t.assignee || null) === n ? ' active' : ''}" data-act="who" data-id="${t.id}" data-v="${esc(n || '')}">${esc(l)}</button>`).join('')}</div>` : ''}
         <div class="ed-chips">${INTERVALS.map(([k, v]) => `<button type="button" class="chip${t.years_interval === k ? ' active' : ''}" data-act="interval" data-id="${t.id}" data-v="${k}">${k === 0 ? `Kun i ${t.start_year}` : v}</button>`).join('')}</div>
         <button type="button" class="pill-btn" data-act="active" data-id="${t.id}">${t.active ? 'Pause' : 'Aktivér'}</button>
         <button type="button" class="pill-btn ed-del" data-act="del" data-id="${t.id}">Slet</button></div>`;
@@ -366,6 +372,7 @@
       const v = Number(b.dataset.v);
       update(id, v === 0 || t.years_interval === 0 ? { years_interval: v, start_year: year } : { years_interval: v });
     } else if (act === 'active') update(id, { active: !t.active });
+    else if (act === 'who') update(id, { assignee: b.dataset.v || null });
     else if (act === 'del') {
       if (!(await ask(`Slet "${t.title}" fra årshjulet? Afkrydsningerne slettes også.`, 'Slet'))) return;
       tasks = tasks.filter((x) => x.id !== id); render(); renderEditor();

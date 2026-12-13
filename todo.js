@@ -1,0 +1,250 @@
+// ☑️ Todo på Hjem: åbne opgaver fra todo-appen (todo.bronimo.dk) i de lister, der er slået til,
+// plus månedens opgaver fra årshjulet. Tryk på cirklen = klaret, tryk på teksten = ret, ＋ = ny.
+// Tabeller: todo_lists, todo_sections, todo_items (+ aarshjul_tasks/aarshjul_done). Live via Realtime.
+(() => {
+  'use strict';
+  const { $, esc } = window.Dash;
+  const sb = () => window.sb;
+  const ORDER = ['Rune', 'Lærke', 'Filippa', 'William'];
+  const MONTHS = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
+  const DAYS = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
+  const card = $('#todoCard'); if (!card) return;
+
+  let lists = []; let sections = []; let items = []; let people = []; let aarTasks = []; let aarDone = [];
+  let me = null; let ready = false; let status = 'Henter todo…';
+  const justDone = new Set();
+
+  /* ---------- Datoer ---------- */
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const today0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const plus = (n) => { const d = today0(); d.setDate(d.getDate() + n); return iso(d); };
+  const todayIso = () => iso(new Date());
+  function addRepeat(d, rep, n = 1) {
+    const x = new Date(d);
+    if (rep === 'daily') x.setDate(x.getDate() + n);
+    else if (rep === 'weekly') x.setDate(x.getDate() + 7 * n);
+    else {
+      const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + (rep === 'yearly' ? 12 * n : n));
+      x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()));
+    }
+    return x;
+  }
+  function nextDue(it) {
+    let n = addRepeat(it.due ? fromIso(it.due) : today0(), it.repeat, it.repeat_every || 1);
+    if (n <= today0()) n = addRepeat(today0(), it.repeat, it.repeat_every || 1);
+    return iso(n);
+  }
+  function dueTxt(due) {
+    const diff = Math.round((fromIso(due) - today0()) / 86400000); const d = fromIso(due);
+    const text = diff === 0 ? 'i dag' : diff === 1 ? 'i morgen' : diff === -1 ? 'i går' : diff < 0 ? `${-diff} dage` : diff < 7 ? DAYS[d.getDay()] : `${d.getDate()}/${d.getMonth() + 1}`;
+    return { text, cls: diff < 0 ? 'late' : diff === 0 ? 'today' : '' };
+  }
+
+  /* ---------- Personer ---------- */
+  const person = (n) => people.find((p) => p.name === n);
+  const avatar = (n) => (n
+    ? `<span class="td-av" style="background:${esc((person(n) || {}).color || '#8a93a3')}" title="${esc(n)}">${esc(n.slice(0, 1))}</span>`
+    : '<span class="td-av all" title="Fælles">👪</span>');
+
+  /* ---------- Årshjulet ---------- */
+  const occursIn = (t, y) => (t.years_interval === 0 ? y === t.start_year : y >= t.start_year && (y - t.start_year) % (t.years_interval || 1) === 0);
+  function aarItems() {
+    const now = new Date(); const out = [];
+    for (let back = 2; back >= 0; back--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - back, 1); const y = d.getFullYear(); const m = d.getMonth() + 1;
+      for (const t of aarTasks) {
+        if (!t.active || !(t.months || []).includes(m) || !occursIn(t, y)) continue;
+        const dn = aarDone.find((x) => x.task_id === t.id && x.year === y && x.month === m);
+        if (back > 0 && (dn || (t.created_at && new Date(t.created_at) >= new Date(y, m, 1)))) continue;
+        out.push({ id: `aar:${t.id}:${y}:${m}`, aar: true, late: back > 0, month: m, title: `${t.emoji || ''} ${t.title}`.trim(), assignee: t.assignee || null, done_at: dn ? dn.created_at : null });
+      }
+    }
+    return out;
+  }
+
+  /* ---------- Data ---------- */
+  async function load() {
+    window.Dash.cardStatus('todo', 'loading');
+    const [l, s, i, k, at, ad] = await Promise.all([
+      sb().from('todo_lists').select('*').order('position').order('created_at'),
+      sb().from('todo_sections').select('*').order('position'),
+      sb().from('todo_items').select('*').or(`done_at.is.null,done_at.gt.${new Date(Date.now() - 60000).toISOString()}`).order('position'),
+      sb().from('chores_kids').select('name,color,position').order('position'),
+      sb().from('aarshjul_tasks').select('*').order('position'),
+      sb().from('aarshjul_done').select('*'),
+    ]);
+    if (l.error || i.error) {
+      const msg = (l.error || i.error).message;
+      status = /exist|schema cache|relation/i.test(msg) ? 'Todo er ikke sat op i databasen endnu.' : 'Kunne ikke hente todo.';
+      window.Dash.cardStatus('todo', 'error', status, load); render(); return;
+    }
+    lists = l.data; sections = s.data || []; items = i.data; aarTasks = at.data || []; aarDone = ad.data || [];
+    people = (k.data || []).sort((a, b) => ((ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99)) || a.position - b.position);
+    ready = true; status = '';
+    window.Dash.cardStatus('todo', 'ok');
+    render();
+  }
+  let timer = null;
+  const reload = () => { clearTimeout(timer); timer = setTimeout(load, 400); };
+
+  /* ---------- Visning ---------- */
+  const sortIt = (a, b) => (a.due && b.due ? a.due.localeCompare(b.due) : a.due ? -1 : b.due ? 1 : 0) || a.position - b.position;
+  function row(it) {
+    const done = !!it.done_at;
+    const d = !done && !it.aar && it.due ? dueTxt(it.due) : null;
+    const sub = it.aar && it.late ? `<span class="td-sub">fra ${MONTHS[it.month - 1]}</span>` : it.repeat ? '<span class="td-sub">🔁</span>' : '';
+    return `<div class="td-item${done ? ' done' : ''}" data-id="${esc(it.id)}">
+      <button type="button" class="td-cb" data-act="check" aria-label="Klaret"></button>
+      <button type="button" class="td-t" data-act="edit">${esc(it.title)}${sub}</button>
+      ${d ? `<span class="td-due ${d.cls}">${esc(d.text)}</span>` : ''}${avatar(it.assignee)}</div>`;
+  }
+  function render() {
+    const el = $('#todo');
+    if (!ready) { el.innerHTML = `<div class="cal-empty">${esc(status)}</div>`; return; }
+    const shown = lists.filter((l) => l.visible && l.kind !== 'template');
+    const ids = new Set(shown.filter((l) => l.kind === 'list').map((l) => l.id));
+    const open = items.filter((i) => ids.has(i.list_id) && (!i.done_at || justDone.has(i.id)));
+    const aarOn = shown.some((l) => l.kind === 'aarshjul');
+    const aar = aarOn ? aarItems() : [];
+    const t = todayIso();
+    const late = [...open.filter((i) => i.due && i.due < t), ...aar.filter((i) => i.late)];
+    const now = open.filter((i) => i.due === t);
+    const used = new Set([...late, ...now].map((i) => i.id));
+    let html = '';
+    if (late.length) html += `<div class="td-sec late">Forsinket</div>${late.map(row).join('')}`;
+    if (now.length) html += `<div class="td-sec">I dag</div>${now.sort(sortIt).map(row).join('')}`;
+    for (const l of shown) {
+      const rest = l.kind === 'aarshjul'
+        ? aar.filter((i) => !i.late && (!i.done_at || justDone.has(i.id)))
+        : open.filter((i) => i.list_id === l.id && !used.has(i.id)).sort((a, b) => secPos(a) - secPos(b) || sortIt(a, b));
+      if (!rest.length) continue;
+      html += `<div class="td-sec">${esc(l.emoji)} ${esc(l.name)}${l.kind === 'aarshjul' ? ` · ${MONTHS[new Date().getMonth()]}` : ''}</div>${rest.map(row).join('')}`;
+    }
+    el.innerHTML = html || '<div class="cal-empty">Intet på listerne 🎉<br>Tryk ＋ for at tilføje.</div>';
+  }
+  const secPos = (it) => { const s = sections.find((x) => x.id === it.section_id); return s ? s.position + 1 : 0; };
+
+  /* ---------- Afkrydsning ---------- */
+  async function check(id) {
+    const by = me && me.displayName;
+    if (id.startsWith('aar:')) {
+      const [, taskId, y, m] = id.split(':');
+      const ex = aarDone.find((d) => d.task_id === taskId && d.year === +y && d.month === +m);
+      if (ex) aarDone = aarDone.filter((d) => d !== ex);
+      else { aarDone.push({ task_id: taskId, year: +y, month: +m, done_by: by, created_at: new Date().toISOString() }); hold(id); }
+      render();
+      const r = ex ? await sb().from('aarshjul_done').delete().eq('task_id', taskId).eq('year', +y).eq('month', +m)
+        : await sb().from('aarshjul_done').insert({ task_id: taskId, year: +y, month: +m, done_by: by });
+      if (r.error) reload();
+      return;
+    }
+    const it = items.find((i) => i.id === id); if (!it) return;
+    let patch;
+    if (it.done_at) patch = { done_at: null, done_by: null };
+    else if (it.repeat) patch = { due: nextDue(it), done_by: by };
+    else { patch = { done_at: new Date().toISOString(), done_by: by }; hold(id); }
+    Object.assign(it, patch); render();
+    const { error } = await sb().from('todo_items').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) reload();
+  }
+  // Det afkrydsede bliver stående et øjeblik (overstreget), så man kan fortryde
+  function hold(id) { justDone.add(id); setTimeout(() => { justDone.delete(id); render(); }, 4000); }
+
+  /* ---------- Tilføj / ret ---------- */
+  const dlg = $('#todoDialog');
+  let edit = null; // { id?, title, assignee, due, list_id, section_id, aar }
+  const plainLists = () => lists.filter((l) => l.kind === 'list');
+  function openEditor(id) {
+    if (id && id.startsWith('aar:')) {
+      const t = aarTasks.find((x) => x.id === id.split(':')[1]); if (!t) return;
+      edit = { aar: t.id, title: `${t.emoji || ''} ${t.title}`.trim(), assignee: t.assignee || null };
+    } else if (id) {
+      const it = items.find((i) => i.id === id); if (!it) return;
+      edit = { id, title: it.title, assignee: it.assignee, due: it.due, list_id: it.list_id, section_id: it.section_id };
+    } else {
+      const last = localStorage.getItem('bronimo.todo.list');
+      const l = plainLists().find((x) => x.id === last) || plainLists().find((x) => x.visible) || plainLists()[0];
+      if (!l) { status = 'Opret først en liste i todo-appen.'; render(); return; }
+      edit = { title: '', assignee: null, due: null, list_id: l.id, section_id: null };
+    }
+    $('#todoDlgTitle').textContent = edit.aar ? '📆 Årshjulsopgave' : edit.id ? '✏️ Ret opgave' : '☑️ Ny opgave';
+    $('#todoText').value = edit.title; $('#todoText').disabled = !!edit.aar;
+    $('#todoDel').hidden = !edit.id; $('#todoDel').textContent = 'Slet'; delete $('#todoDel').dataset.sure;
+    $('#todoSave').textContent = edit.id || edit.aar ? 'Gem' : 'Tilføj';
+    drawEditor(); $('#todoMsg').textContent = '';
+    dlg.showModal();
+    if (!edit.id && !edit.aar) setTimeout(() => $('#todoText').focus(), 50);
+  }
+  function chips(key, opts) {
+    return opts.map(([v, label]) => `<button type="button" class="chip${(edit[key] ?? '') === (v ?? '') ? ' active' : ''}" data-k="${key}" data-v="${esc(v ?? '')}">${label}</button>`).join('');
+  }
+  function drawEditor() {
+    const who = chips('assignee', [[null, '👪 Fælles'], ...people.map((p) => [p.name, `<span class="td-dot" style="background:${esc(p.color)}"></span>${esc(p.name)}`])]);
+    let html = `<div class="td-lbl">Ansvarlig</div><div class="chips">${who}</div>`;
+    if (!edit.aar) {
+      const sat = (() => { const d = today0(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); return iso(d); })();
+      const dueOpts = [[null, 'Ingen dato'], [plus(0), 'I dag'], [plus(1), 'I morgen'], [sat, 'Lørdag'], [plus(7), 'Om en uge']];
+      if (edit.due && !dueOpts.some(([v]) => v === edit.due)) dueOpts.push([edit.due, dueTxt(edit.due).text]);
+      html += `<div class="td-lbl">Hvornår</div><div class="chips">${chips('due', dueOpts)}</div>`;
+      html += `<div class="td-lbl">Liste</div><div class="chips">${chips('list_id', plainLists().map((l) => [l.id, `${esc(l.emoji)} ${esc(l.name)}`]))}</div>`;
+      const secs = sections.filter((s) => s.list_id === edit.list_id);
+      if (secs.length) html += `<div class="td-lbl">Sektion</div><div class="chips">${chips('section_id', [[null, 'Ingen'], ...secs.map((s) => [s.id, esc(s.name)])])}</div>`;
+    } else html += '<p class="hint">Ansvarlig gælder opgaven hele året. Resten rettes under 📆 Årshjul → ✏️ Rediger.</p>';
+    $('#todoOpts').innerHTML = html;
+  }
+  $('#todoOpts').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    edit.title = $('#todoText').value;
+    edit[b.dataset.k] = b.dataset.v || null;
+    if (b.dataset.k === 'list_id') edit.section_id = null;
+    drawEditor();
+  });
+  async function save() {
+    const title = $('#todoText').value.trim();
+    let r;
+    if (edit.aar) {
+      const t = aarTasks.find((x) => x.id === edit.aar); if (t) t.assignee = edit.assignee;
+      r = await sb().from('aarshjul_tasks').update({ assignee: edit.assignee }).eq('id', edit.aar);
+    } else {
+      if (!title) { $('#todoText').focus(); return; }
+      const row = { title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id };
+      localStorage.setItem('bronimo.todo.list', edit.list_id);
+      if (edit.id) r = await sb().from('todo_items').update({ ...row, updated_at: new Date().toISOString() }).eq('id', edit.id);
+      else {
+        const pos = Math.max(0, ...items.filter((i) => i.list_id === edit.list_id).map((i) => i.position)) + 1;
+        r = await sb().from('todo_items').insert({ ...row, position: pos, created_by: me && me.displayName });
+      }
+    }
+    if (r.error) { $('#todoMsg').textContent = `Kunne ikke gemme: ${r.error.message}`; return; }
+    if (document.activeElement) document.activeElement.blur();
+    dlg.close(); load();
+  }
+  $('#todoSave').addEventListener('click', save);
+  $('#todoText').addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+  $('#todoClose').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); dlg.close(); });
+  $('#todoDel').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tryk igen for at slette'; return; }
+    const { error } = await sb().from('todo_items').delete().eq('id', edit.id);
+    if (error) { $('#todoMsg').textContent = `Kunne ikke slette: ${error.message}`; return; }
+    items = items.filter((i) => i.id !== edit.id); dlg.close(); render();
+  });
+
+  $('#todo').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const id = b.closest('.td-item').dataset.id;
+    if (b.dataset.act === 'check') check(id); else openEditor(id);
+  });
+  $('#todoAdd').addEventListener('click', () => { if (ready) openEditor(null); });
+
+  render();
+  window.Auth.onReady((user) => {
+    me = user;
+    load();
+    const ch = sb().channel('dashboard-todo');
+    ['todo_lists', 'todo_sections', 'todo_items', 'aarshjul_tasks', 'aarshjul_done'].forEach((t) => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, reload));
+    ch.subscribe((s) => { if (s === 'SUBSCRIBED' && ready) reload(); });
+    setInterval(() => { if (ready) render(); }, 30 * 60 * 1000); // datoskift
+  });
+})();
