@@ -82,17 +82,18 @@
   }
 
   // kWh (eller m³) pr. dag/måned ud fra en tæller (meter_*): stigningen mellem to punkter tæller på det første punkts dag.
-  function deltas(pts, keyFn) {
+  // min: mindste stigning der tæller (Homey logger afrundingsstøj på 1e-14, som ellers giver usynlige søjler).
+  function deltas(pts, keyFn, min = 0) {
     const out = {};
     for (let i = 1; i < pts.length; i++) {
       const dv = pts[i].v - pts[i - 1].v;
-      if (!(dv > 0) || dv > 500) continue; // nulstillet tæller eller urealistisk spring
+      if (!(dv > min) || dv > 500) continue; // nulstillet tæller eller urealistisk spring
       const k = keyFn(pts[i - 1].t); out[k] = (out[k] || 0) + dv;
     }
     return out;
   }
   const lastDays = (n) => Array.from({ length: n }, (_, i) => startOfDay(Date.now() - (n - 1 - i) * DAY));
-  const daily = (pts, n = 30) => { const m = deltas(pts || [], dayKey); return lastDays(n).map((t) => ({ t, v: m[dayKey(t)] || 0 })); };
+  const daily = (pts, n = 30, min = 0) => { const m = deltas(pts || [], dayKey, min); return lastDays(n).map((t) => ({ t, v: m[dayKey(t)] || 0 })); };
   const monthKey = (t) => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; };
   function dailyAvg(pts) {
     const m = new Map();
@@ -274,16 +275,29 @@
     return tile('t-poolE', `<h3>${big ? '⚡ Energi' : '🏊 Pool · energi'} pr. måned</h3><span class="ins-r">${yr} · kWh</span>`, body);
   }
 
+  // Vandmålere (meter_water) på havevandingen. Tallet er liter de sidste 30 dage, ikke forbruget lige nu (Rune 13. dec).
   function waterTile() {
     const ws = devs().filter((d) => has(d, 'meter_water'));
     if (!ws.length) return '';
     const s = ws.map((d, i) => {
       const k = /m³|m3/.test(capOf(d, 'meter_water').units || '') ? 1000 : 1;
-      return { d, color: ['#2f6fe4', '#14a3b8', '#22a55a', '#8a5cd6'][i % 4], k, days: daily(devLog(d, 'meter_water', 'last31Days'), 30), year: deltas(devLog(d, 'meter_water', 'thisYear') || [], () => 'y').y || 0 };
+      const min = 0.5 / k; // under en halv liter er støj
+      const yearPts = devLog(d, 'meter_water', 'thisYear') || [];
+      let last = null;
+      for (let j = yearPts.length - 1; j > 0; j--) if (yearPts[j].v - yearPts[j - 1].v > min) { last = yearPts[j - 1].t; break; }
+      const days = daily(devLog(d, 'meter_water', 'last31Days'), 30, min);
+      return { d, color: ['#2f6fe4', '#14a3b8', '#22a55a', '#8a5cd6'][i % 4], k, days, last, sum: days.reduce((a, b) => a + b.v, 0) * k, year: (deltas(yearPts, () => 'y', min).y || 0) * k };
     });
+    const flowTxt = (d) => {
+      const f = Number(val(d, 'measure_water'));
+      if (f > 0) return `<span style="color:var(--green);font-weight:650">vander nu · ${fmt1(f)} L/min</span>`;
+      return val(d, 'onoff') ? 'åben nu' : 'lukket nu';
+    };
+    const lastAll = Math.max(0, ...s.map((x) => x.last || 0));
     const groups = lastDays(30).map((t, i) => { const dd = new Date(t); return { tick: dd.getDate() % 5 === 1 && dd.getDate() < 30 ? `${dd.getDate()}/${dd.getMonth() + 1}` : '', vals: s.map((x) => ({ v: x.days[i].v * x.k, color: x.color })) }; });
-    const body = facts(...s.map((x) => fact(esc(x.d.name), `${fmt(x.days.reduce((a, b) => a + b.v, 0) * x.k)} L`, `${fmt(x.year * x.k)} L i år${val(x.d, 'onoff') ? ' · åben nu' : ''}`, x.color)))
-      + chart({ type: 'bars', groups, empty: 'Ingen vanding de sidste 30 dage' }, 'mid') + legend(s.map((x) => [x.color, x.d.name]));
+    const body = facts(...s.map((x) => fact(esc(x.d.name), `${fmt(x.sum)} L <small class="ins-unit">på 30 dage</small>`,
+      [x.last ? `sidst vandet ${dateTxt(x.last)}` : '', `${fmt(x.year)} L i år`, flowTxt(x.d)].filter(Boolean).join(' · '), x.color)))
+      + chart({ type: 'bars', groups, empty: `Ingen vanding de sidste 30 dage${lastAll ? ` · sidst ${dateTxt(lastAll, { day: 'numeric', month: 'long' })}` : ''}` }, 'mid') + legend(s.map((x) => [x.color, x.d.name]));
     return tile('t-water', '<h3>💧 Vanding · liter pr. dag</h3><span class="ins-r">sidste 30 dage</span>', body);
   }
 
@@ -294,6 +308,21 @@
     const rows = bs.slice(0, 9).map((x) => `<div class="ins-batt" data-dev="${esc(x.d.id)}"><span>${esc(x.d.name)}</span><span class="ins-bbar"><i class="${x.v < 20 ? 'bad' : x.v < 40 ? 'warn' : ''}" style="width:${Math.max(3, Math.min(100, x.v))}%"></i></span><b>${fmt(x.v)} %</b></div>`).join('');
     return tile('t-batt', `<h3>🔋 Batterier</h3><span class="ins-r">${bs.length} enheder · laveste først</span>`,
       `<div class="ins-status">${low ? pill('bad', `${low} under 20 %`) : pill('ok', 'Ingen under 20 %')}</div><div class="ins-blist">${rows}</div>`);
+  }
+
+  // Påfyldning = afstanden falder mindst 40 mm og bliver nede: medianen i døgnet efter et punkt er 40 mm under medianen i døgnet før.
+  // Enkeltspring i målingen (støj på ±30 mm) tæller ikke. Ved flere punkter i træk i samme påfyldning vælges det største fald.
+  function refillTime(pts) {
+    if (!pts || pts.length < 4) return null;
+    const med = (a) => { const b = a.map((p) => p.v).sort((x, y) => x - y); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+    const drop = pts.map((p, i) => {
+      const before = pts.filter((q, j) => j < i && q.t >= p.t - DAY); const after = pts.filter((q, j) => j >= i && q.t < p.t + DAY);
+      return before.length >= 2 && after.length >= 2 ? med(before) - med(after) : 0;
+    });
+    let i = drop.length - 1; while (i >= 0 && drop[i] < 40) i--;
+    if (i < 0) return null;
+    let best = i; while (i >= 0 && drop[i] >= 40) { if (drop[i] > drop[best]) best = i; i--; }
+    return pts[best].t;
   }
 
   // Blødgøringsanlæg: ultralydssensor, der måler afstanden ned til saltet (Rune 10. dec). Større afstand = mindre salt.
@@ -310,8 +339,7 @@
     const [cap, c] = e; const unit = c.units || '';
     const res = rangeOf('salt', 'thisYear');
     const pts = devLog(d, cap, res);
-    let refill = null;
-    if (pts) for (let i = pts.length - 1; i > 0; i--) if (pts[i - 1].v - pts[i].v > 15) { refill = pts[i].t; break; }
+    const refill = refillTime(devLog(d, cap, 'thisYear'));
     const empty = val(d, 'alarm_tank_empty');
     const body = facts(
       fact('Afstand ned til saltet', `${fmt(c.value)} ${esc(unit)}`, 'større afstand = mindre salt'),
@@ -321,6 +349,17 @@
     return tile('t-salt', `<h3>🧂 Blødgøringsanlæg · salt</h3>${rangeSeg('salt', res, [['last31Days', '30 d'], ['thisYear', 'I år']])}`, body, d.id);
   }
 
+  // Rack-blæseren (et stik med navnet blæser/fan) vises ved siden af CPU-temperaturen (Rune 13. dec).
+  function fanChip() {
+    const f = devs().find((d) => /blæser|blaeser|\bfan\b|ventilator/i.test(d.name) && has(d, 'onoff'));
+    if (!f) return '';
+    const w = powerOf(f); const on = val(f, 'onoff') === true;
+    const run = on && (w == null || w > 0.5);
+    const txt = run ? `kører${w != null ? ` · ${w < 10 ? `${fmt1(w)} W` : wTxt(w)}` : ''}` : on ? 'tændt, men bruger 0 W' : 'slukket';
+    return `<span class="ins-fan ${run ? 'on' : on ? 'warn' : 'off'}" data-dev="${esc(f.id)}"><i class="fan-ico">${FAN_SVG}</i>${esc(f.name.trim())} ${txt}</span>`;
+  }
+  const FAN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="12" r="2.2"/><path d="M12 9.6c-.6-2.6.2-6.4 3-6.6 2.6-.2 3.4 3 1.4 4.7-1.3 1.1-2.8 1.5-4.4 1.9z"/><path d="M14.2 13.2c2.6.8 5.5 3.4 4.3 5.9-1.1 2.4-4.3 1.5-4.7-1.1-.3-1.7.1-3.2.4-4.8z"/><path d="M9.8 13.2c-2 1.8-5.7 3-7.3.7-1.5-2.1.8-4.5 3.3-3.6 1.6.6 2.7 1.7 4 2.9z"/></g></svg>';
+
   function homeyTile() {
     const res = rangeOf('cpu', 'last7Days');
     const pts = sysLog('homey:manager:system', 'homey:manager:system:temperature', res);
@@ -329,7 +368,7 @@
     const body = facts(fact('CPU nu', now != null ? `${fmt(now, 1)}°` : '–'), fact('Højeste', mx != null ? `${fmt(mx, 1)}°` : '–', UNITS[res]))
       + `<div class="ins-status">${now == null ? '' : now > 75 ? pill('bad', 'Varm – tjek ventilation') : pill('ok', 'Normal temperatur')}</div>`
       + chart({ type: 'line', series: [{ pts, color: '#d4498b', area: true }], minSpan: 4 }, 'mid');
-    return tile('t-homey', `<h3>🖥️ Homey Pro · CPU-temperatur</h3>${rangeSeg('cpu', res, [['last24Hours', '24 t'], ['last7Days', '7 d'], ['last31Days', '30 d']])}`, body);
+    return tile('t-homey', `<h3>🖥️ Homey Pro · CPU-temperatur</h3>${fanChip()}${rangeSeg('cpu', res, [['last24Hours', '24 t'], ['last7Days', '7 d'], ['last31Days', '30 d']])}`, body);
   }
 
   function insightHtml() {

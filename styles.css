@@ -1724,6 +1724,15 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .ins-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .8rem; font-weight: 650; }
 .ins-pill.ok { background: #e3f5ea; color: #17803f; } .ins-pill.warn { background: #fff1d6; color: #9a6200; }
 .ins-pill.bad { background: #fde5e5; color: #b42828; } .ins-pill.mut { background: var(--card); color: var(--muted); }
+.ins-fact b small.ins-unit { font-size: .8rem; font-weight: 500; color: var(--muted); }
+/* Rack-blæseren ved CPU-temperaturen: drejer, når den kører */
+.t-homey .ins-head h3 { flex: none; }
+.ins-fan { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 2px 10px 2px 6px; border-radius: 999px; font-size: .8rem; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.ins-fan.on { background: #e3f5ea; color: #17803f; } .ins-fan.warn { background: #fff1d6; color: #9a6200; } .ins-fan.off { background: var(--card); color: var(--muted); }
+.ins-fan .fan-ico { display: inline-flex; font-style: normal; }
+.ins-fan.on .fan-ico { animation: fan-spin 1.2s linear infinite; }
+@keyframes fan-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ins-fan.on .fan-ico { animation: none; } }
 .ins-chart { width: 100%; height: calc(9rem * var(--scale)); min-height: 0; }
 .ins-chart.tall { height: calc(14rem * var(--scale)); }
 .ins-chart svg { display: block; }
@@ -1847,6 +1856,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .ins-grid > * { grid-column: 1 / -1 !important; }
   .ins-head { flex-wrap: wrap; }
   .ins-head h3 { white-space: normal; flex-basis: 100%; }
+  .t-homey .ins-head h3 { flex: 1 1 100%; }
   .pool-gs { grid-template-columns: 1fr 1fr; }
   .hp-tile:not(.hp-empty) { display: flex; flex-direction: column; gap: 0; padding: 0; }
   .hp-pic { min-height: 170px; }
