@@ -13,6 +13,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <script>try{var s=localStorage.getItem("bronimo.scale");if(s)document.documentElement.style.setProperty("--scale",s/100)}catch(e){}</script>
+  <script src="bronimo-settings.js" data-default-theme="light"></script>
   <script src="theme.js"></script>
 </head>
 <body class="locked">
@@ -439,11 +440,9 @@
         <h2>⚙️ Indstillinger</h2>
         <button class="pill-btn" value="close" formnovalidate>Luk</button>
       </div>
-      <h3>Konto</h3>
-      <div class="settings-actions">
-        <span class="hint" id="accountInfo"></span>
-        <button type="button" class="pill-btn" id="logoutBtn">Log ud</button>
-      </div>
+      <h3>Grundindstillinger</h3>
+      <p class="hint" id="accountInfo"></p>
+      <div id="baseSettings" class="base-settings"></div>
       <h3>Størrelse</h3>
       <div class="scale-row">
         <span class="hint">Mindre</span>
@@ -451,7 +450,7 @@
         <span class="hint">Større</span>
         <b id="scaleVal">100%</b>
       </div>
-      <h3>Farver</h3>
+      <h3 id="themeTitle">Farver</h3>
       <p class="hint">Vælg et færdigt forslag eller dine egne farver. Teksten skifter selv mellem mørk og lys, så den altid kan læses. Gemmes på denne skærm.</p>
       <div class="theme-presets" id="themePresets"></div>
       <div class="theme-row"><span class="hint">Baggrund</span><div class="swatches" id="themeBg"></div></div>

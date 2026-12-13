@@ -37,6 +37,7 @@
     document.body.classList.remove('locked');
     if (first) listeners.forEach((fn) => fn(current));
     if (first && window.BronimoPasskey) window.BronimoPasskey.offer(sb);
+    if (first && window.BronimoSettings) window.BronimoSettings.init(sb); // temaet følger brugeren på tværs af apps
   }
 
   $('#loginForm').addEventListener('submit', async (e) => {

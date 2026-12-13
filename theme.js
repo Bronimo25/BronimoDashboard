@@ -1,8 +1,11 @@
 // Farver: baggrund og kort vælges under ⚙️ → Farver og gemmes pr. skærm (localStorage, som Størrelse).
+// Lyst og mørkt tema (Grundindstillinger, bronimo-settings.js) har hver sit farvesæt: Standard og Skifer som udgangspunkt.
 // Tekst, grå tekst, streger og lyse flader regnes ud fra farverne, så teksten altid kan læses.
 (function () {
-  const KEY = 'bronimo.theme';
+  const KEY = 'bronimo.theme';            // farver til lyst tema
+  const DARK_KEY = 'bronimo.theme.dark';  // farver til mørkt tema
   const DEFAULT = { bg: '#eef1f5', card: '#ffffff' };
+  const DARK_DEFAULT = { bg: '#151a23', card: '#222a36' };
   const PRESETS = [
     { name: 'Standard', bg: '#eef1f5', card: '#ffffff' },
     { name: 'Sand', bg: '#efe8dc', card: '#fffdf8' },
@@ -31,12 +34,30 @@
   // Vælg den tekstfarve der står tydeligst på fladen
   const textOn = (h) => (contrast(DARK_TEXT, h) >= contrast(LIGHT_TEXT, h) ? DARK_TEXT : LIGHT_TEXT);
 
-  function load() {
+  const isDarkPal = (t) => textOn(t.card) === LIGHT_TEXT;
+  const S = () => window.BronimoSettings;
+  const darkMode = () => !!(S() && S().dark);
+  const keyFor = (dark) => (dark ? DARK_KEY : KEY);
+  const defFor = (dark) => (dark ? DARK_DEFAULT : DEFAULT);
+  function readKey(k) {
     try {
-      const t = JSON.parse(localStorage.getItem(KEY));
+      const t = JSON.parse(localStorage.getItem(k));
       if (t && hexOk(t.bg) && hexOk(t.card)) return { bg: t.bg.toLowerCase(), card: t.card.toLowerCase() };
     } catch (_) { /* ignorer */ }
-    return { ...DEFAULT };
+    return null;
+  }
+  // Før temavalget fandtes, lå et mørkt farvesæt som "farverne". Flyt det til mørkt tema og behold det mørke udseende på skærmen.
+  (function migrate() {
+    const old = readKey(KEY);
+    if (!old || !isDarkPal(old)) return;
+    try { localStorage.setItem(DARK_KEY, JSON.stringify(old)); localStorage.removeItem(KEY); } catch (_) { /* ignorer */ }
+    let chosen = false;
+    try { chosen = !!(JSON.parse(localStorage.getItem('bronimo.settings')) || {}).theme; } catch (_) { /* ignorer */ }
+    if (!chosen && S()) S().setTheme('dark');
+  })();
+  function load() {
+    const dark = darkMode();
+    return readKey(keyFor(dark)) || { ...defFor(dark) };
   }
 
   function vars(t) {
@@ -82,15 +103,18 @@
   }
   function save(t) {
     current = { bg: t.bg.toLowerCase(), card: t.card.toLowerCase() };
+    const dark = darkMode(), def = defFor(dark);
     try {
-      if (current.bg === DEFAULT.bg && current.card === DEFAULT.card) localStorage.removeItem(KEY);
-      else localStorage.setItem(KEY, JSON.stringify(current));
+      if (current.bg === def.bg && current.card === def.card) localStorage.removeItem(keyFor(dark));
+      else localStorage.setItem(keyFor(dark), JSON.stringify(current));
     } catch (_) { /* ignorer */ }
     apply(current);
     render();
   }
 
   apply(current);
+  // Skift mellem lyst og mørkt tema: brug det farvesæt, der hører til
+  window.addEventListener('bronimo:theme', () => { current = load(); apply(current); render(); });
 
   /* ---------- Vælgeren under ⚙️ ---------- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -104,13 +128,18 @@
   function render() {
     const p = document.getElementById('themePresets');
     if (!p) return;
+    const dark = darkMode();
+    const title = document.getElementById('themeTitle');
+    if (title) title.textContent = dark ? 'Farver til mørkt tema' : 'Farver til lyst tema';
     p.innerHTML = PRESETS.map((t, i) => {
+      if (isDarkPal(t) !== dark) return '';
       const on = t.bg === current.bg && t.card === current.card;
       return `<button type="button" class="theme-preset${on ? ' on' : ''}" data-i="${i}" style="--pbg:${t.bg};--pcard:${t.card};--ptext:${textOn(t.card)}">`
         + `<span class="tp-card"><i></i><i></i></span><b>${esc(t.name)}</b></button>`;
     }).join('');
-    swatches(document.getElementById('themeBg'), BG_SWATCHES, 'bg');
-    swatches(document.getElementById('themeCard'), CARD_SWATCHES, 'card');
+    const fit = (c, isBg) => (isBg ? textOn(c) === LIGHT_TEXT : isDarkPal({ card: c })) === dark;
+    swatches(document.getElementById('themeBg'), BG_SWATCHES.filter((c) => fit(c, true)), 'bg');
+    swatches(document.getElementById('themeCard'), CARD_SWATCHES.filter((c) => fit(c, false)), 'card');
     const warn = document.getElementById('themeWarn');
     if (warn) {
       const close = contrast(current.bg, current.card) < 1.06;
@@ -140,11 +169,11 @@
     });
     wire(document.getElementById('themeBg'), 'bg');
     wire(document.getElementById('themeCard'), 'card');
-    document.getElementById('themeReset').addEventListener('click', () => save(DEFAULT));
+    document.getElementById('themeReset').addEventListener('click', () => save(defFor(darkMode())));
     render();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  window.Theme = { get: () => ({ ...current }), set: save, reset: () => save(DEFAULT), contrast };
+  window.Theme = { get: () => ({ ...current }), set: save, reset: () => save(defFor(darkMode())), contrast };
 })();

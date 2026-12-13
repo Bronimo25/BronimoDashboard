@@ -1353,7 +1353,8 @@
     applyScale(v);
   });
 
-  $('#logoutBtn').addEventListener('click', () => window.Auth.signOut());
+  // Tema, Face ID og Log ud: fælles for alle familiens apps (bronimo-settings.js). Størrelse har dashboardet sin egen.
+  if (window.BronimoSettings) window.BronimoSettings.mount($('#baseSettings'), { size: false, onLogout: () => window.Auth.signOut() });
 
   $('#devicePicker').addEventListener('change', () => {
     layout.hidden = [...$('#devicePicker').querySelectorAll('input:not(:checked)')].map((i) => i.value);
