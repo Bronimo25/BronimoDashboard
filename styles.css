@@ -2188,9 +2188,6 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .mu-search { display: flex; align-items: center; gap: 10px; background: var(--card-2); border-radius: 999px; padding: 0 18px; min-height: calc(48px * var(--scale)); color: var(--muted); margin-bottom: 12px; font-size: 1rem; flex: none; }
 .mu-search svg { width: 20px; height: 20px; }
 .mu-search small { margin-left: auto; background: var(--card); border-radius: 999px; padding: 3px 10px; font-size: .75rem; }
-.mu-search.off { opacity: .6; }
-.mu-shelp { background: var(--card-2); border-radius: var(--radius-sm); padding: 12px 16px; margin: -4px 0 12px; font-size: .9rem; color: var(--muted); line-height: 1.4; }
-.mu-shelp code { background: var(--card); padding: 1px 6px; border-radius: 6px; }
 .mu-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex: none; }
 .mu-tabs button { padding: 0 18px; min-height: calc(38px * var(--scale)); border-radius: 999px; background: var(--card-2); color: var(--muted); font-weight: 650; }
 .mu-tabs button.on { background: var(--text); color: var(--card); }
