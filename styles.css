@@ -93,11 +93,11 @@ input { -webkit-user-select: text; user-select: text; }
     "cal   shop"
     "pwr   chm";
 }
-/* ☑️ Todo står som smal kolonne mellem Skole og Indkøb (Runes ønske 13. dec) */
+/* ☑️ Todo står under vejret ved siden af Indkøb (Runes ønske 13. dec); kalenderen beholder sin bredde */
 .card-todo { grid-area: todo; }
 .grid[data-tab="hjem"] {
-  grid-template-columns: 1.25fr 0.6fr 1fr;
-  grid-template-areas: "meals meals meals" "cal todo wx" "cal todo shop" "pwr pwr chm";
+  grid-template-columns: 1.6fr 0.5fr 0.5fr;
+  grid-template-areas: "meals meals meals" "cal wx wx" "cal todo shop" "pwr chm chm";
 }
 .card-weather { grid-area: wx; }
 .card-calendar { grid-area: cal; }
@@ -115,8 +115,8 @@ input { -webkit-user-select: text; user-select: text; }
 /* Skole-kortet (Aula) får en række i højre kolonne, kun når det vises */
 /* Skole står som smal kolonne til højre for kalenderen (Runes ønske 8. dec) */
 .grid[data-tab="hjem"]:has(.card-school:not([hidden])) {
-  grid-template-columns: 1fr 0.42fr 0.52fr 0.86fr;
-  grid-template-areas: "meals meals meals meals" "cal school todo wx" "cal school todo shop" "pwr pwr pwr chm";
+  grid-template-columns: 1.15fr 0.45fr 0.5fr 0.5fr;
+  grid-template-areas: "meals meals meals meals" "cal school wx wx" "cal school todo shop" "pwr pwr chm chm";
 }
 
 .card {
