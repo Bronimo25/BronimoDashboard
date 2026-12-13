@@ -206,9 +206,13 @@
       const d = addDays(today, i);
       const dish = eventsOn(d, true).map((e) => e.title).join(', ');
       const day = i === 0 ? 'I dag' : i === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long' }));
+      // Fra madappen (mad.js): emoji og kcal, når kalenderens ret er den samme som i madplanen
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const info = dish && window.Mad ? window.Mad.info(key) : null;
+      const m = info && info.name.trim().toLowerCase() === dish.trim().toLowerCase() ? info : null;
       html += `<div class="meal${i === 0 ? ' today' : ''}" data-more="meals">
-        <div class="meal-day">${esc(day)} <span>${esc(d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))}</span></div>
-        <div class="meal-dish${dish ? '' : ' empty'}">${esc(dish || 'Ikke planlagt')}</div></div>`;
+        <div class="meal-day">${esc(day)} <span>${esc(d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))}${m && m.kcal ? ` · ${esc(Number(m.kcal).toLocaleString(LOCALE))} kcal` : ''}</span></div>
+        <div class="meal-dish${dish ? '' : ' empty'}">${m ? `${esc(m.emoji)} ` : ''}${esc(dish || 'Ikke planlagt')}</div></div>`;
     }
     $('#meals').innerHTML = html;
     $('#mealNote').textContent = calendars.length && !hasMealCal ? 'Fandt ingen kalender ved navn "Madplan"' : 'Fra kalenderen "Madplan"';
@@ -313,7 +317,7 @@
   }
 
   // Stemmeassistenten genindlæser efter at have skrevet i kalenderen
-  window.Calendar = { reload: () => load(), names: () => calendars.map((c) => c.name) };
+  window.Calendar = { reload: () => load(), names: () => calendars.map((c) => c.name), rerender: () => { const t = new Date(); t.setHours(0, 0, 0, 0); renderMeals(t); } };
 
   async function load() {
     window.Dash.cardStatus('cal', 'loading');

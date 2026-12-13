@@ -37,6 +37,7 @@
       <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
       <button class="tab" data-tab="protect">📹 Protect</button>
       <button class="tab" data-tab="goals">🎯 Goals</button>
+      <button class="tab" data-tab="mad">🍽️ Mad</button>
     </nav>
     <div class="home-quick" id="homeQuick">
       <div class="robot-quick" id="robotQuick" hidden></div>
@@ -57,6 +58,21 @@
       <div class="card-head"><h2 id="h-meals">🍽️ Madplan</h2></div>
       <div class="card-body" id="meals"></div>
       <div class="placeholder-note" id="mealNote"></div>
+      <button type="button" class="meal-pending" id="mealPending" hidden></button>
+    </section>
+    <!-- 🍽️ Mad (mad.js): ugens madplan fra madappen på mad.bronimo.dk -->
+    <section class="card card-mweek m-only" aria-labelledby="madTitle">
+      <div class="card-head"><div class="md-headl"><button type="button" class="pill-btn md-nav" data-act="prev" aria-label="Forrige uge">‹</button><h2 id="madTitle">🍽️ Madplan</h2><span class="g-sub" id="madRange"></span><button type="button" class="pill-btn md-nav" data-act="next" aria-label="Næste uge">›</button></div>
+        <div class="md-actions" id="madActions"></div></div>
+      <div class="card-body md-week" id="madWeek"></div>
+    </section>
+    <section class="card card-mrec m-only" aria-labelledby="madRecTitle">
+      <div class="card-head"><h2 id="madRecTitle">Opskrift</h2></div>
+      <div class="card-body md-rec" id="madRec"></div>
+    </section>
+    <section class="card card-mnut m-only" aria-labelledby="h-mnut">
+      <div class="card-head"><h2 id="h-mnut">🥗 Ugens næring</h2></div>
+      <div class="card-body" id="madNut"></div>
     </section>
     <section class="card card-weather" aria-label="Vejr">
       <div class="wx" id="weatherCard"></div>
@@ -570,6 +586,7 @@
   <script src="skole.js"></script>
   <script src="protect.js"></script>
   <script src="goals.js"></script>
+  <script src="mad.js"></script>
   <script src="kb.js"></script>
   <script src="assistant.js"></script>
 </body>
