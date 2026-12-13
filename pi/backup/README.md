@@ -38,7 +38,7 @@ Pi'en gemmer 14 dage i `~/backups` og sender de seneste 7 til det private repo `
    - Den viser en **hemmelig nøgle** (`AGE-SECRET-KEY-1…`). Gem alle linjerne i din password manager.
    - Den viser en **GitHub-nøgle** (`ssh-ed25519 …`). Læg den i repoet: *Settings → Deploy keys → Add deploy key*,
      sæt flueben i **Allow write access**.
-4. `nano ~/.config/bronimo-backup/env` → indsæt URI'en fra trin 2 i `SUPABASE_DB_URL=` (med adgangskoden i stedet for `[YOUR-PASSWORD]`).
+4. `nano ~/.config/bronimo-backup/env` → indsæt URI'en fra trin 2 i `SUPABASE_DB_URL=` (med adgangskoden i stedet for `[YOUR-PASSWORD]`, uden klammer). Har adgangskoden specialtegn som `@ # / ? %`, så fjern den fra URL'en og læg den i `SUPABASE_DB_PASSWORD=` i stedet.
 5. `bronimo-backup test` og derefter `bronimo-backup run`.
 
 Kommandoer: `bronimo-backup run | test | status | log | list`.

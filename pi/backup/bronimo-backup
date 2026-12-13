@@ -12,6 +12,8 @@ KEEP_REMOTE="${KEEP_REMOTE:-7}"
 export GIT_SSH_COMMAND="ssh -i $CONF/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
 
 need() { [ -n "${!1:-}" ] || { echo "❌ $1 mangler i $CONF/env"; exit 1; }; }
+# Adgangskoden kan stå for sig selv, så specialtegn (@ # / ? %) ikke skal URL-kodes i SUPABASE_DB_URL
+[ -n "${SUPABASE_DB_PASSWORD:-}" ] && export PGPASSWORD="$SUPABASE_DB_PASSWORD"
 sql() { psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 -At "$@"; }
 
 dump_db() { # $1 = mappe
@@ -86,8 +88,14 @@ case "${1:-}" in
   run) run ;;
   test)
     need SUPABASE_DB_URL; need AGE_RECIPIENT
-    echo "▶ Database: $(sql -c "select 'forbundet, '||pg_size_pretty(pg_database_size(current_database()))")"
-    echo "▶ Vault: $(sql -c "select count(*) from vault.decrypted_secrets where decrypted_secret is not null") hemmeligheder kan læses"
+    if ! db="$(sql -c "select 'forbundet, '||pg_size_pretty(pg_database_size(current_database()))")"; then
+      echo "❌ Kan ikke forbinde til databasen. Tjek SUPABASE_DB_URL: brugernavnet skal være postgres.vydqkefzithnugprzreo,"
+      echo "   ingen [ ] om adgangskoden, og specialtegn i den skal enten URL-kodes eller lægges i SUPABASE_DB_PASSWORD."
+      exit 1
+    fi
+    echo "▶ Database: $db"
+    vault="$(sql -c "select count(*) from vault.decrypted_secrets where decrypted_secret is not null")" || { echo "❌ Kan ikke læse Vault"; exit 1; }
+    echo "▶ Vault: $vault hemmeligheder kan læses"
     echo "▶ pg_dump: $(pg_dump --version)"
     echo "▶ age: $(age --version)"
     if [ -n "${GIT_REMOTE:-}" ]; then git ls-remote "$GIT_REMOTE" >/dev/null && echo "▶ GitHub: adgang OK"; fi
