@@ -5,7 +5,7 @@
   const { $ } = window.Dash;
   const cfg = window.DASHBOARD_CONFIG || {};
   const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'bronimo.home.auth' },
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'bronimo.home.auth', experimental: { passkey: true } },
   });
   window.sb = sb;
 
@@ -36,6 +36,7 @@
     overlay.hidden = true;
     document.body.classList.remove('locked');
     if (first) listeners.forEach((fn) => fn(current));
+    if (first && window.BronimoPasskey) window.BronimoPasskey.offer(sb);
   }
 
   $('#loginForm').addEventListener('submit', async (e) => {
@@ -49,6 +50,10 @@
     msg('');
     accept(data.session);
   });
+
+  if (window.BronimoPasskey) {
+    window.BronimoPasskey.attachLogin(sb, { after: $('#loginForm button[type=submit]'), msg, onSession: accept });
+  }
 
   sb.auth.getSession().then(({ data }) => accept(data.session));
   sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') { current = null; overlay.hidden = false; document.body.classList.add('locked'); } });
