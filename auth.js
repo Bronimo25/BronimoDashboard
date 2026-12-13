@@ -14,7 +14,7 @@
   window.Auth = {
     onReady(fn) { listeners.push(fn); if (current) fn(current); },
     get user() { return current; },
-    async signOut() { await sb.auth.signOut(); location.reload(); },
+    async signOut() { await sb.auth.signOut({ scope: 'local' }); location.reload(); },
   };
 
   const overlay = $('#login');
@@ -24,7 +24,7 @@
     if (!session) { overlay.hidden = false; document.body.classList.add('locked'); return; }
     const { data: allowed, error } = await sb.rpc('is_allowed_user');
     if (error || allowed !== true) {
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: 'local' });
       overlay.hidden = false;
       document.body.classList.add('locked');
       msg(error ? 'Kunne ikke tjekke adgang. Prøv igen.' : 'Den konto har ikke adgang til dashboardet.');

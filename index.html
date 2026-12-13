@@ -2,7 +2,7 @@
 <html lang="da">
 <head>
   <meta charset="utf-8">
-<script>/* Altid https: Face ID (passkeys) og login virker kun på sikre sider */if(location.protocol==="http:"&&!/^(localhost|127\.)/.test(location.hostname))location.replace("https:"+location.href.slice(5));</script>
+<script>/* Altid https, når siden har et certifikat: Face ID (passkeys) virker kun på sikre sider */if(location.protocol==="http:"&&!/^(localhost|127\.)/.test(location.hostname))fetch("https://"+location.host+"/",{mode:"no-cors",cache:"no-store"}).then(function(){location.replace("https:"+location.href.slice(5))},function(){});</script>
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#eef1f5">
   <meta name="apple-mobile-web-app-capable" content="yes">
