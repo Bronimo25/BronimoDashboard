@@ -155,6 +155,13 @@
     img.src = url;
     return null;
   }
+  // Gruppens farve i rum-listen tages fra coveret (gjort mættet nok til at kunne ses på hvidt)
+  function accent([r, g, b]) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (mx - mn < 40) return '#e4574a'; // gråt cover: brug standardfarven
+    const k = 200 / Math.max(mx, 1);
+    return `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
+  }
   const shade = ([r, g, b], f) => `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
 
   /* ---------- Pi-tjenesten (søgning) ---------- */
@@ -275,6 +282,11 @@
     gs.forEach((g) => g.members.forEach((m) => patch(m, 'speaker_playing', false)));
     act('pauseall', () => Promise.all(gs.map((g) => window.Homey.setCapability(cfg(), g.leader.id, 'speaker_playing', false))));
   }
+  function muteAll() {
+    const all = speakers(); const on = !all.every((d) => val(d, 'volume_mute'));
+    all.forEach((d) => patch(d, 'volume_mute', on));
+    act('muteall', () => Promise.all(all.map((d) => window.Homey.setCapability(cfg(), d.id, 'volume_mute', on))));
+  }
   function playItem(kind, item) {
     const g = current(); if (!g) return;
     lastFav[g.leader.id] = { name: item.name, image: item.image || '', at: Date.now() };
@@ -300,8 +312,8 @@
     const album = val(d, 'speaker_album');
     const cover = coverFor(g);
     const col = colorOf(cover) || null;
-    const p = pal(track || g.leader.name);
-    const bg = col ? `radial-gradient(circle at 30% 25%, ${shade(col, 1.15)}, ${shade(col, .62)} 55%, ${shade(col, .25)})` : `radial-gradient(circle at 30% 25%, ${p[1]}, ${p[2]} 60%, #120a1c)`;
+    const bg = col ? `radial-gradient(circle at 30% 30%, ${shade(col, 1.15)}, ${shade(col, .62)} 55%, ${shade(col, .22)})` : 'radial-gradient(circle at 30% 30%, #e46a4a, #7a1f3d 55%, #1b1030)';
+    pane.style.setProperty('--mu-acc', col ? accent(col) : '#e4574a');
     const { dur, pos } = progress(g);
     const names = g.members.map((m) => m.name).join(' + ');
     const avg = g.members.reduce((s, m) => s + (Number(val(m, 'volume_set')) || 0), 0) / g.members.length;
@@ -309,7 +321,7 @@
     return `<div class="mu-np${g.playing ? ' playing' : ''}" style="--np-bg:${bg}">
       <div class="mu-np-bg"${cover ? ` style="background-image:url('${esc(cover)}')"` : ''}></div>
       <div class="mu-np-lbl">${g.playing ? '<span class="mu-eq"><i></i><i></i><i></i></span> Spiller nu' : 'På pause'} · ${esc(names)}</div>
-      <div class="mu-cover"${cover ? '' : ` style="background:${tileBg(track || names)}"`}>${cover ? `<img src="${esc(cover)}" alt="">` : `<span class="mu-cover-note">${ICON.note}</span>`}</div>
+      <div class="mu-cover"${cover ? '' : ' style="background:linear-gradient(135deg, #f6c27a, #e4574a 45%, #5b1c6b)"'}>${cover ? `<img src="${esc(cover)}" alt="">` : track ? `<b class="mu-cover-txt">${esc(album || track)}</b>` : `<span class="mu-cover-note">${ICON.note}</span>`}</div>
       <div class="mu-title">${esc(track || (g.playing ? 'Ukendt nummer' : 'Intet spiller'))}</div>
       <div class="mu-artist">${esc([artist, album].filter(Boolean).join(' · ') || (track ? '' : 'Vælg en favorit til højre'))}</div>
       ${dur ? `<div class="mu-prog"><i style="width:${Math.min(100, (pos / dur) * 100)}%"></i></div><div class="mu-times"><span>${mmss(pos)}</span><span>${mmss(dur)}</span></div>` : '<div class="mu-prog-gap"></div>'}
@@ -320,7 +332,7 @@
         <button type="button" data-mu="next" aria-label="Næste">${ICON.next}</button>
         <button type="button" class="mu-sm${rep && rep !== 'none' ? ' on' : ''}" data-mu="repeat" aria-label="Gentag">${ICON.repeat}${rep === 'track' ? '<b>1</b>' : ''}</button>
       </div>
-      <div class="mu-gvol">${ICON.vol}<input type="range" min="0" max="100" value="${pct(avg)}" data-mu-gvol aria-label="Gruppens lydstyrke"><small>${pct(avg)}</small></div>
+      <div class="mu-gvol">${ICON.vol}<input type="range" min="0" max="100" value="${pct(avg)}" style="--v:${pct(avg)}%" data-mu-gvol aria-label="Gruppens lydstyrke"><small>${pct(avg)}</small></div>
       <div class="mu-hint">${g.members.length > 1 ? 'Gruppens lydstyrke · hvert rum kan justeres for sig' : 'Lydstyrke'}</div>
     </div>`;
   }
@@ -346,11 +358,12 @@
             <button type="button" class="mu-chk" data-mu="member" data-id="${esc(d.id)}" aria-label="${inG ? 'Tag ud af gruppen' : 'Tilføj til gruppen'}">${inG ? '✓' : ''}</button>
           </div>
           <div class="mu-rvol"><button type="button" class="mu-mute${muted ? ' on' : ''}" data-mu="mute" data-id="${esc(d.id)}" aria-label="Slå lyd fra/til">${muted ? ICON.mute : ICON.vol}</button>
-            <input type="range" min="0" max="100" value="${pct(val(d, 'volume_set'))}" data-mu-vol="${esc(d.id)}" aria-label="Lydstyrke ${esc(d.name)}"><small>${pct(val(d, 'volume_set'))}</small></div>
+            <input type="range" min="0" max="100" value="${pct(val(d, 'volume_set'))}" style="--v:${pct(val(d, 'volume_set'))}%" data-mu-vol="${esc(d.id)}" aria-label="Lydstyrke ${esc(d.name)}"><small>${pct(val(d, 'volume_set'))}</small></div>
         </div>`;
       }).join('')}
       <div class="mu-all">
         <button type="button" class="pill-btn" data-mu="pauseall"${groups().some((x) => x.playing) ? '' : ' disabled'}>${ICON.pause} Pause alle</button>
+        <button type="button" class="pill-btn" data-mu="muteall">${speakers().every((d) => val(d, 'volume_mute')) ? `${ICON.vol} Slå alle til` : `${ICON.mute} Slå alle fra`}</button>
       </div>
     </div>`;
   }
@@ -363,7 +376,7 @@
             <span class="mu-tname">${esc(it.name)}</span><span class="mu-tdesc">${esc(it.description || (tab === 'list' ? 'Sonos-playliste' : ''))}</span></button>`).join('')}</div>`;
     return `<div class="mu-col mu-lib">
       ${pi.ok ? `<button type="button" class="mu-search" data-mu="search">${ICON.search}<span>Søg i Apple Music …</span><small>sang · album · kunstner</small></button>` : ''}
-      <div class="seg mu-tabs"><button type="button" class="seg-btn${tab === 'fav' ? ' active' : ''}" data-mu-tab="fav">⭐ Favoritter</button><button type="button" class="seg-btn${tab === 'list' ? ' active' : ''}" data-mu-tab="list">📃 Playlister</button></div>
+      <div class="mu-tabs"><button type="button" class="${tab === 'fav' ? 'on' : ''}" data-mu-tab="fav">⭐ Favoritter</button><button type="button" class="${tab === 'list' ? 'on' : ''}" data-mu-tab="list">📃 Playlister</button></div>
       ${tiles}
     </div>`;
   }
@@ -403,6 +416,7 @@
       case 'mute': if (d) toggleMute(d); break;
       case 'joinall': joinAll(); break;
       case 'pauseall': pauseAll(); break;
+      case 'muteall': muteAll(); break;
       case 'search': openSearch(); break;
       case 'fav': {
         const it = ((tab === 'list' ? lists : favs) || []).find((x) => String(x.id) === b.dataset.id);
@@ -417,6 +431,7 @@
     const r = e.target.closest('input[type=range]'); if (!r) return;
     dragging = true;
     const s = r.parentElement.querySelector('small'); if (s) s.textContent = r.value;
+    r.style.setProperty('--v', `${r.value}%`);
   });
   pane.addEventListener('change', (e) => {
     const r = e.target.closest('input[type=range]'); if (!r) return;
