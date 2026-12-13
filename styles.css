@@ -1257,7 +1257,9 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 /* Hurtigknapper midt i toppen, kun på Hjem (Runes ønske 8. dec): støvsugeren (robot.js) + Sluk alt lys (app.js). */
 .topbar { position: relative; }
-.home-quick { display: flex; align-items: center; gap: 8px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; }
+/* Støvsug + Sluk lys står lige til venstre for affaldswidgetten (Runes ønske 13. dec) */
+.home-quick { display: flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 16px; }
+.home-quick + .waste { margin-left: 0; }
 .home-quick:not(:has(> :not([hidden]))), body:not(:has(.grid[data-tab="hjem"])) .home-quick { display: none; }
 .robot-quick, .lights-quick { display: flex; align-items: center; gap: 8px; }
 .robot-quick[hidden], .lights-quick[hidden] { display: none; }
@@ -1342,7 +1344,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 @media (max-width: 768px) {
   .sh-top { grid-template-columns: 1fr; }
-  .home-quick { position: static; transform: none; order: 5; flex: 1 1 100%; flex-wrap: wrap; }
+  .home-quick { position: static; transform: none; order: 5; flex: 1 1 100%; flex-wrap: wrap; margin: 0; }
   .robot-quick, .lights-quick { flex: 1 1 100%; }
   .rq-btn { flex: 1; padding: 4px 10px; font-size: .85rem; white-space: normal; line-height: 1.2; }
   .robot-slot > .rb, .rb { flex-basis: 100%; min-width: 0; grid-template-columns: 1fr; padding: 8px; }
