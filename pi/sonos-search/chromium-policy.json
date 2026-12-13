@@ -1,0 +1,4 @@
+{
+  "LocalNetworkAccessAllowedForUrls": ["https://home.bronimo.dk"],
+  "LoopbackNetworkAllowedForUrls": ["https://home.bronimo.dk"]
+}

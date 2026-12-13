@@ -161,8 +161,50 @@
     }
   }
 
+  // Kør et "Så"-kort på en bestemt enhed, fx Sonos-appens "Afspil en Sonos-favorit" (homey:device:<id>:cloud_play_sonos_favorite).
+  // Nyere Homey vil have det fulde kort-id, ældre kun det korte; prøv begge.
+  const devCard = (deviceId, cardId) => { const uri = `homey:device:${deviceId}`; return { uri, ids: [`${uri}:${cardId}`, cardId] }; };
+  async function runDeviceAction(cfg, deviceId, cardId, args = {}) {
+    const { uri, ids } = devCard(deviceId, cardId);
+    let last;
+    for (const id of ids) {
+      try { return await request(cfg, `/api/manager/flow/flowcardaction/${pathPart(uri)}/${pathPart(id)}/run`, { method: 'POST', body: JSON.stringify({ args }) }); }
+      catch (e) {
+        if (e instanceof AuthError) throw new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows.');
+        last = e; if (!/fejl 404/.test(e.message)) throw e;
+      }
+    }
+    throw last;
+  }
+  // Værdierne i et autocomplete-felt på et enhedskort, fx Sonos-favoritterne (navn, beskrivelse, billede).
+  async function deviceAutocomplete(cfg, deviceId, cardId, name, query = '') {
+    const { uri, ids } = devCard(deviceId, cardId);
+    let last;
+    for (const id of ids) {
+      try {
+        const r = await request(cfg, `/api/manager/flow/flowcardaction/${pathPart(uri)}/${pathPart(id)}/autocomplete?name=${encodeURIComponent(name)}&query=${encodeURIComponent(query)}`);
+        return Array.isArray(r) ? r : Object.values(r || {});
+      } catch (e) { last = e; if (!/fejl 404/.test(e.message)) throw e; }
+    }
+    throw last;
+  }
+  // Et billede fra Homey (fx albumcover, /api/image/<id>) som blob-URL, hentet med nøglen.
+  async function getImage(cfg, path) {
+    if (/^https?:/i.test(path)) return path;
+    const bases = [baseUrl(cfg.address), cloudUrl(cfg.cloudId)].filter(Boolean);
+    if (route === 'cloud') bases.reverse();
+    for (const b of bases) {
+      try {
+        const res = await fetch(b + path, { headers: { Authorization: `Bearer ${cfg.token}` } });
+        if (res.ok) return URL.createObjectURL(await res.blob());
+      } catch { /* prøv næste */ }
+    }
+    return '';
+  }
+  const getDevice = (cfg, id) => request(cfg, `/api/manager/devices/device/${encodeURIComponent(id)}`);
+
   // Rå kald til Homeys API (bruges af stemmeassistenten til flows).
   const api = (cfg, path, opts) => request(cfg, path, opts);
 
-  window.Homey = { api, load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getLog, getEnergyDay, getEnergy, runAppAction };
+  window.Homey = { api, load, save, clear, baseUrl, cloudUrl, currentRoute, resetRoute, detectCloudId, getDevices, getZones, setCapability, getInsights, getLog, getEnergyDay, getEnergy, runAppAction, runDeviceAction, deviceAutocomplete, getImage, getDevice };
 })();
