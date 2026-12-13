@@ -2322,9 +2322,18 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .md-pick span { font-size: 1.5rem; } .md-pick b { flex: 1; font-weight: 600; } .md-pick i { color: var(--amber); font-style: normal; }
 .md-clear { align-self: flex-start; color: var(--red); }
 .md-shop { display: flex; flex-direction: column; gap: 2px; }
-.md-shopi { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 1.05rem; }
-.md-shopi input { width: 22px; height: 22px; accent-color: var(--accent); }
-.md-shopi span { flex: 1; } .md-shopi small { color: var(--muted); }
+.md-shopgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-bottom: 4px; }
+.md-shopt { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; min-height: 60px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); transition: background .15s, border-color .15s, opacity .15s; }
+.md-shopt.on { background: color-mix(in srgb, var(--accent) 12%, var(--card)); border-color: var(--accent); }
+.md-shopt:not(.on) { opacity: .5; }
+.md-shopt:not(.on) b { text-decoration: line-through; }
+.md-shopc { width: 30px; height: 30px; flex: none; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; }
+.md-shopt.on .md-shopc { background: var(--accent); border-color: var(--accent); }
+.md-shopt.on .md-shopc::after { content: ''; width: 8px; height: 14px; border: solid #fff; border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.md-shopx { display: flex; flex-direction: column; min-width: 0; }
+.md-shopx b { font-weight: 600; font-size: 1.02rem; line-height: 1.2; overflow-wrap: break-word; hyphens: auto; }
+.md-shopx small { color: var(--muted); font-size: .82rem; margin-top: 2px; }
+.md-shop .md-sub { margin-top: 10px; }
 .md-shop .add-btn.wide { margin-top: 14px; }
 /* Hjem: "forslag venter" i madplan-rækken */
 .meal-pending { flex: none; align-self: center; padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--accent); font-weight: 650; font-size: .9rem; white-space: nowrap; }

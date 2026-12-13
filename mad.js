@@ -239,12 +239,21 @@
     });
     const list = lists.find((l) => l.name === (prefs.list || 'Indkøb')) || lists[0];
     const groups = CATEGORIES.concat([...new Set(items.map((i) => i.category))].filter((c) => !CATEGORIES.includes(c)));
+    const CAT_EMOJI = { 'Frugt & grønt': '🥦', 'Kød & fisk': '🥩', 'Mejeri & æg': '🥚', 'Brød & bageri': '🍞', 'Kolonial': '🥫', 'Bagning & krydderier': '🧂', 'Frost': '🧊', 'Pålæg': '🧀', 'Drikkevarer': '🧃', 'Andet': '🛍️' };
+    const goText = () => { const n = items.filter((i) => i.on).length; return [n, `Læg ${n} ${n === 1 ? 'vare' : 'varer'} på listen`]; };
+    const [n0, t0] = goText();
     detail(`🛒 Til ${esc(list ? list.name : 'indkøbslisten')}`, `<div class="md-shop">
-      <div class="placeholder-note">${entries.length === 1 ? esc(entries[0].recipe.name) : `${entries.length} retter`} · fjern flueben ved det, I har hjemme.</div>
-      ${groups.filter((g) => items.some((i) => i.category === g)).map((g) => `<div class="md-sub">${esc(g)}</div>${items.map((it, ix) => (it.category !== g ? '' : `
-        <label class="md-shopi"><input type="checkbox" data-ix="${ix}"${it.on ? ' checked' : ''}><span>${esc(it.name)}</span><small>${esc(shopQty(it) || fmtQty(it.qty, it.unit))}${it.store ? ` · ${esc(it.store)}` : ''}</small></label>`)).join('')}`).join('')}
-      <button type="button" class="add-btn wide" id="madShopGo">Læg på listen</button></div>`);
-    $('#detailBody').querySelectorAll('[data-ix]').forEach((c) => c.addEventListener('change', () => { items[c.dataset.ix].on = c.checked; }));
+      <div class="placeholder-note">${entries.length === 1 ? esc(entries[0].recipe.name) : `${entries.length} retter`} · tryk på det, I har hjemme, for at fjerne det.</div>
+      ${groups.filter((g) => items.some((i) => i.category === g)).map((g) => `<div class="md-sub">${CAT_EMOJI[g] || '🛍️'} ${esc(g)}</div>
+      <div class="md-shopgrid">${items.map((it, ix) => (it.category !== g ? '' : `
+        <button type="button" class="md-shopt${it.on ? ' on' : ''}" data-ix="${ix}" aria-pressed="${it.on}"><span class="md-shopc" aria-hidden="true"></span>
+          <span class="md-shopx"><b>${esc(it.name)}</b><small>${esc(shopQty(it) || fmtQty(it.qty, it.unit))}${it.on ? '' : ' · har vi'}${it.store ? ` · ${esc(it.store)}` : ''}</small></span></button>`)).join('')}</div>`).join('')}
+      <button type="button" class="add-btn wide" id="madShopGo"${n0 ? '' : ' disabled'}>${t0}</button></div>`);
+    $('#detailBody').querySelectorAll('[data-ix]').forEach((t) => t.addEventListener('click', () => {
+      const it = items[t.dataset.ix]; it.on = !it.on;
+      t.classList.toggle('on', it.on); t.setAttribute('aria-pressed', it.on);
+      const [n, txt] = goText(); $('#madShopGo').textContent = txt; $('#madShopGo').disabled = !n;
+    }));
     $('#madShopGo').addEventListener('click', async () => {
       if (!list) return;
       $('#madShopGo').disabled = true;
