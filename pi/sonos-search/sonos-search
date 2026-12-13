@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Hjælpekommando til Sonos-søgningen. Brug: sonos-search test | rooms | søg <tekst> | status | log | restart
+set -euo pipefail
+APP="$HOME/sonos-search"
+set -a; [ -f "$HOME/.config/sonos-search/env" ] && . "$HOME/.config/sonos-search/env"; set +a
+case "${1:-}" in
+  test)    python3 -I "$APP/sonos_search.py" test ;;
+  rooms)   python3 -I "$APP/sonos_search.py" rooms ;;
+  søg|sog|search) shift; python3 -I "$APP/sonos_search.py" search "$@" ;;
+  status)  systemctl --user status sonos-search.service --no-pager -n 5 || true ;;
+  log)     journalctl --user -u sonos-search.service -n 40 --no-pager ;;
+  restart) systemctl --user restart sonos-search.service && echo "✅ Genstartet" ;;
+  *) echo "Brug: sonos-search test | rooms | søg <tekst> | status | log | restart"; exit 1 ;;
+esac

@@ -1,0 +1,13 @@
+[Unit]
+Description=Søgning i Apple Music til Sonos-fanen på dashboardet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-%h/.config/sonos-search/env
+ExecStart=/usr/bin/python3 -I %h/sonos-search/sonos_search.py serve
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
