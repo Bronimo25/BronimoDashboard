@@ -1,8 +1,9 @@
 // Underfanen 🎵 Musik på Smarthome (Runes ønske 13. dec): Sonos via Homey-appen "Sonos" (cloud).
 // Nu spiller med cover, play/pause/skip, lydstyrke pr. rum, gruppering og jeres Sonos-favoritter/playlister.
 // Søgning i Apple Music kan hverken Sonos' API eller Homey, så den går gennem Pi-tjenesten sonos-search
-// (pi/sonos-search, http://localhost:8768), som søger i Apple Musics katalog og starter musikken lokalt på Sonos.
-// Søgningen vises derfor kun, hvor tjenesten kan nås (køkkenskærmen).
+// (pi/sonos-search), som starter musikken lokalt på Sonos. Køkkenskærmen taler direkte med den (http://localhost:8768);
+// telefoner og pc'er (også hjemmefra) søger selv i Apple Musics katalog (iTunes Search API) og beder Pi'en om at spille
+// via Supabase (nøglen sonos_request i unifi_data, kun allowed_users; svaret kommer i sonos_result).
 (() => {
   'use strict';
   const { $, esc, LOCALE } = window.Dash;
@@ -28,7 +29,6 @@
   let busy = '';
   let msg = '';
   let pi = { ok: null, at: 0 };
-  let searchHelp = false;
   const lastFav = {}; // gruppe-leder -> { name, image, at } som reserve-cover
   const art = new Map(); // nøgle -> url (blob eller https)
   const artColor = new Map(); // url -> [r,g,b]
@@ -124,12 +124,12 @@
     }
     // Reserve: iTunes-cover ud fra nummer og kunstner (via Pi'en), ellers den favorit, vi selv startede.
     const t = val(d, 'speaker_track'); const a = val(d, 'speaker_artist');
-    if (t && pi.ok) {
+    if (t) {
       const k = `it|${t}|${a || ''}`;
       if (art.has(k)) { if (art.get(k)) return art.get(k); } else if (!loadingArt.has(k)) {
         loadingArt.add(k);
-        piGet(`/search?type=song&limit=1&q=${encodeURIComponent(`${t} ${a || ''}`.trim())}`)
-          .then((r) => { const hit = r && r.results && r.results[0]; art.set(k, hit ? hit.artwork : ''); })
+        itunesSearch(`${t} ${a || ''}`.trim(), 'song', 1)
+          .then((r) => { const hit = r && r[0]; art.set(k, hit ? hit.artwork : ''); })
           .catch(() => art.set(k, '')).finally(() => { loadingArt.delete(k); paint(); });
       }
     }
@@ -174,6 +174,50 @@
       if (!r.ok) throw new Error(j.error || `Pi'en svarede ${r.status}`);
       return j;
     } finally { clearTimeout(t); }
+  }
+  // Apple Musics katalog direkte fra browseren (iTunes Search API med JSONP, ingen konto). Samme felter som Pi-tjenesten.
+  let jsonpN = 0;
+  function jsonp(path, params) {
+    return new Promise((resolve, reject) => {
+      const cb = `__muIt${Date.now()}${jsonpN++}`;
+      const el = document.createElement('script');
+      const done = (fn, v) => { delete window[cb]; el.remove(); clearTimeout(t); fn(v); };
+      const t = setTimeout(() => done(reject, new Error('Apple Music svarer ikke')), 8000);
+      window[cb] = (data) => done(resolve, data);
+      el.onerror = () => done(reject, new Error('Apple Music svarer ikke'));
+      el.src = `https://itunes.apple.com/${path}?${new URLSearchParams({ ...params, country: 'DK', callback: cb })}`;
+      document.head.appendChild(el);
+    });
+  }
+  const big = (u) => String(u || '').replace('100x100bb', '400x400bb');
+  const albumOf = (r) => ({ kind: 'album', id: String(r.collectionId), name: r.collectionName || '', artist: r.artistName || '', artwork: big(r.artworkUrl100), year: (r.releaseDate || '').slice(0, 4) });
+  async function itunesSearch(q, type = 'song', limit = 30) {
+    const entity = { song: 'song', album: 'album', artist: 'musicArtist' }[type] || 'song';
+    const d = await jsonp('search', { term: q, media: 'music', entity, limit });
+    return (d.results || []).map((r) => {
+      if (entity === 'song' && r.wrapperType === 'track') return { kind: 'song', id: String(r.trackId), name: r.trackName || '', artist: r.artistName || '', album: r.collectionName || '', albumId: String(r.collectionId || ''), artwork: big(r.artworkUrl100) };
+      if (entity === 'album' && r.wrapperType === 'collection') return albumOf(r);
+      if (entity === 'musicArtist' && r.wrapperType === 'artist') return { kind: 'artist', id: String(r.artistId), name: r.artistName || '', artist: r.primaryGenreName || '' };
+      return null;
+    }).filter(Boolean);
+  }
+  async function itunesArtist(id) {
+    const d = await jsonp('lookup', { id, entity: 'album', limit: 50 });
+    return (d.results || []).filter((r) => r.wrapperType === 'collection').map(albumOf).sort((a, b) => b.year.localeCompare(a.year));
+  }
+  // Afspilning fra telefon/pc: bed Pi'en om det via Supabase og vent på svaret (højst 15 sek.)
+  async function relayPlay(req) {
+    const sb = window.sb; if (!sb) throw new Error('Ikke logget ind');
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const { error } = await sb.from('unifi_data').upsert({ key: 'sonos_request', data: { ...req, id_item: req.id, id, at: Date.now() } });
+    if (error) throw new Error('Kunne ikke sende til Pi\'en');
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const { data } = await sb.from('unifi_data').select('data').eq('key', 'sonos_result').maybeSingle();
+      const res = data && data.data;
+      if (res && res.id === id) { if (res.ok) return res; throw new Error(res.error || 'Sonos afviste det'); }
+    }
+    throw new Error('Pi\'en svarede ikke. Kører sonos-search, og er den opdateret?');
   }
   async function checkPi() {
     if (Date.now() - pi.at < (pi.ok ? 5 * 60000 : 60000)) return;
@@ -376,8 +420,7 @@
             <span class="mu-art" style="${it.image ? `background-image:url('${esc(it.image)}')` : `background:${tileBg(it.name)}`}">${it.image ? '' : `<b>${esc(it.name)}</b>`}<span class="mu-tplay">${ICON.play}</span></span>
             <span class="mu-tname">${esc(it.name)}</span><span class="mu-tdesc">${esc(it.description || (tab === 'list' ? 'Sonos-playliste' : ''))}</span></button>`).join('')}</div>`;
     return `<div class="mu-col mu-lib">
-      <button type="button" class="mu-search${pi.ok ? '' : ' off'}" data-mu="search">${ICON.search}<span>Søg i Apple Music …</span><small>${pi.ok ? 'sang · album · kunstner' : pi.ok === false ? 'kun på køkkenskærmen' : 'forbinder …'}</small></button>
-      ${searchHelp && !pi.ok ? `<div class="mu-shelp">Søgningen går gennem tjenesten <b>sonos-search</b> på Pi'en og virker kun på køkkenskærmen. Kører den der? Tjek med <code>sonos-search status</code> på Pi'en, og genstart Pi'en én gang efter installationen.</div>` : ''}
+      <button type="button" class="mu-search" data-mu="search">${ICON.search}<span>Søg i Apple Music …</span><small>sang · album · kunstner</small></button>
       <div class="mu-tabs"><button type="button" class="${tab === 'fav' ? 'on' : ''}" data-mu-tab="fav">⭐ Favoritter</button><button type="button" class="${tab === 'list' ? 'on' : ''}" data-mu-tab="list">📃 Playlister</button></div>
       ${tiles}
     </div>`;
@@ -419,10 +462,7 @@
       case 'joinall': joinAll(); break;
       case 'pauseall': pauseAll(); break;
       case 'muteall': muteAll(); break;
-      case 'search':
-        if (pi.ok) openSearch();
-        else { searchHelp = !searchHelp; pi.at = 0; checkPi(); painted = ''; paint(); }
-        break;
+      case 'search': openSearch(); break;
       case 'fav': {
         const it = ((tab === 'list' ? lists : favs) || []).find((x) => String(x.id) === b.dataset.id);
         if (it) playItem(tab, it);
@@ -504,7 +544,9 @@
     if (!q && !artistId) { sRes = null; sMsg = ''; drawSearch(); return; }
     const seq = ++sSeq;
     try {
-      const r = await piGet(artistId ? `/artist?id=${encodeURIComponent(artistId)}` : `/search?type=${sType}&q=${encodeURIComponent(q)}`);
+      const r = pi.ok
+        ? await piGet(artistId ? `/artist?id=${encodeURIComponent(artistId)}` : `/search?type=${sType}&q=${encodeURIComponent(q)}`)
+        : { results: artistId ? await itunesArtist(artistId) : await itunesSearch(q, sType) };
       if (seq !== sSeq) return;
       sRes = r.results || []; sMsg = '';
     } catch (e) { if (seq !== sSeq) return; sRes = null; sMsg = `Søgningen svarer ikke: ${e.message}`; }
@@ -515,7 +557,9 @@
     const box = dlg.querySelector('.mu-hit.open .mu-hit-acts');
     if (box) box.innerHTML = '<span class="mu-wait">Starter …</span>';
     try {
-      await piGet('/play', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ room: g.leader.name, rooms: g.members.map((m) => m.name), kind: item.kind, id: item.id, title: item.name, albumId: item.albumId || '', mode }) });
+      const req = { room: g.leader.name, kind: item.kind, id: item.id, title: item.name, albumId: item.albumId || '', mode };
+      if (pi.ok) await piGet('/play', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(req) });
+      else await relayPlay(req);
       if (item.artwork) lastFav[g.leader.id] = { name: item.name, image: item.artwork, at: Date.now() };
       if (mode === 'now') { dlg.close(); setTimeout(() => poll().then(paint), 1500); }
       else { if (box) box.innerHTML = `<span class="mu-wait">✓ ${mode === 'next' ? 'Spiller som næste' : 'Lagt i køen'}</span>`; setTimeout(() => { sPick = null; drawSearch(); }, 1400); }

@@ -6,7 +6,9 @@ Sonos' officielle API og Homey kan ikke søge. Denne lille tjeneste:
   2. starter det valgte nummer/album direkte på Sonos via højttalernes lokale UPnP-API (port 1400),
      med jeres Apple Music-konto, som allerede er lagt ind i Sonos-appen.
 
-Tjenesten lytter kun på http://localhost:8768, så kun køkkenskærmen selv kan bruge den.
+Tjenesten lytter kun på http://localhost:8768 (køkkenskærmen). Telefoner og pc'er (også hjemmefra) beder i stedet om
+afspilning gennem Supabase: dashboardet skriver nøglen 'sonos_request' i tabellen unifi_data (kun allowed_users må),
+tjenesten kigger efter den hvert 2. sekund og lægger svaret i 'sonos_result'. Søgningen sker i browseren selv.
 Kun Python-standardbiblioteket. Kommandoer: sonos_search.py [serve|test|rooms|search <tekst>]
 """
 import json
@@ -30,6 +32,31 @@ APPLE_SID = os.environ.get('SONOS_APPLE_SID', '204')
 APPLE_SN = os.environ.get('SONOS_APPLE_SN', '')  # findes selv ud fra jeres Sonos-favoritter
 SERVICE_TYPE = str(int(APPLE_SID) * 256 + 7)  # 204 -> 52231
 UA = 'BronimoDashboard/1.0'
+SUPABASE_URL = 'https://vydqkefzithnugprzreo.supabase.co'
+SUPABASE_KEY = 'sb_publishable_ubP8EKZk5cqaVYPHC4970Q_oTpKVAor'
+RELAY_EVERY = float(os.environ.get('SONOS_RELAY_SECONDS', '2'))
+
+
+def env_file(path):
+    out = {}
+    try:
+        with open(os.path.expanduser(path), encoding='utf-8') as f:
+            for line in f:
+                if '=' in line and not line.lstrip().startswith('#'):
+                    k, v = line.split('=', 1)
+                    out[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return out
+
+
+def supabase_login_info():
+    """Egen env først, ellers samme konto som unifi-sync allerede bruger."""
+    e, p = os.environ.get('SUPABASE_EMAIL', '').strip(), os.environ.get('SUPABASE_PASSWORD', '').strip()
+    if e and p:
+        return e, p
+    u = env_file('~/.config/unifi-sync/env')
+    return u.get('SUPABASE_EMAIL', ''), u.get('SUPABASE_PASSWORD', '')
 
 
 def log(*a):
@@ -253,6 +280,62 @@ def play(room, kind, item_id, title='', album_id='', mode='now'):
     return {'ok': True, 'room': c['name']}
 
 
+# ---------------------------------------------------------------- Afspilning bestilt fra andre enheder (via Supabase)
+
+class Relay:
+    def __init__(self, email, password):
+        self.email, self.password = email, password
+        self.token, self.expires = None, 0.0
+
+    def call(self, method, path, body=None, prefer=None):
+        if not self.token or time.time() > self.expires:
+            r = self._req('POST', '/auth/v1/token?grant_type=password', {'email': self.email, 'password': self.password}, auth=False)
+            self.token = r['access_token']
+            self.expires = time.time() + int(r.get('expires_in', 3600)) - 300
+        return self._req(method, path, body, prefer=prefer)
+
+    def _req(self, method, path, body=None, auth=True, prefer=None):
+        h = {'apikey': SUPABASE_KEY, 'Accept': 'application/json', 'User-Agent': UA}
+        if auth:
+            h['Authorization'] = f'Bearer {self.token}'
+        if prefer:
+            h['Prefer'] = prefer
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            h['Content-Type'] = 'application/json'
+        req = urllib.request.Request(SUPABASE_URL + path, data=data, method=method, headers=h)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw = r.read()
+            return json.loads(raw) if raw else None
+
+    def run(self):
+        done = set()
+        log('Tager imod afspilning fra andre enheder via Supabase')
+        while True:
+            try:
+                rows = self.call('GET', '/rest/v1/unifi_data?key=eq.sonos_request&select=data') or []
+                req = rows[0]['data'] if rows else None
+                rid = (req or {}).get('id')
+                if rid and rid not in done:
+                    done.add(rid)
+                    fresh = time.time() - float(req.get('at', 0)) / 1000 < 60
+                    if fresh:
+                        try:
+                            res = play(req.get('room'), req.get('kind'), str(req.get('id_item', '')), str(req.get('title', ''))[:200],
+                                       str(req.get('albumId', '') or ''), req.get('mode') if req.get('mode') in ('now', 'next', 'queue') else 'now')
+                            out = {'id': rid, **res}
+                        except Exception as e:  # noqa: BLE001
+                            log('Fejl ved afspilning:', e)
+                            out = {'id': rid, 'ok': False, 'error': str(e)}
+                        self.call('POST', '/rest/v1/unifi_data', [{'key': 'sonos_result', 'data': out}], prefer='resolution=merge-duplicates,return=minimal')
+            except Exception as e:  # noqa: BLE001
+                log('Supabase:', e)
+                self.token = None
+                time.sleep(20)
+            time.sleep(RELAY_EVERY)
+
+
 # ---------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -334,6 +417,11 @@ def main():
         for h in search(' '.join(sys.argv[2:]) or 'Kygo', 'song', 10):
             print(f"{h['id']}  {h['name']} – {h['artist']} ({h['album']})")
         return
+    email, password = supabase_login_info()
+    if email and password:
+        threading.Thread(target=Relay(email, password).run, daemon=True).start()
+    else:
+        log('Ingen Supabase-konto (SUPABASE_EMAIL/PASSWORD): kun køkkenskærmen kan starte musik')
     srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     log(f'Lytter på http://localhost:{PORT}')
     srv.serve_forever()
