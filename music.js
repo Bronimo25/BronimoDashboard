@@ -28,6 +28,7 @@
   let busy = '';
   let msg = '';
   let pi = { ok: null, at: 0 };
+  let searchHelp = false;
   const lastFav = {}; // gruppe-leder -> { name, image, at } som reserve-cover
   const art = new Map(); // nøgle -> url (blob eller https)
   const artColor = new Map(); // url -> [r,g,b]
@@ -375,7 +376,8 @@
             <span class="mu-art" style="${it.image ? `background-image:url('${esc(it.image)}')` : `background:${tileBg(it.name)}`}">${it.image ? '' : `<b>${esc(it.name)}</b>`}<span class="mu-tplay">${ICON.play}</span></span>
             <span class="mu-tname">${esc(it.name)}</span><span class="mu-tdesc">${esc(it.description || (tab === 'list' ? 'Sonos-playliste' : ''))}</span></button>`).join('')}</div>`;
     return `<div class="mu-col mu-lib">
-      ${pi.ok ? `<button type="button" class="mu-search" data-mu="search">${ICON.search}<span>Søg i Apple Music …</span><small>sang · album · kunstner</small></button>` : ''}
+      <button type="button" class="mu-search${pi.ok ? '' : ' off'}" data-mu="search">${ICON.search}<span>Søg i Apple Music …</span><small>${pi.ok ? 'sang · album · kunstner' : pi.ok === false ? 'kun på køkkenskærmen' : 'forbinder …'}</small></button>
+      ${searchHelp && !pi.ok ? `<div class="mu-shelp">Søgningen går gennem tjenesten <b>sonos-search</b> på Pi'en og virker kun på køkkenskærmen. Kører den der? Tjek med <code>sonos-search status</code> på Pi'en, og genstart Pi'en én gang efter installationen.</div>` : ''}
       <div class="mu-tabs"><button type="button" class="${tab === 'fav' ? 'on' : ''}" data-mu-tab="fav">⭐ Favoritter</button><button type="button" class="${tab === 'list' ? 'on' : ''}" data-mu-tab="list">📃 Playlister</button></div>
       ${tiles}
     </div>`;
@@ -417,7 +419,10 @@
       case 'joinall': joinAll(); break;
       case 'pauseall': pauseAll(); break;
       case 'muteall': muteAll(); break;
-      case 'search': openSearch(); break;
+      case 'search':
+        if (pi.ok) openSearch();
+        else { searchHelp = !searchHelp; pi.at = 0; checkPi(); painted = ''; paint(); }
+        break;
       case 'fav': {
         const it = ((tab === 'list' ? lists : favs) || []).find((x) => String(x.id) === b.dataset.id);
         if (it) playItem(tab, it);
