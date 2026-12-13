@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup af Supabase og Pi'ens opsætning
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/bronimo-backup run
+Nice=10

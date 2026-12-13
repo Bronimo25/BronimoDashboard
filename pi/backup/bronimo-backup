@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Natlig backup af Supabase (budgetoverblik) og Pi'ens opsætning, krypteret med age.
+# Brug: bronimo-backup run | test | status | log | list
+set -euo pipefail
+umask 077
+WORK=""
+CONF="$HOME/.config/bronimo-backup"
+set -a; [ -f "$CONF/env" ] && . "$CONF/env"; set +a
+DEST="${BACKUP_DIR:-$HOME/backups}"
+KEEP_DAYS="${KEEP_DAYS:-14}"
+KEEP_REMOTE="${KEEP_REMOTE:-7}"
+export GIT_SSH_COMMAND="ssh -i $CONF/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+
+need() { [ -n "${!1:-}" ] || { echo "❌ $1 mangler i $CONF/env"; exit 1; }; }
+sql() { psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 -At "$@"; }
+
+dump_db() { # $1 = mappe
+  local d="$1"
+  echo "▶ Database: public + migrationshistorik"
+  pg_dump "$SUPABASE_DB_URL" -Fc --no-owner -n public -n supabase_migrations -f "$d/public.dump"
+  echo "▶ Database: brugere (auth)"
+  pg_dump "$SUPABASE_DB_URL" -Fc --data-only \
+    -t auth.users -t auth.identities -t auth.mfa_factors -t auth.webauthn_credentials -f "$d/auth.dump"
+  PGOPTIONS="-c search_path=" sql -c "select pg_get_triggerdef(t.oid)||';' from pg_trigger t join pg_class c on c.oid=t.tgrelid
+          join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('auth','storage') and not t.tgisinternal
+          and t.tgname not like 'RI_%'" > "$d/auth-triggers.sql"
+  echo "▶ Database: cron-job"
+  sql -c "select format('select cron.schedule(%L, %L, %L);', jobname, schedule, command) from cron.job order by jobname" > "$d/cron.sql"
+  echo "▶ Database: Vault-hemmeligheder (klartekst, krypteres nedenfor)"
+  sql -c "\\copy (select name, description, decrypted_secret from vault.decrypted_secrets order by name) to '$d/vault.csv' csv header"
+  sql -c "select count(*) from vault.secrets" > "$d/vault-antal.txt"
+}
+
+dump_pi() { # $1 = mappe
+  local d="$1"
+  echo "▶ Pi: opsætning og hemmeligheder"
+  crontab -l > "$d/crontab.txt" 2>/dev/null || true
+  dpkg --get-selections > "$d/pakker.txt" 2>/dev/null || true
+  systemctl --user list-unit-files --state=enabled --no-pager > "$d/user-tjenester.txt" 2>/dev/null || true
+  local paths=() p
+  for p in .config/labwc .config/systemd/user .config/aula-sync .config/unifi-sync .config/sonos-search \
+           .config/wakeword .config/bronimo-backup .local/bin .bashrc .profile; do
+    [ -e "$HOME/$p" ] && paths+=("$p")
+  done
+  tar czf "$d/pi-home.tgz" -C "$HOME" --exclude='*/deploy_key' "${paths[@]}"
+  [ -d /etc/chromium/policies/managed ] && tar czf "$d/pi-chromium-policies.tgz" -C / etc/chromium/policies/managed || true
+  printf '%s\n' "$(hostname)" "$(uname -a)" "$(grep PRETTY_NAME /etc/os-release 2>/dev/null)" > "$d/pi-info.txt"
+}
+
+push_remote() {
+  [ -n "${GIT_REMOTE:-}" ] || { echo "ℹ GIT_REMOTE er ikke sat – gemmer kun lokalt"; return 0; }
+  echo "▶ Sender de seneste $KEEP_REMOTE backups til $GIT_REMOTE"
+  local m="$DEST/.remote"
+  rm -rf "$m"; mkdir -p "$m"; cd "$m"
+  git init -q -b main
+  git config user.name "BronimoDashboard (Pi)"; git config user.email "backup@bronimodashboard.local"
+  ls -1t "$DEST"/bronimo-*.tar.age | head -n "$KEEP_REMOTE" | xargs -I{} cp {} .
+  printf 'Krypterede backups (age). Gendannelse: se pi/backup/README.md i BronimoDashboard.\n' > README.md
+  git add -A && git commit -qm "Backup $(date +%F)"
+  # Kun én commit (orphan + force), så repoet ikke vokser for hver nat
+  git push -q --force "$GIT_REMOTE" main
+  cd / && rm -rf "$m"
+}
+
+run() {
+  need SUPABASE_DB_URL; need AGE_RECIPIENT
+  mkdir -p "$DEST"; chmod 700 "$DEST"
+  local stamp out
+  stamp="$(date +%F_%H%M)"
+  WORK="$(mktemp -d)"
+  trap 'rm -rf "$WORK"' EXIT
+  mkdir "$WORK/bronimo-$stamp"
+  dump_db "$WORK/bronimo-$stamp"
+  dump_pi "$WORK/bronimo-$stamp"
+  out="$DEST/bronimo-$stamp.tar.age"
+  echo "▶ Krypterer til $out"
+  tar cf - -C "$WORK" "bronimo-$stamp" | age -r "$AGE_RECIPIENT" -o "$out.tmp"
+  mv "$out.tmp" "$out"
+  find "$DEST" -maxdepth 1 -name 'bronimo-*.tar.age' -mtime +"$KEEP_DAYS" -delete
+  push_remote
+  date -Iseconds > "$DEST/.sidst-ok"
+  echo "✅ Backup færdig: $(du -h "$out" | cut -f1)"
+}
+
+case "${1:-}" in
+  run) run ;;
+  test)
+    need SUPABASE_DB_URL; need AGE_RECIPIENT
+    echo "▶ Database: $(sql -c "select 'forbundet, '||pg_size_pretty(pg_database_size(current_database()))")"
+    echo "▶ Vault: $(sql -c "select count(*) from vault.decrypted_secrets where decrypted_secret is not null") hemmeligheder kan læses"
+    echo "▶ pg_dump: $(pg_dump --version)"
+    echo "▶ age: $(age --version)"
+    if [ -n "${GIT_REMOTE:-}" ]; then git ls-remote "$GIT_REMOTE" >/dev/null && echo "▶ GitHub: adgang OK"; fi
+    echo "✅ Klar" ;;
+  status)
+    echo "Sidste vellykkede backup: $(cat "$DEST/.sidst-ok" 2>/dev/null || echo 'ingen endnu')"
+    systemctl --user list-timers bronimo-backup.timer --no-pager || true ;;
+  log)  journalctl --user -u bronimo-backup.service -n 60 --no-pager ;;
+  list) ls -lh "$DEST"/bronimo-*.tar.age 2>/dev/null || echo "Ingen backups endnu" ;;
+  *) echo "Brug: bronimo-backup run | test | status | log | list"; exit 1 ;;
+esac
