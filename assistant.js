@@ -62,6 +62,12 @@
     fn('affald', 'Hvornår skraldespandene tømmes næste gang.'),
     fn('indkoeb_liste', 'Varerne på indkøbslisten, der ikke er købt endnu.'),
     fn('indkoeb_tilfoej', 'Tilføj en vare til indkøbslisten.', { vare: S('Varens navn, fx "Mælk"'), antal: N('Antal, hvis det er sagt') }, ['vare']),
+    fn('todo_liste', 'Familiens todo-lister (todo.bronimo.dk): listerne og de åbne opgaver med ansvarlig og forfaldsdato. Årshjulets opgaver for måneden er med.',
+      { person: S('Kun opgaver for denne person (Rune, Lærke, Filippa, William) eller "fælles". Tom = alle.') }),
+    fn('todo_tilfoej', 'Tilføj en opgave til todo. Brug den liste brugeren nævner (navn fra todo_liste), ellers den første liste.',
+      { titel: S('Opgaven, fx "Rive blade i forhaven"'), liste: S('Listens navn (valgfri)'), ansvarlig: S('Rune, Lærke, Filippa, William eller "fælles" (valgfri)'),
+        dato: S('Forfaldsdato "ÅÅÅÅ-MM-DD" (valgfri)'), gentag: { type: 'string', enum: ['daily', 'weekly', 'monthly', 'yearly'], description: 'Gentagelse (valgfri)' }, hver: N('Hver N. dag/uge/måned/år (valgfri, standard 1)') }, ['titel']),
+    fn('todo_klaret', 'Kryds en todo-opgave af som klaret. Brug id fra todo_liste.', { id: S('Opgavens id') }, ['id']),
     fn('strompris', 'Strømprisen i kr. pr. kWh inkl. afgifter for de næste timer og de billigste timer. Morgendagens priser kommer ca. kl. 13.',
       { timer: N('Antal timer frem, 1-36. Standard 12.') }),
     fn('vejr', 'Vejret nu og de næste dage for husets by.'),
@@ -269,6 +275,45 @@
       if (!r) return { fejl: 'Kunne ikke tilføje varen.' };
       return r.dup ? { stod_der_allerede: r.item.name } : { tilfoejet: r.item.name, antal: r.item.qty || undefined };
     },
+    async todo_liste({ person }) {
+      const [l, i] = await Promise.all([sb().from('todo_lists').select('id,name,kind,visible').order('position'), sb().from('todo_items').select('id,list_id,title,assignee,due,repeat,repeat_every').is('done_at', null)]);
+      if (l.error || i.error) throw new Error('Todo svarer ikke.');
+      const ln = Object.fromEntries(l.data.map((x) => [x.id, x.name]));
+      const p = String(person || '').trim().toLowerCase();
+      const want = (a) => !p || (p === 'fælles' ? !a : (a || '').toLowerCase() === p);
+      return {
+        lister: l.data.filter((x) => x.kind === 'list').map((x) => ({ navn: x.name, vises: x.visible })),
+        opgaver: i.data.filter((x) => ln[x.list_id] && want(x.assignee) && l.data.find((y) => y.id === x.list_id).kind === 'list')
+          .map((x) => ({ id: x.id, titel: x.title, liste: ln[x.list_id], ansvarlig: x.assignee || 'fælles', dato: x.due || undefined, gentag: x.repeat ? `${x.repeat}${x.repeat_every > 1 ? ` x${x.repeat_every}` : ''}` : undefined })),
+      };
+    },
+    async todo_tilfoej({ titel, liste, ansvarlig, dato, gentag, hver }) {
+      const { data: lists, error } = await sb().from('todo_lists').select('id,name,kind,visible').eq('kind', 'list').order('position');
+      if (error || !lists || !lists.length) throw new Error('Der er ingen todo-lister.');
+      const q = String(liste || '').trim().toLowerCase();
+      const l = (q && (lists.find((x) => x.name.toLowerCase() === q) || lists.find((x) => x.name.toLowerCase().includes(q)))) || lists.find((x) => x.visible) || lists[0];
+      const a = String(ansvarlig || '').trim();
+      const who = !a || /^f(æ|ae)lles$/i.test(a) ? null : a.charAt(0).toUpperCase() + a.slice(1).toLowerCase();
+      const due = /^\d{4}-\d{2}-\d{2}$/.test(dato || '') ? dato : (gentag ? new Date().toLocaleDateString('sv-SE') : null);
+      const row = { list_id: l.id, title: String(titel).trim(), assignee: who, due, repeat: gentag || null, repeat_every: Math.max(1, Math.min(52, Math.round(hver || 1))), position: Date.now() / 1e10, created_by: (window.Auth.user || {}).displayName || null };
+      const r = await sb().from('todo_items').insert(row);
+      if (r.error) return { fejl: r.error.message };
+      return { tilfoejet: row.title, liste: l.name, ansvarlig: who || 'fælles', dato: due || undefined };
+    },
+    async todo_klaret({ id }) {
+      const { data, error } = await sb().from('todo_items').select('*').eq('id', id).maybeSingle();
+      if (error || !data) return { fejl: 'Fandt ikke opgaven.' };
+      if (data.repeat) {
+        const d = data.due ? new Date(`${data.due}T12:00`) : new Date(); const n = data.repeat_every || 1;
+        if (data.repeat === 'daily') d.setDate(d.getDate() + n); else if (data.repeat === 'weekly') d.setDate(d.getDate() + 7 * n);
+        else d.setMonth(d.getMonth() + (data.repeat === 'yearly' ? 12 * n : n));
+        const next = d.toLocaleDateString('sv-SE');
+        await sb().from('todo_items').update({ due: next, done_by: (window.Auth.user || {}).displayName || null }).eq('id', id);
+        return { klaret: data.title, naeste_gang: next };
+      }
+      const r = await sb().from('todo_items').update({ done_at: new Date().toISOString(), done_by: (window.Auth.user || {}).displayName || null }).eq('id', id);
+      return r.error ? { fejl: r.error.message } : { klaret: data.title };
+    },
     async strompris({ timer }) {
       if (!window.Energy || !window.Energy.priceAt) throw new Error('Strømprisen er ikke klar.');
       const n = Math.max(1, Math.min(36, Math.round(timer || 12)));
@@ -444,7 +489,7 @@
   // Talegenkendelse: Scribe v3 Live (mest præcis), ellers Scribe v2 Realtime. Navne og ord, den ofte skal høre, gives på forhånd.
   const STT_MODELS = ['scribe_v3_live', 'scribe_v2_realtime'];
   function keyterms() {
-    const words = ['Rune', 'Lærke', 'Filippa', 'William', cfg.name, 'madplan', 'madplanen', 'indkøbslisten', 'Homey', 'Xpeng', 'støvsuger'];
+    const words = ['Rune', 'Lærke', 'Filippa', 'William', cfg.name, 'madplan', 'madplanen', 'indkøbslisten', 'todo', 'todolisten', 'Homey', 'Xpeng', 'støvsuger'];
     try { (window.Calendar && window.Calendar.names ? window.Calendar.names() : []).forEach((n) => words.push(n)); } catch { /* */ }
     const out = []; let len = 0;
     for (const w of words) {
