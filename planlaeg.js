@@ -118,10 +118,19 @@
       if (owner) out.push({ person: owner.name, kind: VAC_RE.test(e.title) ? 'ferie' : 'fri', title: e.title, a, b: b < a ? a : b, src: e.calendar });
       else if (e.allDay && VAC_RE.test(e.title)) out.push({ person: KIDS.name, kind: 'ferie', title: e.title, a, b: b < a ? a : b, src: e.calendar });
     }
-    // Samme person + titel + datoer kun én gang
-    const seen = new Set();
-    return out.filter((p) => { const k = `${p.person}|${p.title}|${iso(p.a)}|${iso(p.b)}`; if (seen.has(k)) return false; seen.add(k); return true; })
-      .sort((x, y) => x.a - y.a);
+    // Ingen dubletter (Rune 14. dec): perioder for samme person, der overlapper, lægges sammen til én,
+    // fx "Ferie" i både privat- og arbejdskalenderen eller tastet her. Ferie vinder over fri, kalenderens titel over den tastede.
+    const merged = [];
+    for (const p of out.sort((x, y) => x.person.localeCompare(y.person) || x.a - y.a)) {
+      const m = merged.find((q) => q.person === p.person && q.a <= p.b && q.b >= p.a);
+      if (!m) { merged.push({ ...p }); continue; }
+      if (p.a < m.a) m.a = p.a;
+      if (p.b > m.b) m.b = p.b;
+      if (p.kind === 'ferie' && m.kind !== 'ferie') { m.kind = 'ferie'; m.title = p.title; if (!p.id) m.src = p.src; }
+      else if (m.id && !p.id && p.kind === m.kind) { m.title = p.title; m.src = p.src; }
+      if (!m.id && p.id) m.id = p.id;
+    }
+    return merged.sort((x, y) => x.a - y.a);
   }
 
   /* ---------- En dag ---------- */
@@ -133,8 +142,41 @@
     const cals = calsOf(name);
     return allEvents().filter((e) => e.allDay && cals.includes(e.calendar) && !isFreeEv(e) && onDay(e, d));
   }
+
+  // Bløde ikoner til dagsmærkerne (Runes ønske 14. dec: emojierne var kedelige). Samme stil som vejrikonerne.
+  if (!document.getElementById('plDefs')) {
+    document.body.insertAdjacentHTML('beforeend', `<svg id="plDefs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+      <radialGradient id="plSun" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ffe98a"/><stop offset=".6" stop-color="#ffc93c"/><stop offset="1" stop-color="#ffa51f"/></radialGradient>
+      <radialGradient id="plGlow"><stop offset=".5" stop-color="#ffd54a" stop-opacity=".45"/><stop offset="1" stop-color="#ffd54a" stop-opacity="0"/></radialGradient>
+      <linearGradient id="plBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ea2ff"/><stop offset="1" stop-color="#2f6fe4"/></linearGradient>
+      <linearGradient id="plPink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8fbb"/><stop offset="1" stop-color="#d6457a"/></linearGradient>
+      <linearGradient id="plLeaf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ee08f"/><stop offset="1" stop-color="#1f9d55"/></linearGradient>
+      <linearGradient id="plTrunk" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c98a4b"/><stop offset="1" stop-color="#8a5a2b"/></linearGradient>
+      <linearGradient id="plSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fd6ff"/><stop offset="1" stop-color="#2f9be0"/></linearGradient>
+      <linearGradient id="plHouse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fd0d6"/><stop offset="1" stop-color="#0e8a94"/></linearGradient>
+      <linearGradient id="plRoof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a6b"/><stop offset="1" stop-color="#e2573a"/></linearGradient>
+      <linearGradient id="plCar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8db4ff"/><stop offset="1" stop-color="#3a6fd8"/></linearGradient>
+      <linearGradient id="plRed" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7b7b"/><stop offset="1" stop-color="#e02f2f"/></linearGradient>
+      <filter id="plShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#2a3a5c" flood-opacity=".28"/></filter>
+    </defs></svg>`);
+  }
+  const PSUN = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r * 1.6}" fill="url(#plGlow)"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#plSun)" filter="url(#plShadow)"/>`;
+  const PERSON = (x, g) => `<g filter="url(#plShadow)" fill="url(#${g})"><circle cx="${x}" cy="33" r="8"/><path d="M${x - 13} 58 a13 13 0 0 1 26 0 Z"/></g>`;
+  const ICON = {
+    // To personer med en sol bag sig
+    bothfree: PSUN(44, 18, 10) + PERSON(25, 'plBlue') + PERSON(41, 'plPink'),
+    // Palme ved vandet
+    ferie: `<path d="M4 54 q10-6 20 0 t20 0 t20 0 V64 H4Z" fill="url(#plSea)"/>${PSUN(50, 16, 8)}<path d="M30 56 q-2-18 4-34" stroke="url(#plTrunk)" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="url(#plLeaf)" filter="url(#plShadow)"><path d="M34 22 q-14-8-24 2 q12-2 24-2Z"/><path d="M34 22 q12-12 24-4 q-12 0-24 4Z"/><path d="M34 22 q-4-14 6-18 q-4 8-6 18Z"/><path d="M34 22 q-10 4-12 16 q6-10 12-16Z"/><path d="M34 22 q10 2 14 14 q-6-8-14-14Z"/></g>`,
+    // Sol med lille smil
+    fri: `${PSUN(32, 32, 16)}<path d="M25 35 q7 7 14 0" stroke="#b86a00" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="26" cy="28" r="2" fill="#b86a00"/><circle cx="38" cy="28" r="2" fill="#b86a00"/>`,
+    // Hus med en skærm i vinduet (hjemmekontor)
+    home: `<g filter="url(#plShadow)"><path d="M12 30 L32 12 L52 30 V54 a3 3 0 0 1-3 3 H15 a3 3 0 0 1-3-3Z" fill="url(#plHouse)"/><path d="M7 31 L32 9 L57 31" stroke="url(#plRoof)" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g><rect x="21" y="32" width="22" height="14" rx="2.5" fill="#fff"/><rect x="24" y="35" width="16" height="8" rx="1" fill="#bfeef1"/><rect x="28" y="48" width="8" height="3" rx="1.5" fill="#fff"/>`,
+    // Bil med rødt udråbstegn
+    warn: `<g filter="url(#plShadow)"><path d="M8 44 v-6 q0-4 4-5 l6-10 q2-3 6-3 h14 q4 0 6 3 l6 10 q4 1 4 5 v6 q0 3-3 3 H11 q-3 0-3-3Z" fill="url(#plCar)"/></g><path d="M21 31 l4-7 h12 l4 7Z" fill="#dff0ff"/><circle cx="18" cy="47" r="5.5" fill="#33415c"/><circle cx="44" cy="47" r="5.5" fill="#33415c"/><circle cx="18" cy="47" r="2" fill="#cfd6e3"/><circle cx="44" cy="47" r="2" fill="#cfd6e3"/><g filter="url(#plShadow)"><circle cx="50" cy="16" r="11" fill="url(#plRed)"/></g><rect x="48.4" y="9" width="3.2" height="9" rx="1.6" fill="#fff"/><circle cx="50" cy="21.6" r="1.9" fill="#fff"/>`,
+  };
+  const ico = (k) => `<svg class="pl-ico" viewBox="0 0 64 64" aria-hidden="true">${ICON[k]}</svg>`;
   // Kontor/Hjemme/Fri trykket ind på dashboardet (en dag vinder over den faste ugedag)
-  const PLACES = { kontor: { em: '🏢', txt: 'Kontor' }, hjemme: { em: '🏠', txt: 'Hjemme' }, fri: { em: '😎', txt: 'Fri' } };
+  const PLACES = { kontor: { em: '🏢', txt: 'Kontor' }, hjemme: { em: '🏠', txt: 'Hjemmekontor' }, fri: { em: '😎', txt: 'Fri' } };
   function placeOn(name, d) {
     const k = `${iso(d)}|${name}`;
     if (places.has(k)) { const v = places.get(k); return { v: v === 'ingen' ? null : v, fixed: false, set: true }; }
@@ -282,13 +324,12 @@
 
   function tagOf(d, periods, conf) {
     const s = people.map((p) => dayState(p.name, d, periods).st);
-    if (conf.length && !okConflicts.has(conflictKey(d))) return ['warn', '⚠️ Bil-konflikt'];
-    if (s.every(isOff)) return ['free', s.some((x) => x === 'ferie') && s.every((x) => x === 'ferie') ? '🌴 Begge ferie' : '🟢 Begge fri'];
-    if (s.every((x) => x === 'busy')) return ['busy', '🟠 Begge optaget'];
+    if (conf.length && !okConflicts.has(conflictKey(d))) return ['warn', 'Bil-konflikt', 'warn'];
+    if (s.every(isOff)) return ['free', s.some((x) => x === 'ferie') && s.every((x) => x === 'ferie') ? 'Begge ferie' : 'Begge fri', s.every((x) => x === 'ferie') ? 'ferie' : 'bothfree'];
     const off = people.filter((p, i) => isOff(s[i]) && wd(d) < 5);
-    if (off.length) return ['home', `${off[0].name} ${s[people.indexOf(off[0])] === 'ferie' ? 'ferie' : 'fri'}`];
+    if (off.length) return ['free', `${off[0].name} ${s[people.indexOf(off[0])] === 'ferie' ? 'ferie' : 'fri'}`, s[people.indexOf(off[0])] === 'ferie' ? 'ferie' : 'fri'];
     const home = people.filter((p, i) => s[i] === 'home');
-    if (home.length) return ['home', `🏠 ${home.map((p) => p.name).join(' og ')} hjemme`];
+    if (home.length) return ['home', `${home.map((p) => p.name).join(' og ')} hjemmekontor`, 'home'];
     return null;
   }
 
@@ -316,20 +357,6 @@
     const weekend = pl ? `<div class="pl-place ${pl}">${PLACES[pl].em} ${PLACES[pl].txt}</div>` : wd(d) >= 5 && !evs.length ? '<div class="pl-offtxt soft">Weekend</div>' : '';
     return `<div class="pl-lane${pl === 'hjemme' ? ' home' : ''}">${weekend}${items}</div>`;
   }
-  function bothBusy(d) {
-    if (people.length < 2) return '';
-    const day0 = new Date(d); day0.setHours(H0, 0, 0, 0);
-    const span = (H1 - H0) * 3600 * 1000;
-    const pos = (t) => Math.max(0, Math.min(100, (t - day0) / span * 100));
-    const [a, b] = people.map((p) => timedOf(p.name, d));
-    const out = [];
-    for (const x of a) for (const y of b) {
-      const s = x.s > y.s ? x.s : y.s; const e = x.e < y.e ? x.e : y.e;
-      if (e > s && pos(e) > pos(s)) out.push(`<div class="pl-both" style="top:${pos(s)}%;height:${pos(e) - pos(s)}%"></div>`);
-    }
-    return out.join('');
-  }
-
   function renderMain() {
     head();
     const body = $('#planBody');
@@ -344,11 +371,11 @@
       days.forEach((d, i) => {
         const tag = tagOf(d, periods, confs[i]);
         const ad = people.flatMap((p) => allDayOf(p.name, d).map((e) => `<div class="pl-ad" style="--c:${esc(p.color)}">${esc(e.title)}</div>`)).join('');
-        h += `<div class="pl-dh${iso(d) === iso(t) ? ' today' : ''}"><span class="dn">${WD[wd(d)]} <span class="dd">${dshort(d)}</span></span>${tag ? `<span class="pl-tag ${tag[0]}">${esc(tag[1])}</span>` : ''}${ad}</div>`;
+        h += `<div class="pl-dh${iso(d) === iso(t) ? ' today' : ''}"><span class="dn">${WD[wd(d)]} <span class="dd">${dshort(d)}</span></span>${tag ? `<span class="pl-tag ${tag[0]}">${tag[2] ? ico(tag[2]) : ''}${esc(tag[1])}</span>` : ''}${ad}</div>`;
       });
       h += '<div></div>' + days.map((d) => `<div class="pl-lh">${people.map((p) => { const pl = placeOn(p.name, d); return `<button type="button" class="${pl.v ? 'set' : ''}" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}${esc(p.name)}${pl.v ? ` <span class="pl-pl">${PLACES[pl.v].em}</span>` : ''}</button>`; }).join('')}</div>`).join('');
       h += `<div class="pl-axis">${Array.from({ length: (H1 - H0) / 2 + 1 }, (_, i) => `<span style="top:${i * 2 / (H1 - H0) * 100}%">${String(H0 + i * 2).padStart(2, '0')}</span>`).join('')}</div>`;
-      h += days.map((d) => `<div class="pl-tb" style="--n:${people.length}">${bothBusy(d)}${people.map((p) => laneHtml(p.name, d, periods)).join('')}</div>`).join('');
+      h += days.map((d) => `<div class="pl-tb" style="--n:${people.length}">${people.map((p) => laneHtml(p.name, d, periods)).join('')}</div>`).join('');
       h += `<div class="pl-carlbl">${battLabel()}</div>` + days.map((d, i) => carCell(d, confs[i])).join('') + '</div>';
       // Mobil: én boks pr. dag
       h += '<div class="pl-mwk">' + days.map((d, i) => {
@@ -362,22 +389,22 @@
           const pl = placeOn(p.name, d).v;
           return `<button type="button" class="pl-mrow" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}<div>${pl && pl !== 'fri' ? `<b>${PLACES[pl].em} ${PLACES[pl].txt}</b>${evs.length ? '<br>' : ''}` : ''}${pl && pl !== 'fri' && !evs.length ? '' : txt}</div><span class="chg">${pl ? '' : 'Hvor? ›'}</span></button>`;
         }).join('');
-        return `<div class="pl-mday${iso(d) === iso(t) ? ' today' : ''}"><div class="hd"><span>${WD[wd(d)]} ${dshort(d)}</span>${tag ? `<span class="pl-tag ${tag[0]}">${esc(tag[1])}</span>` : ''}</div>${rows}${carCell(d, confs[i])}</div>`;
+        return `<div class="pl-mday${iso(d) === iso(t) ? ' today' : ''}"><div class="hd"><span>${WD[wd(d)]} ${dshort(d)}</span>${tag ? `<span class="pl-tag ${tag[0]}">${tag[2] ? ico(tag[2]) : ''}${esc(tag[1])}</span>` : ''}</div>${rows}${carCell(d, confs[i])}</div>`;
       }).join('') + '</div>';
       body.innerHTML = h;
       renderAlerts(days, confs, periods);
     } else {
       const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
       const start = monday(first);
-      const lab = { busy: 'Optaget', home: '🏠 Hjemme', fri: 'Fri', ferie: 'Ferie 🌴', weekend: 'Fri', none: '–' };
+      const lab = { busy: 'Optaget', home: '🏠 Hjemmekontor', fri: 'Fri', ferie: 'Ferie 🌴', weekend: 'Fri', none: '–' };
       let h = '<div class="pl-mo">' + WD_S.map((x) => `<div class="pl-mwd">${x}</div>`).join('');
-      const both = { free: [], busy: [] };
+      const both = { free: [] };
       for (let i = 0; i < 42; i++) {
         const d = addDays(start, i);
         const inM = d.getMonth() === anchor.getMonth();
         const st = people.map((p) => dayState(p.name, d, periods));
-        const cls = st.every((x) => isOff(x.st)) ? 'bothfree' : st.every((x) => x.st === 'busy') ? 'bothbusy' : '';
-        if (inM && cls) both[cls === 'bothfree' ? 'free' : 'busy'].push(d);
+        const cls = st.every((x) => isOff(x.st)) ? 'bothfree' : '';
+        if (inM && cls) both.free.push(d);
         const conf = conflicts(d); const warn = conf.length && !okConflicts.has(conflictKey(d));
         const dr = driverOn(d);
         const car = dr.v && dr.v !== NONE ? `🚗 ${esc(dr.v)}` : dr.v === NONE ? '🏠 Bil hjemme' : '';
@@ -387,8 +414,7 @@
       }
       body.innerHTML = h + '</div>';
       const runs = (arr) => { const out = []; for (const d of arr) { const l = out[out.length - 1]; if (l && iso(addDays(l[1], 1)) === iso(d)) l[1] = d; else out.push([d, d]); } return out.map(([a, b]) => rangeTxt(a, b)).join(', '); };
-      $('#planAlerts').innerHTML = (both.free.length ? `<div class="pl-alert ok">🟢<div><b>Begge fri:</b> ${esc(runs(both.free))}</div></div>` : '')
-        + (both.busy.length ? `<div class="pl-alert busy">🟠<div><b>Begge optaget</b> på de orange dage. Tryk på en dag for at se ugen.</div></div>` : '')
+      $('#planAlerts').innerHTML = (both.free.length ? `<div class="pl-alert ok">${ico('bothfree')}<div><b>Begge fri:</b> ${esc(runs(both.free))}</div></div>` : '')
         + (dbError ? `<div class="pl-alert">⚠️<div>${esc(dbError)}</div></div>` : '');
     }
   }
@@ -409,10 +435,8 @@
         + (other ? `<button type="button" class="pill-btn" data-give="${iso(d)}" data-to="${esc(other.name)}">Giv bilen til ${esc(other.name)}</button>` : `<button type="button" class="pill-btn" data-car="${iso(d)}">Vælg bil</button>`)
         + `<button type="button" class="pill-btn" data-ok="${iso(d)}">Vi klarer det</button></div></div>`;
     });
-    const busy = days.filter((d) => wd(d) < 5 && people.every((p) => dayState(p.name, d, periods).st === 'busy'));
-    if (busy.length) h += `<div class="pl-alert busy">🟠<div><b>Begge optaget:</b> ${busy.map((d) => WD[wd(d)].toLowerCase()).join(', ')} (stiplet felt). Hvem henter?</div></div>`;
     const off = days.filter((d) => people.every((p) => isOff(dayState(p.name, d, periods).st)));
-    if (off.length) h += `<div class="pl-alert ok">🟢<div><b>Begge fri:</b> ${off.map((d) => WD[wd(d)].toLowerCase()).join(', ')}.</div></div>`;
+    if (off.length) h += `<div class="pl-alert ok">${ico('bothfree')}<div><b>Begge fri:</b> ${off.map((d) => WD[wd(d)].toLowerCase()).join(', ')}.</div></div>`;
     if (dbError) h += `<div class="pl-alert">⚠️<div>${esc(dbError)}</div></div>`;
     $('#planAlerts').innerHTML = h;
   }

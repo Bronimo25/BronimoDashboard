@@ -2412,7 +2412,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .pl-av.big { width: 3.4rem; height: 3.4rem; font-size: 1.3rem; }
 .pl-tag { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; font-weight: 650; padding: 3px 9px; border-radius: 999px; width: max-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-tag.busy { background: #fdecd6; color: #9a5a00; } .pl-tag.free { background: #dcf3e5; color: #157a40; }
-.pl-tag.home { background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--accent); } .pl-tag.warn { background: #fde2e2; color: #b42727; }
+.pl-tag.home { background: #d7f0f2; color: #0b6a73; } .pl-tag.warn { background: #fde2e2; color: #b42727; }
 /* Uge: dage som kolonner, Rune og Lærke som to striber */
 .pl-wk { flex: 1; min-height: 0; display: grid; grid-template-columns: 3.4rem repeat(7, minmax(0, 1fr)); grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 6px 8px; }
 .pl-dh { padding: 7px 10px; border-radius: 12px; background: var(--card-2); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -2433,7 +2433,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .pl-offtxt { position: absolute; top: 44%; left: 0; right: 0; text-align: center; font-weight: 650; color: #157a40; font-size: 1rem; padding: 0 4px; overflow-wrap: anywhere; }
 .pl-lane.off.ferie .pl-offtxt { color: #8a5200; }
 .pl-offtxt.soft { color: var(--muted); font-weight: 550; opacity: .7; }
-.pl-both { position: absolute; left: 0; right: 0; background: rgba(240,150,40,.14); border-top: 2px dashed rgba(200,120,20,.5); border-bottom: 2px dashed rgba(200,120,20,.5); pointer-events: none; }
+
 .pl-ev { position: absolute; background: var(--card); border-radius: 8px; padding: 3px 5px 3px 10px; overflow: hidden; font-size: .9rem; box-shadow: 0 1px 2px rgba(20,30,50,.08); }
 .pl-ev::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c); }
 .pl-ev .t { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; }
@@ -2452,12 +2452,13 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .pl-mwd { font-weight: 650; color: var(--muted); text-align: center; }
 .pl-md { background: var(--card-2); border-radius: 12px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow: hidden; text-align: left; }
 .pl-md.out { opacity: .4; } .pl-md.today { outline: 2px solid var(--accent); }
-.pl-md.bothfree { background: #dcf3e5; } .pl-md.bothbusy { background: #fdf1e2; }
+.pl-md.bothfree { background: #dcf3e5; }
 .pl-md .n { font-weight: 700; font-size: 1.05rem; }
 .pl-st { display: flex; align-items: center; gap: 6px; font-size: .88rem; border-radius: 7px; padding: 2px 6px; background: var(--card); white-space: nowrap; overflow: hidden; }
 .pl-st .pl-av { width: 1.25rem; height: 1.25rem; font-size: .68rem; }
 .pl-st.fri, .pl-st.weekend { background: #c9ecd7; color: #157a40; font-weight: 650; } .pl-st.ferie { background: #f9e0b1; color: #7c4a00; font-weight: 650; }
 .pl-st.none { color: var(--muted); }
+.pl-st.home { background: #d7f0f2; color: #0b6a73; font-weight: 650; }
 .pl-md .bil { margin-top: auto; font-size: .85rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-md .bil.warn { color: #b42727; font-weight: 700; }
 .pl-alerts { display: flex; gap: 10px; flex: none; }
@@ -2610,9 +2611,13 @@ body { background:
 .pl-lh > button.set { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .pl-pl { font-size: 1rem; }
 .pl-place { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: .85rem; font-weight: 650; color: var(--muted); }
-.pl-place.kontor { color: #2557b8; } .pl-place.hjemme { color: #157a40; }
-.pl-lane.home { background: rgba(34,165,90,.06); border-radius: 8px; }
+.pl-place.kontor { color: #2557b8; } .pl-place.hjemme { color: #0b6a73; }
+.pl-lane.home { background: rgba(14,124,134,.10); border-radius: 8px; }
 .pl-pem { font-size: 2.2rem; line-height: 1; }
 .pl-mrow { width: 100%; text-align: left; color: var(--text); }
 .pl-mrow > div { flex: 1; min-width: 0; }
 .pl-mrow .chg { color: var(--muted); font-size: .85rem; flex: none; }
+
+/* Planlæg: bløde SVG-ikoner på dagsmærkerne og "Begge fri"-beskeden */
+.pl-ico { width: 1.5em; height: 1.5em; flex: none; overflow: visible; margin: -.25em 0 -.25em -.15em; }
+.pl-alert > .pl-ico { width: 1.9em; height: 1.9em; margin: 0; }
