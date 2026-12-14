@@ -52,8 +52,16 @@ input { -webkit-user-select: text; user-select: text; }
   align-items: center;
   padding: 0 8px;
 }
-.time { font-size: 2.8rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+@font-face { font-family: "Fraunces"; src: url("fonts/fraunces.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+.time { font-size: 3.2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
 .date { font-size: 1.2rem; color: var(--muted); margin-top: 4px; }
+/* Stor ugedag i serif (hilsen, ugedag, dato) og uret midt i toppen (Runes ønske 14. dec) */
+.dayhead { line-height: 1; flex: none; }
+.dayhead .greet { font-size: 1rem; font-weight: 600; color: var(--on-bg-muted, var(--muted)); }
+.dayhead .weekday { font-family: "Fraunces", Georgia, "Times New Roman", serif; font-size: 3.1rem; font-weight: 700; letter-spacing: -0.015em; line-height: 1.02; margin: 2px 0 3px; color: var(--on-bg, var(--text)); font-variation-settings: "opsz" 72, "SOFT" 50; }
+.dayhead .date { font-size: 1.05rem; margin-top: 0; color: var(--on-bg-muted, var(--muted)); }
+.topbar > .clock { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.topbar > .clock.inline { position: static; transform: none; margin: 0 auto; }
 .topbar-right { display: flex; align-items: center; gap: 20px; }
 .weather {
   display: flex; align-items: center; gap: 18px;
@@ -1003,7 +1011,9 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 
   /* Topbar: ur + vejr/knapper øverst, faner i fuld bredde, affald under */
   .topbar { flex-wrap: wrap; gap: 10px; padding: 0 2px; }
-  .clock { flex: 1; min-width: 0; }
+  .dayhead { flex: 1; min-width: 0; }
+  .dayhead .weekday { font-size: 2.3rem; }
+  .topbar > .clock { position: static; transform: none; }
   .time { font-size: 2.2rem; }
   .date { font-size: 1rem; }
   .topbar-right { gap: 8px; }
@@ -2513,3 +2523,64 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .car-opts { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .car-opt { min-height: 7rem; font-size: 1rem; padding: 10px 6px; }
   .carline .more { display: none; }
 }
+/* Bløde SVG-vejrikoner (weather.js) og "Regn fra kl. 14" (Runes ønske 14. dec) */
+.wxi { width: 1.75em; height: 1.75em; display: block; overflow: visible; margin: -.2em auto; }
+.wx-rainhint { color: var(--accent); font-weight: 650; }
+
+/* Udkast 14. dec: blødere kort (mere afrunding, diffuse skygger) på en let lavendel/blå baggrund, som Runes eksempel */
+:root { --radius: calc(22px * var(--scale)); --radius-sm: calc(14px * var(--scale)); --shadow-soft: 0 1px 2px rgba(40,50,110,.05), 0 6px 18px rgba(40,50,110,.08), 0 20px 44px rgba(40,50,110,.08); }
+body { background:
+  radial-gradient(1200px 700px at 8% -10%, rgba(150,140,255,.16), transparent 60%),
+  radial-gradient(1100px 800px at 100% 0%, rgba(120,180,255,.14), transparent 60%),
+  radial-gradient(1400px 900px at 50% 120%, rgba(200,170,255,.12), transparent 60%),
+  var(--bg); }
+.card { border-radius: var(--radius); box-shadow: var(--shadow-soft); }
+.tabs { box-shadow: var(--shadow-soft); }
+.icon-btn { box-shadow: var(--shadow-soft); }
+.wx-icon .wxi, .weather-icon .wxi { width: 1.3em; height: 1.3em; margin: -.1em 0; }
+.wx-day .wxi { width: 1.55em; height: 1.55em; margin: -.3em auto; }
+.wxi.wxi-sm { display: inline-block; width: 1.45em; height: 1.45em; margin: -.3em .1em -.3em 0; vertical-align: middle; }
+.wx-meta > span, .wxd-x { display: inline-flex; align-items: center; gap: .15em; }
+.weather, .waste { border-radius: var(--radius); box-shadow: var(--shadow-soft); }
+
+/* Månedskalender i kalender-popuppen (calendar.js, Runes ønske 14. dec) */
+#detail.detail-month { width: min(2100px, 95vw); }
+#detail.detail-month .settings-inner { height: 90vh; max-height: 90vh; }
+#detail.detail-month .detail-body { flex: 1; overflow: hidden; }
+.mc-nav { display: inline-flex; align-items: center; gap: 10px; margin-left: 18px; font-size: 1.15rem; vertical-align: middle; }
+.mc-nav b { min-width: 10em; text-align: center; font-family: "Fraunces", Georgia, serif; font-size: 1.5rem; font-weight: 700; }
+.mc-nav .pill-btn { min-height: calc(40px * var(--scale)); }
+.mc-wrap { height: 100%; min-height: 0; }
+.mc { display: grid; grid-template-columns: 1fr 22rem; gap: 16px; height: 100%; min-height: 0; }
+.mc-grid { display: grid; grid-template-columns: 2.2rem repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(var(--weeks), minmax(0, 1fr)); gap: 6px; min-height: 0; }
+.mc-h { font-size: .9rem; font-weight: 700; color: var(--muted); text-align: left; padding: 0 8px 2px; }
+.mc-wk { font-size: .8rem; color: var(--muted); opacity: .7; padding-top: 10px; text-align: center; }
+.mc-day { display: flex; flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; min-height: 0; overflow: hidden; text-align: left; padding: 6px 7px; border-radius: var(--radius-sm); background: var(--card-2); color: var(--text); border: 2px solid transparent; }
+.mc-day.we { background: color-mix(in srgb, var(--card-2) 70%, var(--accent) 4%); }
+.mc-day.out { opacity: .45; }
+.mc-day.past:not(.today) .mc-ev { opacity: .6; }
+.mc-day.sel { border-color: var(--accent); }
+.mc-num { font-weight: 700; font-size: 1.1rem; width: 1.9em; height: 1.9em; display: grid; place-items: center; border-radius: 50%; margin: -2px 0 1px -2px; }
+.mc-day.today .mc-num { background: var(--accent); color: #fff; }
+.mc-ev { display: flex; gap: 6px; align-items: baseline; font-size: 1rem; line-height: 1.3; padding: 3px 7px 3px 9px; border-radius: 6px; background: var(--card); box-shadow: inset 3px 0 0 var(--c); white-space: nowrap; overflow: hidden; }
+.mc-ev.all { background: color-mix(in srgb, var(--c) 22%, var(--card)); box-shadow: none; font-weight: 650; }
+.mc-t { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; font-size: .9rem; }
+.mc-n { overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+.mc-more { font-size: .8rem; color: var(--accent); font-weight: 650; padding-left: 6px; }
+.mc-meal { margin-top: auto; font-size: .88rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow-y: auto; background: var(--card-2); border-radius: var(--radius); padding: 14px; }
+.mc-side-h { font-family: "Fraunces", Georgia, serif; font-size: 1.9rem; font-weight: 700; line-height: 1.1; margin-bottom: 4px; }
+.mc-side-h small { display: block; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; font-size: 1rem; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.mc-side-meal { font-size: 1rem; color: var(--muted); padding: 4px 2px 6px; }
+.mc-side .event { background: var(--card); flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; }
+.mc-side .event-time { min-width: 0; font-size: .9rem; }
+@media (max-width: 768px) {
+  .mc { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .mc-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .mc-grid > .mc-h:first-child, .mc-wk { display: none; }
+  .mc-day { padding: 3px; }
+  .mc-ev { font-size: 0; padding: 0; height: 5px; border-radius: 3px; background: var(--c); box-shadow: none; }
+  .mc-meal { display: none; }
+  .mc-nav b { min-width: 0; font-size: 1.1rem; }
+}
+.mc-side > * { flex: none; }

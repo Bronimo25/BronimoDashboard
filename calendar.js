@@ -245,20 +245,99 @@
     </div>`);
   }
 
-  function agendaDetail() {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    let html = '';
-    for (let i = 0; i < 31; i++) {
-      const d = addDays(today, i);
-      const list = eventsOn(d).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s));
-      if (!list.length) continue;
-      html += `<div class="dt-day"><div class="dt-day-name">${esc(dayLabel(d, today))}</div>${list.map((e) => `<div class="event" data-ev="${events.indexOf(e)}" style="--c:${esc(colorOf(e.calendar))}">
-        <span class="event-time">${esc(e.allDay ? 'Hele dagen' : sameDay(e.s, d) ? fmtTime(e.s) : 'Fortsat')}</span>
-        <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span>
-        <span class="event-who">${esc(e.calendar)}</span></div>`).join('')}</div>`;
-    }
-    detail('📅 Kalender · næste 30 dage', html || '<div class="cal-empty">Ingen aftaler de næste 30 dage.</div>');
+  // Månedskalender i popuppen (Runes ønske 14. dec): uger som rækker med ugenummer, aftaler som farvede linjer i hver dag,
+  // madplanen nederst i dagen og den valgte dags aftaler i en kolonne til højre. ‹ › skifter måned.
+  const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7); };
+  const monthCache = new Map(); // gridStart -> parsed events
+  const mv = { month: null, sel: null, list: [] };
+  function onDay(list, day, meals = false) {
+    const next = addDays(day, 1);
+    return list.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !isWaste(ev) && !hidden.has(ev.calendar)) && (ev.allDay
+      ? ev.s <= day && (ev.e > day || sameDay(ev.s, day))
+      : ev.s < next && (ev.e > day || sameDay(ev.s, day))))
+      .sort((x, y) => (y.allDay - x.allDay) || (x.s - y.s));
   }
+  const gridStartOf = (m) => { const first = new Date(m.getFullYear(), m.getMonth(), 1); return addDays(first, -((first.getDay() + 6) % 7)); };
+  async function monthEvents(start) {
+    const k = dkey(start);
+    if (monthCache.has(k)) return monthCache.get(k);
+    let list = events;
+    try {
+      const data = await call({ path: `kalender?from=${k}&days=42` });
+      if (data && data.events) {
+        list = data.events.map(parse);
+        // Ældre udgave af funktionen kender ikke "from": læg de allerede hentede aftaler til, så intet forsvinder.
+        const seen = new Set(list.map((e) => `${e.calendar}|${e.title}|${e.start}`));
+        list = list.concat(events.filter((e) => !seen.has(`${e.calendar}|${e.title}|${e.start}`)));
+      }
+    } catch { /* brug det, vi har */ }
+    monthCache.set(k, list);
+    setTimeout(() => monthCache.delete(k), 10 * 60 * 1000);
+    return list;
+  }
+  function monthHtml(list) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const m = mv.month; const start = gridStartOf(m);
+    const weeks = Math.ceil(((new Date(m.getFullYear(), m.getMonth() + 1, 0) - start) / 86400000 + 1) / 7);
+    const MAX = 4;
+    mv.list = list;
+    let cells = '';
+    for (let w = 0; w < weeks; w++) {
+      cells += `<div class="mc-wk">${isoWeek(addDays(start, w * 7))}</div>`;
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(start, w * 7 + i);
+        const evs = onDay(list, d);
+        const meal = onDay(list, d, true).map((e) => e.title).join(', ');
+        const lines = evs.slice(0, MAX).map((e) => `<div class="mc-ev${e.allDay ? ' all' : ''}" style="--c:${esc(colorOf(e.calendar))}">${e.allDay ? '' : `<span class="mc-t">${esc(sameDay(e.s, d) ? fmtTime(e.s) : '…')}</span>`}<span class="mc-n">${esc(e.title)}</span></div>`).join('');
+        const more = evs.length > MAX ? `<div class="mc-more">+${evs.length - MAX} mere</div>` : '';
+        const cls = ['mc-day', d.getMonth() !== m.getMonth() ? 'out' : '', sameDay(d, today) ? 'today' : '', d < today ? 'past' : '', mv.sel && sameDay(d, mv.sel) ? 'sel' : '', i >= 5 ? 'we' : ''].filter(Boolean).join(' ');
+        cells += `<button type="button" class="${cls}" data-mday="${dkey(d)}"><span class="mc-num">${d.getDate()}</span>${lines}${more}${meal ? `<span class="mc-meal">🍽️ ${esc(meal)}</span>` : ''}</button>`;
+      }
+    }
+    const sel = mv.sel || today;
+    const sl = onDay(list, sel);
+    const selMeal = onDay(list, sel, true).map((e) => e.title).join(', ');
+    const side = `<div class="mc-side"><div class="mc-side-h">${esc(cap(sel.toLocaleDateString(LOCALE, { weekday: 'long' })))}<small>${esc(sel.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }))}</small></div>
+      ${selMeal ? `<div class="mc-side-meal">🍽️ ${esc(selMeal)}</div>` : ''}
+      ${sl.length ? sl.map((e) => `<div class="event" data-mev="${list.indexOf(e)}" style="--c:${esc(colorOf(e.calendar))}">
+        <span class="event-time">${esc(e.allDay ? 'Hele dagen' : sameDay(e.s, sel) ? `${fmtTime(e.s)}–${fmtTime(e.e)}` : 'Fortsat')}</span>
+        <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}<div class="event-loc">${esc(e.calendar)}</div></span></div>`).join('') : '<div class="cal-empty">Ingen aftaler.</div>'}</div>`;
+    const head = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'].map((n) => `<div class="mc-h">${n}</div>`).join('');
+    return `<div class="mc"><div class="mc-grid" style="--weeks:${weeks}"><div class="mc-h"></div>${head}${cells}</div>${side}</div>`;
+  }
+  async function showMonth() {
+    const m = mv.month;
+    const nav = `<span class="mc-nav"><button type="button" class="pill-btn" data-mnav="-1" aria-label="Forrige måned">‹</button><b>${esc(cap(m.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })))}</b><button type="button" class="pill-btn" data-mnav="1" aria-label="Næste måned">›</button><button type="button" class="pill-btn" data-mnav="0">I dag</button></span>`;
+    const title = `📅 Kalender ${nav}`;
+    const k = dkey(gridStartOf(m));
+    if (!monthCache.has(k)) detail(title, `<div class="mc-wrap">${monthHtml(events)}</div>`);
+    const list = await monthEvents(gridStartOf(m));
+    if (!$('#detail').open || dkey(gridStartOf(mv.month)) !== k) return;
+    detail(title, `<div class="mc-wrap">${monthHtml(list)}</div>`);
+  }
+  function agendaDetail() {
+    const t = new Date(); t.setHours(0, 0, 0, 0);
+    mv.month = new Date(t.getFullYear(), t.getMonth(), 1); mv.sel = t;
+    $('#detail').classList.add('detail-month');
+    showMonth();
+  }
+  $('#detail').addEventListener('close', () => $('#detail').classList.remove('detail-month'));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#detail.detail-month')) return;
+    const nav = e.target.closest('[data-mnav]');
+    if (nav) {
+      const n = Number(nav.dataset.mnav);
+      const t = new Date(); t.setHours(0, 0, 0, 0);
+      mv.month = n ? new Date(mv.month.getFullYear(), mv.month.getMonth() + n, 1) : new Date(t.getFullYear(), t.getMonth(), 1);
+      mv.sel = n ? (mv.month.getMonth() === t.getMonth() && mv.month.getFullYear() === t.getFullYear() ? t : mv.month) : t;
+      showMonth(); return;
+    }
+    const ev = e.target.closest('[data-mev]');
+    if (ev && mv.list[Number(ev.dataset.mev)]) { $('#detail').classList.remove('detail-month'); eventDetail(mv.list[Number(ev.dataset.mev)]); return; }
+    const day = e.target.closest('[data-mday]');
+    if (day) { const [y, mo, d] = day.dataset.mday.split('-').map(Number); mv.sel = new Date(y, mo - 1, d); $('#detailBody').innerHTML = `<div class="mc-wrap">${monthHtml(mv.list)}</div>`; }
+  });
 
   function mealsDetail() {
     const today = new Date(); today.setHours(0, 0, 0, 0);

@@ -168,7 +168,7 @@
       if (!l) { status = 'Opret først en liste i todo-appen.'; render(); return; }
       edit = { title: '', assignee: null, due: null, list_id: l.id, section_id: null };
     }
-    $('#todoDlgTitle').textContent = edit.aar ? '📆 Årshjulsopgave' : edit.id ? '✏️ Ret opgave' : '☑️ Ny opgave';
+    $('#todoDlgTitle').textContent = edit.aar ? '📆 Årshjulsopgave' : edit.id ? '✏️ Ret opgave' : '📋 Ny opgave';
     $('#todoText').value = edit.title; $('#todoText').disabled = !!edit.aar;
     $('#todoDel').hidden = !edit.id; $('#todoDel').textContent = 'Slet'; delete $('#todoDel').dataset.sure;
     // Luk = gem (fælles regel): en eksisterende opgave gemmes, når dialogen lukkes. En ny kræver "Tilføj" (eller Enter).
