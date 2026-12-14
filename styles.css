@@ -2486,7 +2486,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .carline .cd { display: flex; align-items: center; gap: 7px; background: var(--card); border-radius: 10px; padding: 4px 12px; font-size: .98rem; font-weight: 600; white-space: nowrap; min-height: calc(34px * var(--scale)); }
 .carline .cd small { color: var(--muted); font-weight: 550; }
 .carline .cd.warn { background: #fde2e2; box-shadow: inset 0 0 0 2px #e05252; color: #b42727; }
-.carline .more { margin-left: auto; color: var(--muted); font-size: .9rem; white-space: nowrap; padding-right: 4px; }
+.carline .more { margin-left: auto; color: var(--accent); font-size: .95rem; font-weight: 650; white-space: nowrap; padding: 4px 12px; border-radius: 10px; background: var(--card); min-height: calc(34px * var(--scale)); }
 .mut { color: var(--muted); }
 /* Bil-arket og fri-arket */
 .car-dialog { width: min(860px, 94vw); }

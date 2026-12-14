@@ -518,7 +518,7 @@
         extra = dr && dr !== NONE ? ` ⚠️ ${esc(other.name)} skal også afsted ${hm(ev.s)}` : ' ⚠️ I skal begge afsted';
       }
       return `<button type="button" class="cd${warn ? ' warn' : ''}" data-car="${iso(d)}"><small>${names[i] || WD_S[wd(d)]}</small>${who}${extra}</button>`;
-    }).join('') + lowTip() + '<span class="more">Tryk for at skifte ›</span>';
+    }).join('') + lowTip() + '<button type="button" class="more" data-planlaeg>Planlæg ›</button>';
   }
 
   /* ---------- Bil-arket ---------- */
@@ -751,6 +751,7 @@
 
   /* ---------- Tryk ---------- */
   document.addEventListener('click', (e) => {
+    if (e.target.closest('#carLine [data-planlaeg]')) { const t = document.querySelector('.tab[data-tab="planlaeg"]'); if (t) t.click(); return; }
     const xp = e.target.closest('[data-xpeng]');
     if (xp && (card.contains(xp) || xp.closest('#carLine'))) { openXpeng(); return; }
     const c = e.target.closest('[data-car]'); if (c && (card.contains(c) || c.closest('#carLine'))) { openCar(c.dataset.car); return; }
