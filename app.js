@@ -878,7 +878,11 @@
     }
     if (secDlg && $('#detail').open) secDialogClick(e);
   });
-  $('#detail').addEventListener('close', () => { menuDevId = null; secDlg = null; });
+  $('#detail').addEventListener('close', () => {
+    const st = secDlg, inp = $('#secName');
+    if (st && st.secId && !st.done && inp && inp.value.trim()) applySecEdit(st, inp.value.trim());
+    menuDevId = null; secDlg = null;
+  });
 
   // Ny sektion / omdøb sektion. Egne sektioner kan slettes; enhederne går så tilbage til deres standardsektion.
   let secDlg = null;
@@ -889,7 +893,7 @@
     detail(s ? 'Rediger sektion' : 'Ny sektion', `<div class="lm">
       <div class="lm-row"><button type="button" class="lm-icon" data-sd="icon" aria-label="Vælg ikon">${secDlg.icon || '📦'}</button>
       <input id="secName" type="text" maxlength="30" placeholder="Navn, fx Børneværelser" value="${s ? esc(s.name) : ''}" spellcheck="false"></div>
-      <div class="lm-row"><button type="button" class="add-btn wide" data-sd="save">${s ? 'Gem' : 'Opret'}</button>
+      <div class="lm-row"><button type="button" class="add-btn wide" data-sd="save">${s ? 'Luk' : 'Tilføj'}</button>
       ${s && !isDefSection(s.id) ? '<button type="button" class="pill-btn" data-sd="delete">🗑️ Slet sektion</button>' : ''}
       ${s && isDefSection(s.id) ? '<button type="button" class="pill-btn" data-sd="default">Standardnavn</button>' : ''}</div></div>`);
     setTimeout(() => { const i = $('#secName'); if (i) i.focus(); }, 50);
@@ -916,16 +920,22 @@
       saveLayout(); renderHome(); $('#detail').close(); return;
     }
     const name = ($('#secName').value || '').trim();
-    if (!name) { $('#secName').focus(); return; }
-    if (st.secId) {
-      const s = layout.sections.find((x) => x.id === st.secId);
-      if (s) { s.name = name; s.icon = st.icon; }
-    } else {
+    if (!name) { if (st.secId) { st.done = true; $('#detail').close(); } else $('#secName').focus(); return; }
+    if (st.secId) { st.done = true; applySecEdit(st, name); $('#detail').close(); return; }
+    {
       const id = `s${Date.now().toString(36)}`;
       layout.sections.unshift({ id, name, icon: st.icon });
       if (st.moveId) { $('#detail').close(); moveDevice(st.moveId, id); return; }
     }
     saveLayout(); renderHome(); $('#detail').close();
+  }
+  // Luk = gem (fælles regel) for "Rediger sektion": navn og ikon gemmes, når vinduet lukkes, med Fortryd
+  function applySecEdit(st, name) {
+    const s = layout.sections.find((x) => x.id === st.secId);
+    if (!s || (s.name === name && s.icon === st.icon)) return;
+    const before = { name: s.name, icon: s.icon };
+    s.name = name; s.icon = st.icon; saveLayout(); renderHome();
+    if (window.BronimoSheet) BronimoSheet.saved(() => { const x = layout.sections.find((y) => y.id === st.secId); if (x) { Object.assign(x, before); saveLayout(); renderHome(); } });
   }
   function resetDialog() {
     openDevId = null; menuDevId = null; secDlg = null;

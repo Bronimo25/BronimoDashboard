@@ -333,13 +333,13 @@
     <div class="settings-inner">
       <div class="card-head">
         <h2 id="goalTitle">🎯 Nyt mål</h2>
-        <button type="button" class="pill-btn" id="goalClose">Annullér</button>
+        <button type="button" class="pill-btn" id="goalClose">Luk</button>
       </div>
       <div class="g-form" id="goalBody"></div>
       <p class="hint" id="goalMsg"></p>
       <div class="settings-actions">
         <button type="button" class="pill-btn ed-del" id="goalDelete" hidden>Slet mål</button>
-        <button type="button" class="add-btn wide" id="goalSave" style="margin-left:auto">Gem</button>
+        <button type="button" class="add-btn wide" id="goalSave" style="margin-left:auto">Tilføj</button>
       </div>
     </div>
   </dialog>
@@ -365,8 +365,7 @@
       <p>Antal <b id="qtyName"></b></p>
       <div class="add-qty qty-big" id="qtyStep"><button type="button" class="qty-btn" data-d="-1" aria-label="Færre">−</button><b id="qtyVal">1</b><button type="button" class="qty-btn" data-d="1" aria-label="Flere">＋</button></div>
       <div class="settings-actions">
-        <button type="button" class="pill-btn" id="qtyCancel">Annullér</button>
-        <button type="button" class="add-btn wide" id="qtyOk">Gem</button>
+        <button type="button" class="add-btn wide" id="qtyOk" style="margin-left:auto">Luk</button>
       </div>
     </div>
   </dialog>
@@ -599,6 +598,7 @@
   <script src="app.js"></script>
   <script src="robot.js"></script>
   <script src="passkey.js"></script>
+  <script src="bronimo-sheet.js"></script>
   <script src="auth.js"></script>
   <script src="calendar.js"></script>
   <script src="shopping.js"></script>

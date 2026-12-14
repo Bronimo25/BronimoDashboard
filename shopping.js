@@ -156,16 +156,24 @@
     $('#qtyDialog').showModal();
   }
   $('#qtyStep').addEventListener('click', (e) => { const b = e.target.closest('.qty-btn'); if (b) setEditQty(qtyN + Number(b.dataset.d)); });
-  $('#qtyCancel').addEventListener('click', () => $('#qtyDialog').close());
+  // Luk = gem (fælles regel): Luk, Esc og tryk udenfor gemmer antallet. Bagefter "Gemt ✓ Fortryd".
+  const qtyDlg = $('#qtyDialog');
+  qtyDlg.addEventListener('cancel', (e) => { e.preventDefault(); $('#qtyOk').click(); });
+  qtyDlg.addEventListener('click', (e) => { if (e.target === qtyDlg) $('#qtyOk').click(); });
   $('#qtyOk').addEventListener('click', async () => {
-    $('#qtyDialog').close();
+    if (!qtyDlg.open) return;
+    qtyDlg.close();
     const it = qtyEdit; if (!it) return;
     const qty = qtyN > 1 ? String(qtyN) : '';
     // Uændret, eller fx "500 g" som ikke blev rørt: lad det stå
     if (qty === (it.qty || '') || qtyN === qtyNum(it.qty)) return;
     const old = it.qty; it.qty = qty; recent.set(it.id, Date.now()); render();
     const { error } = await sb().from('shopping_items').update({ qty }).eq('id', it.id);
-    if (error) { it.qty = old; render(); alertRow('Kunne ikke rette antallet.'); }
+    if (error) { it.qty = old; render(); alertRow('Kunne ikke rette antallet.'); return; }
+    if (window.BronimoSheet) BronimoSheet.saved(async () => {
+      it.qty = old; render();
+      const r = await sb().from('shopping_items').update({ qty: old }).eq('id', it.id); if (r.error) throw r.error;
+    });
   });
 
   // Et træk/scroll med fingeren må aldrig tælle som et tryk: flyttede fingeren sig mere end 10 px,

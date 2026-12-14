@@ -476,11 +476,17 @@
 
   /* ---------- Mål-dialog ---------- */
   let edit = null; // kladde af målet der redigeres
+  let origGoal = null; // målet som det var, da dialogen blev åbnet (til Fortryd)
   const exerciseNames = () => [...new Set([...(W.exercises || []), ...W.sets.map((s) => s.exercise).filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'da'));
   function openGoal(g, personId) {
     const pid = g ? g.person_id : personId ?? null;
     edit = g ? { ...g } : { id: null, person_id: pid, kind: pid ? 'sessions' : 'sessions', period: pid ? 'week' : 'year', target: pid ? 3 : 200, start_date: dstr(new Date()), deadline: null, exercise: null, distance_km: null, start_value: null, is_main: pid ? !goalsOf(pid).length : false };
     edit.auto = !g; // startværdien følger den nuværende værdi, indtil man retter den
+    origGoal = g ? { ...g } : null;
+    // Luk = gem (fælles regel): et eksisterende mål gemmes, når dialogen lukkes. Et nyt mål kræver "Tilføj".
+    $('#goalSave').textContent = g ? 'Luk' : 'Tilføj';
+    $('#goalSave').hidden = false;
+    $('#goalClose').textContent = g ? 'Luk' : 'Annullér';
     $('#goalMsg').textContent = '';
     renderGoal(); $('#goalDialog').showModal();
   }
@@ -547,11 +553,27 @@
       others.forEach((x) => { x.is_main = false; });
       if (others.length) await sb().from('goals').update({ is_main: false }).in('id', others.map((x) => x.id));
     }
+    const before = origGoal;
+    if (before && Object.keys(row).every((key) => String(before[key] ?? '') === String(row[key] ?? ''))) { $('#goalDialog').close(); return; }
     const res = g.id ? await sb().from('goals').update(row).eq('id', g.id).select().single() : await sb().from('goals').insert(row).select().single();
     if (res.error) { $('#goalMsg').textContent = `Kunne ikke gemme: ${res.error.message}`; return; }
     goals = goals.filter((x) => x.id !== res.data.id).concat(res.data);
     if (g.person_id) { sel = g.person_id; localStorage.setItem('bronimo.goalsPerson', sel); }
     $('#goalDialog').close(); render(); if ($('#goalsEdit').open) renderEditor();
+    if (window.BronimoSheet) {
+      const id = res.data.id;
+      BronimoSheet.saved(async () => {
+        if (before) {
+          const back = {}; Object.keys(row).forEach((key) => { back[key] = before[key] ?? null; });
+          const r2 = await sb().from('goals').update(back).eq('id', id).select().single(); if (r2.error) throw r2.error;
+          goals = goals.filter((x) => x.id !== id).concat(r2.data);
+        } else {
+          const r2 = await sb().from('goals').delete().eq('id', id); if (r2.error) throw r2.error;
+          goals = goals.filter((x) => x.id !== id);
+        }
+        render(); if ($('#goalsEdit').open) renderEditor();
+      }, before ? 'Gemt ✓' : 'Tilføjet ✓');
+    }
   });
   $('#goalDelete').addEventListener('click', async () => {
     if (!edit.id || !(await ask('Slet målet?', 'Slet'))) return;
@@ -559,7 +581,11 @@
     if (error) { $('#goalMsg').textContent = `Kunne ikke slette: ${error.message}`; return; }
     goals = goals.filter((x) => x.id !== edit.id); $('#goalDialog').close(); render(); if ($('#goalsEdit').open) renderEditor();
   });
-  $('#goalClose').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); $('#goalDialog').close(); });
+  // Luk, Esc og tryk udenfor: et eksisterende mål gemmes (luk = gem), et nyt kasseres
+  const closeGoal = () => { if (document.activeElement) document.activeElement.blur(); if (edit && edit.id) $('#goalSave').click(); else $('#goalDialog').close(); };
+  $('#goalClose').addEventListener('click', closeGoal);
+  $('#goalDialog').addEventListener('cancel', (e) => { e.preventDefault(); closeGoal(); });
+  $('#goalDialog').addEventListener('click', (e) => { if (e.target === $('#goalDialog')) closeGoal(); });
 
   /* ---------- ✏️ Rediger: personer og mål ---------- */
   function ask(text, okLabel) {
