@@ -11,6 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script>try{var s=localStorage.getItem("bronimo.scale");if(s)document.documentElement.style.setProperty("--scale",s/100)}catch(e){}</script>
   <script src="bronimo-settings.js" data-default-theme="light"></script>
@@ -28,8 +29,9 @@
     </form>
   </div>
   <header class="topbar">
-    <div class="clock">
-      <div id="time" class="time">--:--</div>
+    <div class="dayhead">
+      <div id="greet" class="greet"></div>
+      <div id="weekday" class="weekday"></div>
       <div id="date" class="date"></div>
     </div>
     <nav class="tabs" id="tabs">
@@ -41,6 +43,7 @@
       <button class="tab" data-tab="goals">🎯 Goals</button>
       <button class="tab" data-tab="mad">🍽️ Mad</button>
     </nav>
+    <div class="clock" id="clock"><div id="time" class="time">--:--</div></div>
     <div class="home-quick" id="homeQuick">
       <div class="robot-quick" id="robotQuick" hidden></div>
       <div class="lights-quick" id="lightsQuick" hidden></div>
@@ -106,7 +109,7 @@
     <!-- ☑️ Todo (todo.js): åbne opgaver fra todo.bronimo.dk + månedens årshjul -->
     <section class="card card-todo" id="todoCard" aria-labelledby="h-todo">
       <div class="card-head">
-        <h2 id="h-todo">☑️ Todo</h2>
+        <h2 id="h-todo">📋 Todo</h2>
         <span class="card-status" data-status="todo"></span>
         <button type="button" class="pill-btn td-add" id="todoAdd" aria-label="Ny opgave">＋</button>
       </div>
@@ -347,7 +350,7 @@
   <dialog id="todoDialog" class="settings td-dialog">
     <div class="settings-inner">
       <div class="card-head">
-        <h2 id="todoDlgTitle">☑️ Ny opgave</h2>
+        <h2 id="todoDlgTitle">📋 Ny opgave</h2>
         <button type="button" class="pill-btn" id="todoClose">Luk</button>
       </div>
       <input type="text" id="todoText" placeholder="Hvad skal gøres?" autocomplete="off">

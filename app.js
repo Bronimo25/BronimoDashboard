@@ -9,11 +9,34 @@
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 
   /* ---------- Ur og dato ---------- */
+  // Stor ugedag i serif øverst til venstre (hilsen + ugedag + dato), uret midt i toppen (Runes ønske 14. dec).
+  const greeting = (h) => (h < 5 ? 'God nat' : h < 10 ? 'God morgen' : h < 12 ? 'God formiddag' : h < 18 ? 'God eftermiddag' : 'God aften');
   function tick() {
     const now = new Date();
     $('#time').textContent = now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
-    $('#date').textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }));
+    const wd = $('#weekday');
+    if (!wd) { // ældre index.html i cache
+      $('#date').textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }));
+      return;
+    }
+    $('#greet').textContent = greeting(now.getHours());
+    wd.textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long' }));
+    $('#date').textContent = now.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+    placeClock();
   }
+  // Uret står midt på skærmen. Er der ikke plads mellem fanerne og knapperne til højre, står det i rækken i stedet.
+  function placeClock() {
+    const clock = $('#clock');
+    if (!clock || !clock.closest('.topbar')) return;
+    clock.classList.remove('inline');
+    if (window.matchMedia('(max-width: 768px)').matches) return;
+    const c = clock.getBoundingClientRect();
+    const tabs = $('#tabs').getBoundingClientRect();
+    const right = [...document.querySelectorAll('.topbar > .home-quick, .topbar > .waste, .topbar > .topbar-right')]
+      .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).reduce((m, r) => Math.min(m, r.left), Infinity);
+    if (tabs.right + 16 > c.left || c.right + 16 > right) clock.classList.add('inline');
+  }
+  window.addEventListener('resize', placeClock);
   tick();
   setInterval(tick, 1000);
 
