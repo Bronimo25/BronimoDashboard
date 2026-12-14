@@ -2456,3 +2456,4 @@ body { background:
   .mc-meal { display: none; }
   .mc-nav b { min-width: 0; font-size: 1.1rem; }
 }
+.mc-side > * { flex: none; }
