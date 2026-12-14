@@ -4,7 +4,6 @@
 // Kun brugere i allowed_users (samme login som dashboardet) får svar.
 //
 //   GET  ?days=8                 -> { events, errors, calendars }
-//   GET  ?start=2026-12-14&days=42 -> samme, fra en bestemt dato (Planlæg-fanen; op til 400 dage)
 //   GET  ?action=status          -> { configured, appleId, calendars }
 //   POST { action:'save', appleId, password }  -> tester login og gemmer
 //   POST { action:'clear' }      -> sletter oplysningerne
@@ -25,10 +24,7 @@ import { calName, fetchIcs, loadFeeds, nextColor, normalizeUrl, publicFeed, save
 
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
 const CACHE_MS = 5 * 60 * 1000;
-// Svar caches pr. periode (Hjem og Planlæg spørger om forskellige perioder)
-const caches = new Map<string, { at: number; body: string }>();
-let cache: { at: number; key: string; body: string } | null = null; // null = ryd alle
-
+let cache: { at: number; key: string; body: string } | null = null;
 let client: { id: string; dav: CalDav } | null = null;
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -162,16 +158,11 @@ Deno.serve(async (req) => {
     }
     if (!creds && !active.length) return reply({ configured: false, events: [], errors: [] });
 
-    // start=YYYY-MM-DD (valgfri): Planlæg-fanen bladrer i uger/måneder og ser fridage et år frem
-    const startP = url.searchParams.get('start') || '';
-    const start = /^\d{4}-\d{2}-\d{2}$/.test(startP) ? new Date(`${startP}T00:00:00Z`) : null;
-    const days = Math.min(start ? 400 : 31, Math.max(1, Number(url.searchParams.get('days')) || 14));
-    const from = start && !isNaN(start.getTime()) ? start : new Date(); from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - 1);
+    const days = Math.min(31, Math.max(1, Number(url.searchParams.get('days')) || 14));
+    const from = new Date(); from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - 1);
     const to = new Date(from.getTime() + (days + 2) * 86400000);
     const key = `${days}:${from.toISOString().slice(0, 10)}`;
-    if (!cache) caches.clear();
-    const hit = caches.get(key);
-    if (hit && Date.now() - hit.at < CACHE_MS) return new Response(hit.body, { headers });
+    if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return new Response(cache.body, { headers });
 
     const events: CalEvent[] = [];
     const errors: string[] = [];
@@ -202,11 +193,7 @@ Deno.serve(async (req) => {
     await Promise.all([icloud(), ...subscriptions]);
     events.sort((a, b) => a.start.localeCompare(b.start));
     const body = JSON.stringify({ configured: true, events, errors, calendars: [...cals.map((c) => ({ name: c.name, color: c.color })), ...feedCals] });
-    if (!errors.length) {
-      cache = { at: Date.now(), key, body };
-      caches.set(key, { at: Date.now(), body });
-      if (caches.size > 8) caches.delete(caches.keys().next().value!);
-    }
+    if (!errors.length) cache = { at: Date.now(), key, body };
     return new Response(body, { headers });
   } catch (e) {
     client = null;

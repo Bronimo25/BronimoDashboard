@@ -1,5 +1,5 @@
 // 🗓️ Planlæg: Rune og Lærke side om side (uge/måned), hvem har bilen, og fri/ferie.
-// Aftaler hentes fra Supabase-funktionen "kalender" (iCloud + Outlook-links) med ?start=&days=.
+// Aftaler hentes fra Supabase-funktionen "kalender" (iCloud + Outlook-links) med ?from=&days= (højst 42 dage pr. kald).
 // Bil, fast bil pr. ugedag, egne fridage og hvem-ejer-hvilken-kalender ligger i plan_car, plan_car_weekly,
 // plan_free og plan_settings (migration 20261214210000_planlaeg.sql). Live på alle skærme via Realtime.
 // Bil-linjen vises også øverst i Familiens kalender på Hjem (#carLine).
@@ -68,13 +68,13 @@
     const key = `${iso(from)}:${days}`;
     const hit = ranges.get(key);
     if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit;
-    const { data, error } = await sb().functions.invoke(`kalender?start=${iso(from)}&days=${days}`, { method: 'GET' });
+    const { data, error } = await sb().functions.invoke(`kalender?from=${iso(from)}&days=${days}`, { method: 'GET' });
     if (error) throw new Error('Kalenderen svarer ikke');
     if (!data.configured) throw new Error('Kalenderen er ikke sat op endnu (⚙️ på Hjem).');
     const r = { at: Date.now(), from, to: addDays(from, days), events: (data.events || []).map(parse) };
     if (data.calendars) calendars = data.calendars;
     ranges.set(key, r);
-    if (ranges.size > 6) ranges.delete(ranges.keys().next().value);
+    if (ranges.size > 10) ranges.delete(ranges.keys().next().value);
     return r;
   }
   // Alle hentede aftaler, uden dubletter (samme aftale kan ligge i flere perioder)
@@ -174,13 +174,12 @@
     return { from: monday(first), days: 42 };
   }
   async function loadEvents() {
+    // Funktionen giver højst 42 dage pr. kald: de næste ca. 4 måneder i 3 bidder (fri/ferie og bil på Hjem) + den viste uge/måned
     const t = today0();
-    const year = { from: addDays(t, -1), days: 366 };
     const v = viewRange();
+    const AHEAD = [0, 42, 84].map((o) => addDays(t, o));
     try {
-      await fetchRange(year.from, year.days);
-      const yEnd = addDays(year.from, year.days);
-      if (v.from < year.from || addDays(v.from, v.days) > yEnd) await fetchRange(v.from, v.days);
+      await Promise.all([fetchRange(v.from, v.days), ...AHEAD.map((d) => fetchRange(d, 42))]);
       status = '';
       window.Dash.cardStatus('plan', 'ok');
     } catch (e) {
@@ -409,7 +408,7 @@
       const em = p.person === KIDS.name ? '🎒' : p.kind === 'ferie' ? '🌴' : '😎';
       const wdN = p.person !== KIDS.name && p.b > p.a ? ` · ${workdays(p.a, p.b)} arbejdsdage` : '';
       return `<button type="button" class="ff"${p.id ? ` data-free="${esc(p.id)}"` : ''}><span class="em">${em}</span><div class="tx"><div class="ti">${p.person === KIDS.name ? '' : `${esc(p.person)}: `}${esc(p.title)}</div><div class="dt">${esc(rangeTxt(p.a, p.b))}${wdN}</div></div><span class="src">${esc(p.src)}</span>${dot(p.person)}</button>`;
-    }).join('') : '<div class="cal-empty">Ingen fri eller ferie de næste 12 måneder. Tryk ＋ Tilføj.</div>';
+    }).join('') : '<div class="cal-empty">Ingen fri eller ferie fundet. Tryk ＋ Tilføj.</div>';
     // De næste 12 måneder på én gang
     const m0 = new Date(t.getFullYear(), t.getMonth(), 1);
     const lanes = [...people.map((p) => p.name), KIDS.name];
@@ -429,7 +428,7 @@
         h += `<div class="ln">${segs}</div>`;
       }
     }
-    h += '</div><p class="ff-hint">Fri og ferie findes i jeres kalendere (aftaler der hedder fx Ferie, Fri eller Afspadsering) og i skolens kalender. Resten tilføjes med ＋. Tryk ⚙️ for at vælge, hvilke kalendere der er hvis.</p>';
+    h += '</div><p class="ff-hint">Fri og ferie findes i jeres kalendere de næste 4 måneder (aftaler der hedder fx Ferie, Fri eller Afspadsering) og i skolens kalender. Ferie længere ude tilføjes med ＋. Tryk ⚙️ for at vælge, hvilke kalendere der er hvis.</p>';
     el.innerHTML = h;
   }
 
