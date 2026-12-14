@@ -34,12 +34,13 @@
     </div>
     <nav class="tabs" id="tabs">
       <button class="tab active" data-tab="hjem">🏠 Hjem</button>
-      <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
-      <button class="tab" data-tab="smarthome">💡 Smarthome</button>
-      <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
-      <button class="tab" data-tab="protect">📹 Protect</button>
-      <button class="tab" data-tab="goals">🎯 Goals</button>
       <button class="tab" data-tab="mad">🍽️ Mad</button>
+      <button class="tab" data-tab="planlaeg">🗓️ Planlæg</button>
+      <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
+      <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
+      <button class="tab" data-tab="goals">🎯 Goals</button>
+      <button class="tab" data-tab="smarthome">💡 Smarthome</button>
+      <button class="tab" data-tab="protect">📹 Protect</button>
     </nav>
     <div class="home-quick" id="homeQuick">
       <div class="robot-quick" id="robotQuick" hidden></div>
@@ -89,8 +90,30 @@
           <button class="seg-btn" data-view="week">Uge</button>
         </div>
       </div>
+      <div class="carline" id="carLine" hidden></div>
       <div class="card-body" id="calendar"></div>
       <div class="placeholder-note" id="calNote"></div>
+    </section>
+
+    <!-- 🗓️ Planlæg (planlaeg.js): Rune og Lærke side om side, bil pr. dag, fri og ferie -->
+    <section class="card card-plan p-only" id="planCard" aria-labelledby="h-plan">
+      <div class="card-head pl-head">
+        <h2 id="h-plan">🗓️ Planlæg</h2>
+        <span class="card-status" data-status="plan"></span>
+        <div class="pl-nav"><button type="button" class="pill-btn" id="planPrev" aria-label="Forrige">‹</button><b id="planLabel"></b><button type="button" class="pill-btn" id="planNext" aria-label="Næste">›</button><button type="button" class="pill-btn" id="planToday">I dag</button></div>
+        <div class="pl-legend" id="planLegend"></div>
+        <div class="seg"><button type="button" class="seg-btn" data-pview="week">Uge</button><button type="button" class="seg-btn" data-pview="month">Måned</button></div>
+        <button type="button" class="pill-btn" id="planSetBtn" aria-label="Hvem er hvem">⚙️</button>
+      </div>
+      <div class="card-body pl-body" id="planBody"></div>
+      <div class="pl-alerts" id="planAlerts"></div>
+    </section>
+    <section class="card card-free p-only" id="freeCard" aria-labelledby="h-free">
+      <div class="card-head">
+        <h2 id="h-free">🏖️ Fri og ferie</h2>
+        <button type="button" class="add-open" id="freeAdd">＋ Tilføj</button>
+      </div>
+      <div class="card-body" id="freeBody"></div>
     </section>
 
 
@@ -360,6 +383,48 @@
     </div>
   </dialog>
 
+  <dialog id="carDialog" class="settings car-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2 id="carTitle">🚗 Hvem har bilen?</h2>
+        <button type="button" class="pill-btn" id="carClose">Luk</button>
+      </div>
+      <div class="car-opts" id="carOpts"></div>
+      <div class="car-warn" id="carWarn" hidden></div>
+      <label class="car-row"><span id="carWeeklyLbl">Samme hver uge</span><input type="checkbox" id="carWeekly"></label>
+      <p class="hint">Luk eller træk ned for at gemme.</p>
+    </div>
+  </dialog>
+
+  <dialog id="freeDialog" class="settings td-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2 id="freeDlgTitle">🏖️ Tilføj fri eller ferie</h2>
+        <button type="button" class="pill-btn" id="freeClose">Luk</button>
+      </div>
+      <div class="td-lbl">Hvem</div><div class="chips wrap" id="freeWho"></div>
+      <div class="td-lbl">Hvad</div><div class="chips wrap" id="freeKind"></div>
+      <input type="text" id="freeTitle" placeholder="Navn, fx Sommerferie (valgfrit)" autocomplete="off">
+      <div class="free-dates"><label>Fra<input type="date" id="freeFrom"></label><label>Til og med<input type="date" id="freeTo"></label></div>
+      <p class="hint" id="freeMsg"></p>
+      <div class="settings-actions">
+        <button type="button" class="pill-btn ed-del" id="freeDel" hidden>Slet</button>
+        <button type="button" class="add-btn wide" id="freeSave" style="margin-left:auto">Tilføj</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="planSettings" class="settings td-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2>⚙️ Hvem er hvem</h2>
+        <button type="button" class="pill-btn" id="planSetClose">Luk</button>
+      </div>
+      <p class="hint">Vælg hvilke kalendere der er Runes og Lærkes. De bruges i Planlæg til arbejdstider, fridage og bil-konflikter.</p>
+      <div id="planSetBody"></div>
+    </div>
+  </dialog>
+
   <dialog id="qtyDialog" class="settings confirm qty-dialog">
     <div class="settings-inner">
       <p>Antal <b id="qtyName"></b></p>
@@ -620,6 +685,7 @@
   <script src="chores.js"></script>
   <script src="aarshjul.js"></script>
   <script src="todo.js"></script>
+  <script src="planlaeg.js"></script>
   <script src="skole.js"></script>
   <script src="protect.js"></script>
   <script src="goals.js"></script>
