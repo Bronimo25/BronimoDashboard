@@ -585,6 +585,11 @@ body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .swatch { width: calc(34px * var(--scale)); height: calc(34px * var(--scale)); border-radius: 50%; background: var(--c); }
 .swatch.on { outline: 3px solid var(--text); outline-offset: 2px; }
 .ed-del { color: var(--red); }
+.feed-list { display: flex; flex-direction: column; gap: 8px; }
+.feed-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 14px; background: var(--card-2); }
+.feed-row .feed-name { flex: 1; min-width: 0; font-weight: 600; }
+.feed-row .feed-host { display: block; font-weight: 400; font-size: .9rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed-row.off .feed-name { color: var(--muted); }
 .confirm { width: min(640px, 90vw); }
 .confirm p { font-size: 1.3rem; margin: 0; }
 .confirm .settings-actions { justify-content: flex-end; }
