@@ -171,7 +171,9 @@
     $('#todoDlgTitle').textContent = edit.aar ? '📆 Årshjulsopgave' : edit.id ? '✏️ Ret opgave' : '☑️ Ny opgave';
     $('#todoText').value = edit.title; $('#todoText').disabled = !!edit.aar;
     $('#todoDel').hidden = !edit.id; $('#todoDel').textContent = 'Slet'; delete $('#todoDel').dataset.sure;
-    $('#todoSave').textContent = edit.id || edit.aar ? 'Gem' : 'Tilføj';
+    // Luk = gem (fælles regel): en eksisterende opgave gemmes, når dialogen lukkes. En ny kræver "Tilføj" (eller Enter).
+    $('#todoSave').hidden = !!(edit.id || edit.aar);
+    edit.orig = edit.aar ? { assignee: edit.assignee } : edit.id ? { title: edit.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id } : null;
     drawEditor(); $('#todoMsg').textContent = '';
     dlg.showModal();
     if (!edit.id && !edit.aar) setTimeout(() => $('#todoText').focus(), 50);
@@ -202,13 +204,19 @@
   });
   async function save() {
     const title = $('#todoText').value.trim();
-    let r;
+    const orig = edit.orig;
+    let r, undo = null;
     if (edit.aar) {
+      if (orig && orig.assignee === edit.assignee) { dlg.close(); return; }
+      const aid = edit.aar;
+      undo = async () => { const t = aarTasks.find((x) => x.id === aid); if (t) t.assignee = orig.assignee; const u = await sb().from('aarshjul_tasks').update({ assignee: orig.assignee }).eq('id', aid); if (u.error) throw u.error; load(); };
       const t = aarTasks.find((x) => x.id === edit.aar); if (t) t.assignee = edit.assignee;
       r = await sb().from('aarshjul_tasks').update({ assignee: edit.assignee }).eq('id', edit.aar);
     } else {
-      if (!title) { $('#todoText').focus(); return; }
-      const row = { title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id };
+      if (!title && !edit.id) { dlg.close(); return; } // tomt ark tilføjer ingenting
+      const row = { title: title || orig.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id };
+      if (orig && Object.keys(row).every((k) => (row[k] ?? null) === (orig[k] ?? null))) { dlg.close(); return; }
+      if (orig) { const iid = edit.id; undo = async () => { const u = await sb().from('todo_items').update({ ...orig, updated_at: new Date().toISOString() }).eq('id', iid); if (u.error) throw u.error; load(); }; }
       localStorage.setItem('bronimo.todo.list', edit.list_id);
       if (edit.id) r = await sb().from('todo_items').update({ ...row, updated_at: new Date().toISOString() }).eq('id', edit.id);
       else {
@@ -219,10 +227,15 @@
     if (r.error) { $('#todoMsg').textContent = `Kunne ikke gemme: ${r.error.message}`; return; }
     if (document.activeElement) document.activeElement.blur();
     dlg.close(); load();
+    if (undo && window.BronimoSheet) BronimoSheet.saved(undo);
   }
   $('#todoSave').addEventListener('click', save);
   $('#todoText').addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
-  $('#todoClose').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); dlg.close(); });
+  // Luk, Esc og tryk udenfor gemmer (luk = gem). En ny opgave uden tekst kasseres.
+  const closeTodo = () => { if (document.activeElement) document.activeElement.blur(); if (edit && (edit.id || edit.aar || $('#todoText').value.trim())) save(); else dlg.close(); };
+  $('#todoClose').addEventListener('click', closeTodo);
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeTodo(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) closeTodo(); });
   $('#todoDel').addEventListener('click', async (e) => {
     const b = e.currentTarget;
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tryk igen for at slette'; return; }
