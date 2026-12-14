@@ -2412,3 +2412,5 @@ body { background:
 .icon-btn { box-shadow: var(--shadow-soft); }
 .wx-icon .wxi, .weather-icon .wxi { width: 1.3em; height: 1.3em; margin: -.1em 0; }
 .wx-day .wxi { width: 1.55em; height: 1.55em; margin: -.3em auto; }
+.wxi.wxi-sm { display: inline-block; width: 1.45em; height: 1.45em; margin: -.3em .1em -.3em 0; vertical-align: middle; }
+.wx-meta > span, .wxd-x { display: inline-flex; align-items: center; gap: .15em; }

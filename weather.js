@@ -34,6 +34,15 @@
     snow: CLOUD('wxCloud', 'translate(0 -6)') + [[22, 54], [32, 58], [42, 54]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#ffffff" stroke="#8fbbe8" stroke-width="1.5"/>`).join(''),
     thunder: CLOUD('wxCloudDark', 'translate(0 -6)') + '<path d="M33 44 L24 56 H31 L28 64 L40 50 H33 L36 44Z" fill="#ffc52e" stroke="#f0a400" stroke-width="1" stroke-linejoin="round"/>',
   };
+  const HALFSUN = '<circle cx="32" cy="52" r="26" fill="url(#wxGlow)"/><path d="M14 52A18 18 0 0 1 50 52Z" fill="url(#wxSun)"/><line x1="5" y1="55" x2="59" y2="55" stroke="#a9b5c7" stroke-width="4.5" stroke-linecap="round"/>';
+  const ARROW = (up) => `<g stroke="#e8890c" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"><line x1="32" y1="4" x2="32" y2="26"/><polyline points="${up ? '23,13 32,4 41,13' : '23,17 32,26 41,17'}"/></g>`;
+  Object.assign(ICONS, {
+    sunrise: HALFSUN + ARROW(true),
+    sunset: HALFSUN + ARROW(false),
+    wind: '<g fill="none" stroke="#8fa3bf" stroke-width="3.6" stroke-linecap="round"><path d="M8 26H38a7 7 0 1 0-7-7"/><path d="M8 36H48a7 7 0 1 1-7 7"/><path d="M8 46H26"/></g>',
+    drop: '<path d="M32 8C32 8 16 28 16 39a16 16 0 0 0 32 0C48 28 32 8 32 8Z" fill="url(#wxDrop)" filter="url(#wxShadow)"/><ellipse cx="25" cy="38" rx="3" ry="6" fill="#ffffff" opacity=".45"/>',
+  });
+  const mi = (k) => `<svg class="wxi wxi-sm" viewBox="0 0 64 64" aria-hidden="true">${ICONS[k]}</svg>`;
   const svg = (k) => `<svg class="wxi" viewBox="0 0 64 64" aria-hidden="true">${ICONS[k]}</svg>`;
 
   // WMO-vejrkoder -> ikon og tekst
@@ -135,9 +144,9 @@
     }).join('');
     const feels = cur.apparent_temperature != null ? ` · Føles som ${deg(cur.apparent_temperature)}` : '';
     const meta = [
-      cur.wind_speed_10m != null ? `💨 ${Math.round(cur.wind_speed_10m)} m/s` : '',
-      cur.relative_humidity_2m != null ? `💧 ${Math.round(cur.relative_humidity_2m)} %` : '',
-      d.sunrise ? `🌅 ${hm(d.sunrise[0])}` : '', d.sunset ? `🌇 ${hm(d.sunset[0])}` : '',
+      cur.wind_speed_10m != null ? `${mi('wind')} ${Math.round(cur.wind_speed_10m)} m/s` : '',
+      cur.relative_humidity_2m != null ? `${mi('drop')} ${Math.round(cur.relative_humidity_2m)} %` : '',
+      d.sunrise ? `${mi('sunrise')} ${hm(d.sunrise[0])}` : '', d.sunset ? `${mi('sunset')} ${hm(d.sunset[0])}` : '',
     ].filter(Boolean).map((x) => `<span>${x}</span>`).join('') + (rainHint(h, cur) ? `<span class="wx-rainhint">${esc(rainHint(h, cur))}</span>` : '');
     el.innerHTML = `<div class="wx-left">
         <div class="wx-main"><span class="wx-icon">${icon}</span><div>
@@ -259,15 +268,15 @@
       const dot = k === 0 && cur.temperature_2m != null ? `<em style="left:${pos(cur.temperature_2m)}%"></em>` : '';
       return `<div class="wx-day wxd-day${k === 0 ? ' today' : ''}"><span class="wx-day-name">${esc(name)}</span><span class="wd-icon">${ic}</span><span class="wxd-text">${esc(tx)}</span><span class="wd-rain">${rain}</span>
         <span class="wx-lo">${deg(mn)}</span><span class="wx-bar"><i style="left:${pos(mn)}%;right:${100 - pos(mx)}%;background:linear-gradient(90deg,${tColor(mn)},${tColor(mx)})"></i>${dot}</span><span class="wx-hi">${deg(mx)}</span>
-        <span class="wxd-x">💨 ${Math.round(d.wind_speed_10m_max[k])} m/s</span><span class="wxd-x">🌅 ${hm(d.sunrise[k])} · 🌇 ${hm(d.sunset[k])}</span></div>`;
+        <span class="wxd-x">${mi('wind')} ${Math.round(d.wind_speed_10m_max[k])} m/s</span><span class="wxd-x">${mi('sunrise')} ${hm(d.sunrise[k])} ${mi('sunset')} ${hm(d.sunset[k])}</span></div>`;
     }).join('');
     const [icon, text] = wmo(cur.weather_code, cur.is_day !== 0);
     const feels = cur.apparent_temperature != null ? ` · Føles som ${deg(cur.apparent_temperature)}` : '';
     const meta = [
-      cur.wind_speed_10m != null ? `💨 ${Math.round(cur.wind_speed_10m)} m/s` : '',
-      cur.relative_humidity_2m != null ? `💧 ${Math.round(cur.relative_humidity_2m)} %` : '',
-      `☔ ${mm(d.precipitation_sum[0])} mm i dag`,
-      `🌅 ${hm(d.sunrise[0])}`, `🌇 ${hm(d.sunset[0])}`,
+      cur.wind_speed_10m != null ? `${mi('wind')} ${Math.round(cur.wind_speed_10m)} m/s` : '',
+      cur.relative_humidity_2m != null ? `${mi('drop')} ${Math.round(cur.relative_humidity_2m)} %` : '',
+      `${mi('drop')} ${mm(d.precipitation_sum[0])} mm i dag`,
+      `${mi('sunrise')} ${hm(d.sunrise[0])}`, `${mi('sunset')} ${hm(d.sunset[0])}`,
     ].filter(Boolean).map((x) => `<span>${x}</span>`).join('');
     window.Dash.detail(title, `<div class="wxd">
       <div class="wxd-top"><div class="wx-main"><span class="wx-icon">${icon}</span><div class="wx-temp">${deg(ct)}</div>
