@@ -29,6 +29,8 @@
   let carDays = new Map(); // 'YYYY-MM-DD' -> driver
   let carWeekly = new Map(); // 1..7 -> driver
   let free = []; // rækker fra plan_free
+  let places = new Map(); // 'YYYY-MM-DD|Navn' -> 'kontor' | 'hjemme' | 'fri' | 'ingen'
+  let placesWeekly = new Map(); // '1|Navn' -> sted (1 = mandag)
   let view = localStorage.getItem(VIEW_KEY) === 'month' ? 'month' : 'week';
   let anchor = today0(); // dagen der vises omkring
   let status = 'Henter…'; let dbError = '';
@@ -131,11 +133,26 @@
     const cals = calsOf(name);
     return allEvents().filter((e) => e.allDay && cals.includes(e.calendar) && !isFreeEv(e) && onDay(e, d));
   }
-  function freeOn(name, d, periods) { return periods.find((p) => p.person === name && p.a <= d && p.b >= d); }
+  // Kontor/Hjemme/Fri trykket ind på dashboardet (en dag vinder over den faste ugedag)
+  const PLACES = { kontor: { em: '🏢', txt: 'Kontor' }, hjemme: { em: '🏠', txt: 'Hjemme' }, fri: { em: '😎', txt: 'Fri' } };
+  function placeOn(name, d) {
+    const k = `${iso(d)}|${name}`;
+    if (places.has(k)) { const v = places.get(k); return { v: v === 'ingen' ? null : v, fixed: false, set: true }; }
+    const w = placesWeekly.get(`${wd(d) + 1}|${name}`);
+    return { v: w || null, fixed: !!w };
+  }
+  function freeOn(name, d, periods) {
+    const f = periods.find((p) => p.person === name && p.a <= d && p.b >= d); if (f) return f;
+    if (placeOn(name, d).v === 'fri') return { person: name, kind: 'fri', title: 'Fri', a: d, b: d, src: 'Planlæg' };
+    return null;
+  }
   // 'ferie' | 'fri' | 'busy' | 'weekend' | 'none'
   function dayState(name, d, periods) {
     const f = freeOn(name, d, periods); if (f) return { st: f.kind, f };
     const w0 = new Date(d); w0.setHours(WORK0); const w1 = new Date(d); w1.setHours(WORK1);
+    const pl = placeOn(name, d).v;
+    if (pl === 'hjemme') return { st: 'home' };
+    if (pl === 'kontor') return { st: 'busy' };
     const work = timedOf(name, d).filter((e) => e.s < w1 && e.e > w0);
     if (work.length) return { st: work.every(atHome) ? 'home' : 'busy' };
     return { st: wd(d) >= 5 ? 'weekend' : 'none' };
@@ -157,8 +174,19 @@
     const [p1, p2] = people;
     const place = (e) => (e.location || '').trim();
     const away = (e) => place(e) && !ONLINE_RE.test(place(e));
+    // Hjemme = ingen af dagens aftaler kræver bil; Kontor = afsted 08–16, også uden aftaler i kalenderen
+    const goes = (name) => {
+      const pl = placeOn(name, d).v;
+      if (pl === 'hjemme' || pl === 'fri') return [];
+      const evs = timedOf(name, d).slice();
+      if (pl === 'kontor') {
+        const s0 = new Date(d); s0.setHours(WORK0); const s1 = new Date(d); s1.setHours(WORK1);
+        if (!evs.some((e) => away(e) && e.s < s1 && e.e > s0)) evs.push({ title: 'Kontor', location: 'Kontoret', s: s0, e: s1, virtual: true });
+      }
+      return evs;
+    };
     const out = [];
-    for (const a of timedOf(p1.name, d)) for (const b of timedOf(p2.name, d)) {
+    for (const a of goes(p1.name)) for (const b of goes(p2.name)) {
       if (!(a.s < b.e && b.s < a.e) || !away(a) || !away(b)) continue;
       if (place(a).toLowerCase() === place(b).toLowerCase()) continue;
       out.push({ a, b, s: a.s > b.s ? a.s : b.s, e: a.e < b.e ? a.e : b.e });
@@ -209,6 +237,15 @@
       free = f.data || [];
       settings = (s.data && s.data.data) || {};
       dbError = '';
+      // Kontor/Hjemme/Fri (egen tabel, så resten virker, selv om den mangler)
+      const [pd, pw] = await Promise.all([
+        sb().from('plan_place').select('day,person,place').gte('day', iso(addDays(today0(), -120))),
+        sb().from('plan_place_weekly').select('weekday,person,place'),
+      ]);
+      if (!pd.error && !pw.error) {
+        places = new Map(pd.data.map((r) => [`${r.day}|${r.person}`, r.place]));
+        placesWeekly = new Map(pw.data.map((r) => [`${r.weekday}|${r.person}`, r.place]));
+      }
     } catch (e) {
       dbError = `Bil og fridage kan ikke gemmes endnu (${e.message || e}).`;
     }
@@ -275,8 +312,9 @@
       return `<div class="pl-ev${conf.has(e) && !okConflicts.has(conflictKey(d)) ? ' clash' : ''}" data-pev="${esc(e.calendar)}|${esc(e.start)}" style="--c:${esc(colorOf(name))};top:${t}%;height:calc(${b - t}% - 2px);left:${c / n * 100}%;width:${100 / n}%">
         <div class="t">${hm(e.s)}–${hm(e.e)}</div><div class="ti">${esc(e.title)}</div>${e.location ? `<div class="lo">📍 ${esc(e.location)}</div>` : ''}</div>`;
     }).join('');
-    const weekend = wd(d) >= 5 && !evs.length ? '<div class="pl-offtxt soft">Weekend</div>' : '';
-    return `<div class="pl-lane">${items}${weekend}</div>`;
+    const pl = placeOn(name, d).v;
+    const weekend = pl ? `<div class="pl-place ${pl}">${PLACES[pl].em} ${PLACES[pl].txt}</div>` : wd(d) >= 5 && !evs.length ? '<div class="pl-offtxt soft">Weekend</div>' : '';
+    return `<div class="pl-lane${pl === 'hjemme' ? ' home' : ''}">${weekend}${items}</div>`;
   }
   function bothBusy(d) {
     if (people.length < 2) return '';
@@ -308,7 +346,7 @@
         const ad = people.flatMap((p) => allDayOf(p.name, d).map((e) => `<div class="pl-ad" style="--c:${esc(p.color)}">${esc(e.title)}</div>`)).join('');
         h += `<div class="pl-dh${iso(d) === iso(t) ? ' today' : ''}"><span class="dn">${WD[wd(d)]} <span class="dd">${dshort(d)}</span></span>${tag ? `<span class="pl-tag ${tag[0]}">${esc(tag[1])}</span>` : ''}${ad}</div>`;
       });
-      h += '<div></div>' + days.map(() => `<div class="pl-lh">${people.map((p) => `<span>${dot(p.name)}${esc(p.name)}</span>`).join('')}</div>`).join('');
+      h += '<div></div>' + days.map((d) => `<div class="pl-lh">${people.map((p) => { const pl = placeOn(p.name, d); return `<button type="button" class="${pl.v ? 'set' : ''}" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}${esc(p.name)}${pl.v ? ` <span class="pl-pl">${PLACES[pl.v].em}</span>` : ''}</button>`; }).join('')}</div>`).join('');
       h += `<div class="pl-axis">${Array.from({ length: (H1 - H0) / 2 + 1 }, (_, i) => `<span style="top:${i * 2 / (H1 - H0) * 100}%">${String(H0 + i * 2).padStart(2, '0')}</span>`).join('')}</div>`;
       h += days.map((d) => `<div class="pl-tb" style="--n:${people.length}">${bothBusy(d)}${people.map((p) => laneHtml(p.name, d, periods)).join('')}</div>`).join('');
       h += `<div class="pl-carlbl">${battLabel()}</div>` + days.map((d, i) => carCell(d, confs[i])).join('') + '</div>';
@@ -321,7 +359,8 @@
           const txt = f ? `<b>${f.kind === 'ferie' ? '🌴' : '😎'} ${esc(f.title)}</b>`
             : evs.length ? evs.map((e) => `${hm(e.s)}–${hm(e.e)} ${esc(e.title)}${e.location ? ` <span class="mut">· ${esc(e.location)}</span>` : ''}`).join('<br>')
               : `<span class="mut">${wd(d) >= 5 ? 'Weekend' : 'Ingen aftaler'}</span>`;
-          return `<div class="pl-mrow">${dot(p.name)}<div>${txt}</div></div>`;
+          const pl = placeOn(p.name, d).v;
+          return `<button type="button" class="pl-mrow" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}<div>${pl && pl !== 'fri' ? `<b>${PLACES[pl].em} ${PLACES[pl].txt}</b>${evs.length ? '<br>' : ''}` : ''}${pl && pl !== 'fri' && !evs.length ? '' : txt}</div><span class="chg">${pl ? '' : 'Hvor? ›'}</span></button>`;
         }).join('');
         return `<div class="pl-mday${iso(d) === iso(t) ? ' today' : ''}"><div class="hd"><span>${WD[wd(d)]} ${dshort(d)}</span>${tag ? `<span class="pl-tag ${tag[0]}">${esc(tag[1])}</span>` : ''}</div>${rows}${carCell(d, confs[i])}</div>`;
       }).join('') + '</div>';
@@ -330,7 +369,7 @@
     } else {
       const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
       const start = monday(first);
-      const lab = { busy: 'Optaget', home: 'Hjemme', fri: 'Fri', ferie: 'Ferie 🌴', weekend: 'Fri', none: '–' };
+      const lab = { busy: 'Optaget', home: '🏠 Hjemme', fri: 'Fri', ferie: 'Ferie 🌴', weekend: 'Fri', none: '–' };
       let h = '<div class="pl-mo">' + WD_S.map((x) => `<div class="pl-mwd">${x}</div>`).join('');
       const both = { free: [], busy: [] };
       for (let i = 0; i < 42; i++) {
@@ -343,7 +382,7 @@
         const dr = driverOn(d);
         const car = dr.v && dr.v !== NONE ? `🚗 ${esc(dr.v)}` : dr.v === NONE ? '🏠 Bil hjemme' : '';
         h += `<button type="button" class="pl-md ${inM ? '' : 'out'} ${iso(d) === iso(t) ? 'today' : ''} ${cls}" data-day="${iso(d)}"><div class="n">${d.getDate()}</div>`
-          + people.map((p, j) => `<div class="pl-st ${st[j].st}">${dot(p.name)}${esc(st[j].f && st[j].st !== 'weekend' ? (st[j].st === 'ferie' ? 'Ferie 🌴' : 'Fri') : lab[st[j].st])}</div>`).join('')
+          + people.map((p, j) => `<div class="pl-st ${st[j].st}">${dot(p.name)}${esc(st[j].f && st[j].st !== 'weekend' ? (st[j].st === 'ferie' ? 'Ferie 🌴' : 'Fri') : placeOn(p.name, d).v === 'kontor' ? '🏢 Kontor' : lab[st[j].st])}</div>`).join('')
           + (car || warn ? `<div class="bil${warn ? ' warn' : ''}">${car}${warn ? ' ⚠️ konflikt' : ''}</div>` : '') + '</button>';
       }
       body.innerHTML = h + '</div>';
@@ -563,6 +602,63 @@
   carDlg.addEventListener('click', (e) => { if (e.target === carDlg) closeCar(); });
   if (window.BronimoSheet) BronimoSheet.drag(carDlg, closeCar);
 
+  /* ---------- Kontor / Hjemme / Fri ---------- */
+  const placeDlg = $('#placeDialog');
+  let pEdit = null; // { day, person, v, weekly, orig }
+  function openPlace(key) {
+    const [day, person] = key.split('|');
+    const pl = placeOn(person, fromIso(day));
+    pEdit = { day, person, v: pl.v, weekly: pl.fixed, orig: { v: pl.v, weekly: pl.fixed } };
+    drawPlace(); placeDlg.showModal();
+  }
+  function drawPlace() {
+    const d = fromIso(pEdit.day);
+    $('#placeTitle').innerHTML = `${dot(pEdit.person)} ${esc(pEdit.person)} ${WD[wd(d)].toLowerCase()} ${dshort(d)}`;
+    $('#placeOpts').innerHTML = Object.entries(PLACES).map(([k, p]) => `<button type="button" class="car-opt${pEdit.v === k ? ' sel' : ''}" data-pv="${k}"><span class="pl-pem">${p.em}</span>${p.txt}</button>`).join('');
+    $('#placeWeeklyLbl').textContent = `Samme hver ${WD[wd(d)].toLowerCase()}`;
+    $('#placeWeekly').checked = !!pEdit.weekly;
+  }
+  $('#placeOpts').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pv]'); if (!b) return;
+    pEdit.v = pEdit.v === b.dataset.pv ? null : b.dataset.pv; drawPlace();
+  });
+  $('#placeWeekly').addEventListener('change', () => { pEdit.weekly = $('#placeWeekly').checked; });
+  async function writePlace(e) {
+    const w = wd(fromIso(e.day)) + 1; const wk = `${w}|${e.person}`; const dk = `${e.day}|${e.person}`;
+    const me = window.Auth && window.Auth.user ? window.Auth.user.displayName : null;
+    const now = new Date().toISOString();
+    const ops = [];
+    if (e.weekly) {
+      ops.push(e.v ? sb().from('plan_place_weekly').upsert({ weekday: w, person: e.person, place: e.v, set_by: me, set_at: now }) : sb().from('plan_place_weekly').delete().eq('weekday', w).eq('person', e.person));
+      ops.push(sb().from('plan_place').delete().eq('day', e.day).eq('person', e.person));
+    } else {
+      if (e.orig.weekly) ops.push(sb().from('plan_place_weekly').delete().eq('weekday', w).eq('person', e.person));
+      const fixed = e.orig.weekly ? null : placesWeekly.get(wk);
+      if (e.v && e.v !== fixed) ops.push(sb().from('plan_place').upsert({ day: e.day, person: e.person, place: e.v, set_by: me, set_at: now }));
+      else if (!e.v && fixed) ops.push(sb().from('plan_place').upsert({ day: e.day, person: e.person, place: 'ingen', set_by: me, set_at: now }));
+      else ops.push(sb().from('plan_place').delete().eq('day', e.day).eq('person', e.person));
+    }
+    const res = await Promise.all(ops); const err = res.find((r) => r.error); if (err) throw err.error;
+    // Vis med det samme
+    if (e.weekly) { if (e.v) placesWeekly.set(wk, e.v); else placesWeekly.delete(wk); places.delete(dk); }
+    else { if (e.orig.weekly) placesWeekly.delete(wk); places.delete(dk); const fx = placesWeekly.get(wk); if (e.v && e.v !== fx) places.set(dk, e.v); else if (!e.v && fx) places.set(dk, 'ingen'); }
+  }
+  async function closePlace() {
+    if (!placeDlg.open) return;
+    placeDlg.close();
+    const e = pEdit; if (!e || (e.v === e.orig.v && e.weekly === e.orig.weekly)) return;
+    try {
+      await writePlace(e); render();
+      if (window.BronimoSheet) BronimoSheet.saved(async () => { await writePlace({ day: e.day, person: e.person, v: e.orig.v, weekly: e.orig.weekly, orig: { v: e.v, weekly: e.weekly } }); render(); loadDb(); });
+    } catch (err) {
+      if (window.BronimoSheet) BronimoSheet.toast(`Kunne ikke gemme: ${err.message || err}`);
+    }
+  }
+  $('#placeClose').addEventListener('click', closePlace);
+  placeDlg.addEventListener('cancel', (e) => { e.preventDefault(); closePlace(); });
+  placeDlg.addEventListener('click', (e) => { if (e.target === placeDlg) closePlace(); });
+  if (window.BronimoSheet) BronimoSheet.drag(placeDlg, closePlace);
+
   /* ---------- Tilføj / ret fri ---------- */
   const freeDlg = $('#freeDialog');
   let fEdit = null;
@@ -666,6 +762,7 @@
     }
     const ok = e.target.closest('[data-ok]');
     if (ok) { okConflicts.add(ok.dataset.ok); localStorage.setItem(OK_KEY, JSON.stringify([...okConflicts].slice(-60))); render(); return; }
+    const pc = e.target.closest('[data-place]'); if (pc) { openPlace(pc.dataset.place); return; }
     const md = e.target.closest('[data-day]');
     if (md) { anchor = fromIso(md.dataset.day); setView('week'); return; }
     const f = e.target.closest('[data-free]'); if (f) { openFree(f.dataset.free); return; }
@@ -695,6 +792,8 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_car_weekly' }, reload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_free' }, reload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_settings' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_place' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'plan_place_weekly' }, reload)
       .subscribe();
     // Ny dag: Hjem-linjen skal vise de rigtige dage
     let day = iso(today0());
