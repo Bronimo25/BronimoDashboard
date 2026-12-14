@@ -10,7 +10,7 @@
   const CATEGORIES = ['Frugt & grønt', 'Kød & fisk', 'Mejeri & æg', 'Brød & bageri', 'Kolonial', 'Bagning & krydderier', 'Frost', 'Pålæg', 'Drikkevarer', 'Andet'];
   const WISHES = ['Hurtig', 'Fisk', 'Vegetar', 'Børnefavorit', 'Rester', 'Hyggemad'];
 
-  let prefs = {}; let recipes = new Map(); let plan = new Map(); let lists = [];
+  let prefs = {}; let recipes = new Map(); let plan = new Map(); let lists = []; let tdata = null;
   let week = null; let sel = null; let loaded = false; let missing = false; let busyMsg = '';
   let servings = null; const doneSteps = new Set();
 
@@ -34,6 +34,10 @@
     return `${num(q, q >= 100 ? 0 : q >= 10 ? (Number.isInteger(q) ? 0 : 1) : 2)}${u ? ` ${u}` : ''}`;
   }
   const isMadTab = () => $('main.grid').dataset.tab === 'mad';
+  const M = () => window.MadMaal;
+  const mctx = () => ({ people: prefs.people || [], data: tdata, plan, recipes });
+  const adults = () => (prefs.people || []).filter((p) => p.adult);
+  const portions = (d, r) => (M() && r ? adults().map((a) => { const x = M().portion(mctx(), a.name, d, r); return x ? `${a.name} ${M().fmtPortion(x)}${M().target(mctx(), a.name).isTrain(d) ? ' 💪' : ''}` : ''; }).filter(Boolean) : []);
 
   async function fn(body) {
     const { data, error } = await sb().functions.invoke('madplan', { body });
@@ -65,6 +69,8 @@
     plan = new Map((m.data || []).map((x) => [x.day, x]));
     lists = l.data || [];
     loaded = true;
+    // Madlog og træning til dagens status pr. voksen (fælles regler i mad-maal.js)
+    if (window.MadMaal) { try { tdata = await window.MadMaal.load(sb()); } catch { /* status vises uden */ } }
   }
   let reloadTimer = 0;
   function reload() {
@@ -111,7 +117,7 @@
       const tags = [];
       if (p) tags.push(p.status === 'godkendt' ? '<span class="md-tag ok">I kalenderen</span>' : '<span class="md-tag new">Forslag</span>');
       if (r && r.minutes && r.minutes <= 25) tags.push(`<span class="md-tag fast">⏱ ${r.minutes} min</span>`);
-      const meta = r ? [r.kcal ? `${num(r.kcal)} kcal` : '', r.protein ? `${num(r.protein)} g protein` : '', r.veg ? `${num(r.veg, 1)} grønt` : ''].filter(Boolean).join(' · ') : '';
+      const meta = r ? [r.kcal ? `${num(r.kcal)} kcal` : '', r.protein ? `${num(r.protein)} g protein` : '', ...portions(d, r)].filter(Boolean).join(' · ') : '';
       return `<div class="md-day${d === sel ? ' sel' : ''}${d === today ? ' today' : ''}${d < today ? ' past' : ''}" data-day="${d}">
         <div class="md-date">${DAY_SHORT[dt.getDay()]}<b>${dt.getDate()}</b></div>
         <div class="md-emoji">${r ? esc(r.emoji) : ''}</div>
@@ -143,6 +149,7 @@
         <div><b>${r.veg != null ? num(r.veg, 1) : '–'}</b><span>grønt</span></div>
         <div><b>${r.minutes || '–'}</b><span>minutter</span></div>
       </div>
+      ${portions(sel, r).length ? `<div class="md-por">🍽️ Portion pr. voksen: <b>${esc(portions(sel, r).join(' · '))}</b></div>` : ''}
       <div class="md-cols">
         <div><div class="md-sub">Ingredienser <span class="md-step"><button type="button" data-sv="-1">−</button>${sv} pers.<button type="button" data-sv="1">+</button></span></div>
           ${(r.ingredients || []).map((i) => `<div class="md-ing${isPantry(i.name, pantry) ? ' home' : ''}"><span>${esc(i.name)}</span><span>${esc(fmtQty(i.qty * f, i.unit))}</span></div>`).join('')}
@@ -153,23 +160,43 @@
       </div>`;
   }
 
+  // 🎯 I dag pr. voksen (fra madloggen) + ugens retter mod aftensmålene
   function renderNutrition(days) {
-    const rs = days.map(recipeOn).filter(Boolean);
-    const avg = (k) => { const v = rs.map((r) => Number(r[k])).filter((x) => Number.isFinite(x) && x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-    const kcal = avg('kcal'); const prot = avg('protein'); const veg = rs.reduce((a, r) => a + (Number(r.veg) || 0), 0);
-    const ad = (prefs.people || []).filter((p) => p.adult);
-    const goal = (k) => { const v = ad.map((p) => Number(p[k])).filter((x) => x > 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length / 3 : null; };
-    const gK = goal('kcal'); const gP = goal('protein');
-    const bar = (label, v, g, unit) => {
-      const pct = v && g ? Math.min(100, (v / g) * 100) : 0;
-      return `<div class="md-bar"><div class="md-bar-l"><span>${label}</span><b>${v ? num(v) : '–'}${g ? ` / ${num(g)}` : ''} ${unit}</b></div><div class="md-track"><i class="${pct && pct < 80 ? 'warn' : ''}" style="width:${pct}%"></i></div></div>`;
+    const today = todayIso(); const ad = adults().filter((p) => p.kcal || p.protein);
+    const ring = (v, g, color) => {
+      const pct = g ? Math.min(1, v / g) : 0; const C = 2 * Math.PI * 26;
+      return `<svg viewBox="0 0 64 64" class="md-ring"><circle cx="32" cy="32" r="26" class="bg"/><circle cx="32" cy="32" r="26" class="fg ${color}" stroke-dasharray="${(pct * C).toFixed(1)} ${C.toFixed(1)}"/></svg>`;
     };
-    $('#madNut').innerHTML = rs.length ? `
-      ${bar('Protein pr. voksenportion', prot, gP, 'g')}
-      ${bar('Kcal pr. voksenportion', kcal, gK, 'kcal')}
-      ${bar('Grønt i alt', veg, 14, 'portioner')}
-      <div class="placeholder-note">${gK || gP ? 'Mål for aftensmad ≈ en tredjedel af de voksnes dagsmål (sættes i madappen).' : 'Sæt kcal- og proteinmål under Familie i madappen på mad.bronimo.dk.'}</div>`
-      : '<div class="g-empty">Ingen retter i ugen endnu.</div>';
+    const people = M() && tdata ? ad.map((a) => {
+      const log = tdata.log.filter((r) => r.person === a.name && r.day === today);
+      const dp = M().dayPlan(mctx(), a.name, today, log);
+      const t = dp.total; const leftK = Math.round(dp.g.kcal - t.kcal); const leftP = Math.round(dp.g.protein - t.protein);
+      const nowKey = M().mealNow();
+      const order = ['morgenmad', 'frokost', 'aftensmad', 'snack'];
+      const next = dp.meals.find((m) => m.key === nowKey && !m.logged) || dp.meals.filter((m) => !m.logged && order.indexOf(m.key) > order.indexOf(nowKey))[0] || dp.meals.find((m) => m.key === 'snack' && leftP > 10);
+      let nextHtml = '';
+      if (next && next.fixed) nextHtml = `<div class="md-next"><span>${esc(next.label)}</span><b>${esc(dp.recipe.emoji)} ${M().fmtPortion(dp.portion)} ${dp.portion > 1 ? 'portioner' : 'portion'} ${esc(dp.recipe.name)}</b><small>${num(next.fixed.kcal)} kcal · ${num(next.fixed.protein)} g protein</small></div>`;
+      else if (next && next.target) { const i = M().ideas(mctx(), a.name, next.key, next.target)[0]; nextHtml = `<div class="md-next"><span>Næste: ${esc(next.label)} · ca. ${num(next.target.kcal)} kcal · ${num(next.target.protein)} g protein</span>${i ? `<b>${esc(i.emoji)} ${esc(i.title)}</b><small>${num(i.kcal)} kcal · ${num(i.protein)} g protein${i.fav ? ' · favorit' : ''}</small>` : ''}</div>`; }
+      return `<div class="md-person">
+        <div class="md-ph"><b>${esc(a.name)}</b>${dp.g.train ? '<span class="md-tag fast">💪 Træningsdag</span>' : ''}</div>
+        <div class="md-rings">
+          <div>${ring(t.kcal, dp.g.kcal, leftK < 0 ? 'over' : 'k')}<div class="md-rv"><b>${num(Math.abs(leftK))}</b><span>kcal ${leftK >= 0 ? 'tilbage' : 'over'}</span></div></div>
+          <div>${ring(t.protein, dp.g.protein, 'p')}<div class="md-rv"><b>${leftP > 0 ? `${num(leftP)} g` : '✓'}</b><span>${leftP > 0 ? 'protein mangler' : 'protein nået'}</span></div></div>
+        </div>
+        ${nextHtml}
+      </div>`;
+    }).join('') : '';
+    // Ugens aftensmad pr. voksen: portion × ret mod aftensmålet
+    const rs = days.map(recipeOn).filter(Boolean);
+    const veg = rs.reduce((a, r) => a + (Number(r.veg) || 0), 0);
+    const per = M() ? ad.map((a) => {
+      const xs = days.filter((d) => recipeOn(d)).map((d) => { const r = recipeOn(d); const f = M().portion(mctx(), a.name, d, r) || 1; return { got: f * (Number(r.protein) || 0), goal: M().target(mctx(), a.name).dinner(d).protein }; });
+      if (!xs.length) return '';
+      const got = xs.reduce((s2, x) => s2 + x.got, 0) / xs.length; const goal = xs.reduce((s2, x) => s2 + x.goal, 0) / xs.length;
+      return `${esc(a.name)} <b>${num(got)}${goal ? `/${num(goal)}` : ''} g</b>`;
+    }).filter(Boolean).join(' · ') : '';
+    $('#madNut').innerHTML = (people ? `<div class="md-people">${people}</div>` : '<div class="placeholder-note">Sæt kcal- og proteinmål under Familie i madappen (🧮 Beregn mål).</div>')
+      + (rs.length ? `<div class="md-weekline">Ugens aftensmad, protein i snit pr. aften: ${per || '–'} · <b>${num(veg, 1)}</b> portioner grønt</div>` : '');
   }
 
   /* ---------- Handlinger ---------- */
@@ -307,8 +334,10 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_plan' }, reload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_recipes' }, reload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'meal_prefs' }, reload)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'food_log' }, reload)
       .subscribe();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reload(); });
+    setInterval(() => { if (isMadTab()) reload(); }, 5 * 60 * 1000); // madloggen fra telefonerne
     setInterval(() => { if (iso(monday(new Date())) !== iso(monday(addDays(week, 0))) && !isMadTab()) week = monday(new Date()); reload(); }, 30 * 60 * 1000);
   });
 })();
