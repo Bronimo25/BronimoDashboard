@@ -153,7 +153,7 @@
       <div class="md-cols">
         <div><div class="md-sub">Ingredienser <span class="md-step"><button type="button" data-sv="-1">−</button>${sv} pers.<button type="button" data-sv="1">+</button></span></div>
           ${(r.ingredients || []).map((i) => `<div class="md-ing${isPantry(i.name, pantry) ? ' home' : ''}"><span>${esc(i.name)}</span><span>${esc(fmtQty(i.qty * f, i.unit))}</span></div>`).join('')}
-          <div class="md-rbtns"><button type="button" class="pill-btn" data-act="shopone">🛒 På indkøbslisten</button><button type="button" class="pill-btn" data-swap="${sel}">⟳ Byt</button></div>
+          <div class="md-rbtns"><button type="button" class="pill-btn" data-act="shopone">🛒 På indkøbslisten</button><button type="button" class="pill-btn" data-swap="${sel}">⟳ Byt</button><button type="button" class="pill-btn md-remove" data-act="remove">Fjern fra madplanen</button></div>
         </div>
         <div><div class="md-sub">Sådan gør du <span class="muted-s">tryk på et trin, når det er klaret</span></div>
           <ol class="md-steps">${(r.steps || []).map((s, i) => `<li data-step="${i}" class="${doneSteps.has(`${r.id}:${i}`) ? 'done' : ''}">${esc(s)}</li>`).join('')}</ol></div>
@@ -311,6 +311,17 @@
       if (act.dataset.act === 'approve') run('Lægger retterne i kalenderen…', async () => { const r = await fn({ action: 'approve', days: days.filter((d) => plan.get(d)?.status === 'forslag') }); if (r.errors && r.errors.length) throw new Error(r.errors.join('; ')); if (window.Calendar) window.Calendar.reload(); });
       if (act.dataset.act === 'shop') openShop(days.filter((d) => d >= today && recipeOn(d)).map((d) => { const r = recipeOn(d); return { recipe: r, factor: (Number(prefs.servings) || r.servings || 4) / (r.servings || 4), day: d }; }));
       if (act.dataset.act === 'shopone') { const r = recipeOn(sel); const base = r.servings || 4; openShop([{ recipe: r, factor: (servings || Number(prefs.servings) || base) / base, day: sel }]); }
+      if (act.dataset.act === 'remove') {
+        // Rød knap, der spørger: første tryk beder om bekræftelse, andet tryk fjerner (også fra iCloud-kalenderen)
+        if (!act.classList.contains('confirm')) {
+          act.classList.add('confirm'); act.textContent = 'Tryk igen for at fjerne';
+          setTimeout(() => { if (act.isConnected) { act.classList.remove('confirm'); act.textContent = 'Fjern fra madplanen'; } }, 4000);
+          return;
+        }
+        const day = sel;
+        run('Fjerner retten…', async () => { await fn({ action: 'clear', day }); if (window.Calendar) window.Calendar.reload(); });
+        return;
+      }
       if (act.dataset.act === 'prev' || act.dataset.act === 'next') { week = addDays(week, act.dataset.act === 'prev' ? -7 : 7); sel = null; reload(); render(); }
       return;
     }

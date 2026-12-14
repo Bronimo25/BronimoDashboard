@@ -2353,6 +2353,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .md-pick { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--card-2); text-align: left; min-height: var(--touch); }
 .md-pick span { font-size: 1.5rem; } .md-pick b { flex: 1; font-weight: 600; } .md-pick i { color: var(--amber); font-style: normal; }
 .md-clear { align-self: flex-start; color: var(--red); }
+.md-remove { color: var(--red); margin-left: auto; } .md-remove.confirm { background: var(--red); color: #fff; }
 .md-shop { display: flex; flex-direction: column; gap: 2px; }
 .md-shopgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-bottom: 4px; }
 .md-shopt { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; min-height: 60px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); transition: background .15s, border-color .15s, opacity .15s; }
