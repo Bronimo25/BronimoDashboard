@@ -100,7 +100,7 @@
     const { data, error } = await sb().functions.invoke(`kalender?days=${n}`, { method: 'GET' });
     if (error) throw new Error('Kalenderen svarer ikke.');
     if (!data.configured) throw new Error('Kalenderen er ikke sat op.');
-    calendarNames = (data.calendars || []).map((c) => c.name).filter((n) => !/tømning|skrald|affald/i.test(n) && n.trim().toLowerCase() !== 'madplan');
+    calendarNames = (data.calendars || []).filter((c) => !c.feed).map((c) => c.name).filter((n) => !/tømning|skrald|affald/i.test(n) && n.trim().toLowerCase() !== 'madplan');
     return data.events || [];
   }
   // "2026-12-12T16:00" i dansk tid

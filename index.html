@@ -541,6 +541,15 @@
         <p class="hint">Vælg hvilke kalendere der vises på skærmen.</p>
         <div class="device-picker" id="calPicker"></div>
       </div>
+      <h3>Arbejdskalendere (Outlook)</h3>
+      <p class="hint">Abonnér på en kalender med et link, fx jeres Outlook-arbejdskalendere. I Outlook på nettet: ⚙️ Indstillinger → Kalender → Delte kalendere → Publicer en kalender → vælg kalender og "Kan se alle detaljer" → Publicer → kopiér <b>ICS</b>-linket. Linket gemmes krypteret i Supabase og vises ikke igen. Aftalerne kan kun ses her, ikke rettes, og opdateres ca. hvert 10. minut (Outlook selv kan være op til et par timer om at opdatere linket).</p>
+      <div class="settings-actions">
+        <label style="flex:1">Navn<input id="feedName" type="text" maxlength="40" placeholder="Fx Rune arbejde" spellcheck="false" autocomplete="off"></label>
+        <label style="flex:2">Link (ICS eller webcal)<input id="feedUrl" type="text" inputmode="url" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" spellcheck="false" autocomplete="off"></label>
+        <button type="button" class="add-btn wide" id="feedAdd" style="align-self:flex-end;flex:none">Tilføj</button>
+      </div>
+      <div class="settings-status" id="feedMsg"></div>
+      <div class="feed-list" id="feedList"></div>
       <h3>Aula</h3>
       <p class="hint">Skole-kortet hentes af Raspberry Pi'en med jeres MitID-login. Når login er udløbet, kan du logge ind igen herfra: der vises en QR-kode, som du scanner og godkender i MitID-appen.</p>
       <div class="settings-actions">

@@ -366,7 +366,9 @@
         msg(`Forbundet som ${s.appleId} · ${calendars.length} kalendere`, 'ok');
       } else {
         msg('Ikke forbundet endnu.');
+        if (s.calendars) calendars = s.calendars;
       }
+      renderFeeds(s.feeds || []);
       renderPicker();
     } catch (e) { msg(e.message, 'err'); }
   }
@@ -407,6 +409,61 @@
     localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
     render();
   });
+
+  /* ---------- Abonnementer (Outlook-arbejdskalendere m.fl. via ICS-link) ---------- */
+  // index.html kan være en ældre cachet version uden felterne.
+  const feedMsg = (t, kind = '') => { const m = $('#feedMsg'); if (m) { m.textContent = t || ''; m.className = `settings-status ${kind}`; } };
+  function renderFeeds(feeds) {
+    const el = $('#feedList'); if (!el) return;
+    el.innerHTML = feeds.map((f) => `<div class="feed-row${f.on ? '' : ' off'}" data-feed="${esc(f.id)}">
+      <span class="cal-dot" style="background:${esc(f.color)}"></span>
+      <span class="feed-name">${esc(f.name)}<span class="feed-host">${esc(f.host)}</span></span>
+      <label class="pick"><input type="checkbox" data-feed-on${f.on ? ' checked' : ''}><span>Vis</span></label>
+      <button type="button" class="pill-btn ed-del" data-feed-del data-name="${esc(f.name)}">Fjern</button></div>`).join('');
+  }
+  function askFeed(text, okLabel) {
+    const d = $('#choresConfirm');
+    if (!d) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      $('#choresConfirmText').textContent = text; $('#choresConfirmOk').textContent = okLabel;
+      const end = (v) => { d.close(); resolve(v); };
+      $('#choresConfirmOk').onclick = () => end(true); $('#choresConfirmNo').onclick = () => end(false);
+      d.showModal();
+    });
+  }
+  async function feedCall(body, busy) {
+    feedMsg(busy);
+    try {
+      const r = await call({ body });
+      renderFeeds(r.feeds || []);
+      feedMsg('');
+      await load();
+      renderPicker();
+      return true;
+    } catch (e) { feedMsg(e.message, 'err'); return false; }
+  }
+  if ($('#feedAdd')) {
+    $('#feedAdd').addEventListener('click', async () => {
+      const url = $('#feedUrl').value.trim();
+      const name = $('#feedName').value.trim();
+      if (!url) { feedMsg('Indsæt linket til kalenderen.', 'err'); return; }
+      if (await feedCall({ action: 'feed_add', url, name }, 'Henter kalenderen…')) {
+        $('#feedUrl').value = ''; $('#feedName').value = '';
+        feedMsg('Tilføjet ✓', 'ok');
+      }
+    });
+    $('#feedList').addEventListener('change', (e) => {
+      const box = e.target.closest('[data-feed-on]'); if (!box) return;
+      const id = box.closest('[data-feed]').dataset.feed;
+      feedCall({ action: 'feed_update', id, on: box.checked }, box.checked ? 'Slår til…' : 'Slår fra…');
+    });
+    $('#feedList').addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-feed-del]'); if (!b) return;
+      const id = b.closest('[data-feed]').dataset.feed;
+      if (!(await askFeed(`Fjern "${b.dataset.name}"? Linket slettes, så du skal indsætte det igen for at få kalenderen tilbage.`, 'Fjern'))) return;
+      feedCall({ action: 'feed_remove', id }, 'Fjerner…');
+    });
+  }
 
   // Visning: I dag / 3 dage / Uge. Standard vælges under ⚙️, og kortet vender tilbage til den efter 5 min.
   const calSegs = () => document.querySelectorAll('.card-calendar .seg-btn');
