@@ -4,6 +4,7 @@
 // Kun brugere i allowed_users (samme login som dashboardet) får svar.
 //
 //   GET  ?days=8                 -> { events, errors, calendars }
+//   GET  ?from=2026-11-30&days=42 -> samme, fra en bestemt dag (månedskalenderen)
 //   GET  ?action=status          -> { configured, appleId, calendars }
 //   POST { action:'save', appleId, password }  -> tester login og gemmer
 //   POST { action:'clear' }      -> sletter oplysningerne
@@ -158,10 +159,14 @@ Deno.serve(async (req) => {
     }
     if (!creds && !active.length) return reply({ configured: false, events: [], errors: [] });
 
-    const days = Math.min(31, Math.max(1, Number(url.searchParams.get('days')) || 14));
-    const from = new Date(); from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - 1);
+    // ?from=YYYY-MM-DD&days=42 bruges af månedskalenderen (op til 6 uger fra en vilkårlig dag); ellers fra i går.
+    const fromParam = url.searchParams.get('from') || '';
+    const hasFrom = /^\d{4}-\d{2}-\d{2}$/.test(fromParam);
+    const days = Math.min(hasFrom ? 42 : 31, Math.max(1, Number(url.searchParams.get('days')) || 14));
+    const from = hasFrom ? new Date(`${fromParam}T00:00:00Z`) : new Date();
+    from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - 1);
     const to = new Date(from.getTime() + (days + 2) * 86400000);
-    const key = `${days}:${from.toISOString().slice(0, 10)}`;
+    const key = `${days}:${from.toISOString().slice(0, 10)}`; // inkluderer from, så måneder ikke blandes
     if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return new Response(cache.body, { headers });
 
     const events: CalEvent[] = [];
