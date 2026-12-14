@@ -311,7 +311,7 @@
       h += '<div></div>' + days.map(() => `<div class="pl-lh">${people.map((p) => `<span>${dot(p.name)}${esc(p.name)}</span>`).join('')}</div>`).join('');
       h += `<div class="pl-axis">${Array.from({ length: (H1 - H0) / 2 + 1 }, (_, i) => `<span style="top:${i * 2 / (H1 - H0) * 100}%">${String(H0 + i * 2).padStart(2, '0')}</span>`).join('')}</div>`;
       h += days.map((d) => `<div class="pl-tb" style="--n:${people.length}">${bothBusy(d)}${people.map((p) => laneHtml(p.name, d, periods)).join('')}</div>`).join('');
-      h += '<div class="pl-carlbl">🚗</div>' + days.map((d, i) => carCell(d, confs[i])).join('') + '</div>';
+      h += `<div class="pl-carlbl">${battLabel()}</div>` + days.map((d, i) => carCell(d, confs[i])).join('') + '</div>';
       // Mobil: én boks pr. dag
       h += '<div class="pl-mwk">' + days.map((d, i) => {
         const tag = tagOf(d, periods, confs[i]);
@@ -432,6 +432,33 @@
     el.innerHTML = h;
   }
 
+  /* ---------- Bilens batteri (fra Xpeng-fanen) ---------- */
+  const LOW = 25; // under dette: "Sæt bilen til i aften"
+  const batt = () => (window.Xpeng && window.Xpeng.status ? window.Xpeng.status() : null);
+  const battCol = (p) => (p > 50 ? '#22a55a' : p > 20 ? '#e9a52b' : '#d93b3b');
+  function battChip() {
+    const b = batt(); if (!b || b.pct == null) return '';
+    return `<button type="button" class="pl-bt${b.charging ? ' ch' : ''}" data-xpeng title="Åbn bilen">`
+      + `<span class="cellh"><i style="background:${battCol(b.pct)};width:${Math.max(4, Math.min(100, b.pct))}%"></i></span>`
+      + `${b.charging ? '<span class="bolt">⚡</span>' : ''}${Math.round(b.pct)} %${b.range != null ? `<small>· ${Math.round(b.range)} km</small>` : ''}</button>`;
+  }
+  function lowTip() {
+    const b = batt(); if (!b || b.pct == null || b.pct >= LOW || b.plugged) return '';
+    const dr = driverOn(addDays(today0(), 1)).v;
+    if (!dr || dr === NONE) return '';
+    return `<span class="cd lowtip">🔌 Sæt bilen til i aften: ${Math.round(b.pct)} %${b.range != null ? ` · ${Math.round(b.range)} km` : ''}</span>`;
+  }
+  function battSheet() {
+    const b = batt(); if (!b || b.pct == null) return '';
+    const st = b.charging ? `⚡ lader${b.fullAt ? `, fuld kl. ${hm(b.fullAt)}` : ''}` : b.plugged ? '🔌 sat til' : b.pct < LOW ? 'bør lades' : '';
+    return `<span>🔋 <b>${Math.round(b.pct)} %</b></span><div class="bar"><i style="width:${Math.max(2, Math.min(100, b.pct))}%;background:${battCol(b.pct)}"></i></div><span>${b.range != null ? `${Math.round(b.range)} km` : ''}${st ? ` · ${st}` : ''}</span>`;
+  }
+  function battLabel() {
+    const b = batt(); if (!b || b.pct == null) return '🚗';
+    return `<button type="button" class="pl-btv" data-xpeng title="Åbn bilen">🚗<span class="cellv"><i style="background:${battCol(b.pct)};height:${Math.max(4, Math.min(100, b.pct))}%"></i></span><b>${Math.round(b.pct)} %</b>${b.charging ? '<span class="bolt">⚡</span>' : ''}</button>`;
+  }
+  document.addEventListener('xpeng-updated', () => { renderCarLine(); const l = card.querySelector('.pl-carlbl'); if (l) l.innerHTML = battLabel(); if (carDlg.open) drawCar(); });
+
   /* ---------- Bil-linje på Hjem ---------- */
   function renderCarLine() {
     const el = $('#carLine'); if (!el) return;
@@ -439,7 +466,7 @@
     el.hidden = false;
     const t = today0();
     const names = ['I dag', 'I morgen'];
-    el.innerHTML = '<span class="lbl">🚗 Bil</span>' + [0, 1, 2].map((i) => {
+    el.innerHTML = '<span class="lbl">🚗 Bil</span>' + battChip() + [0, 1, 2].map((i) => {
       const d = addDays(t, i);
       const dr = driverOn(d).v;
       const conf = conflicts(d); const warn = conf.length && !okConflicts.has(conflictKey(d));
@@ -452,7 +479,7 @@
         extra = dr && dr !== NONE ? ` ⚠️ ${esc(other.name)} skal også afsted ${hm(ev.s)}` : ' ⚠️ I skal begge afsted';
       }
       return `<button type="button" class="cd${warn ? ' warn' : ''}" data-car="${iso(d)}"><small>${names[i] || WD_S[wd(d)]}</small>${who}${extra}</button>`;
-    }).join('') + '<span class="more">Tryk for at skifte ›</span>';
+    }).join('') + lowTip() + '<span class="more">Tryk for at skifte ›</span>';
   }
 
   /* ---------- Bil-arket ---------- */
@@ -471,6 +498,7 @@
     const sub = (name) => { const e = timedOf(name, d).filter((x) => x.location)[0] || timedOf(name, d)[0]; return e ? `${esc(e.title)}${e.location ? `, ${esc(e.location)}` : ''} ${hm(e.s)}–${hm(e.e)}` : 'Ingen aftaler'; };
     $('#carOpts').innerHTML = people.map((p) => `<button type="button" class="car-opt${carEdit.driver === p.name ? ' sel' : ''}" data-drv="${esc(p.name)}">${dot(p.name, 'big')}${esc(p.name)}<small>${sub(p.name)}</small></button>`).join('')
       + `<button type="button" class="car-opt${carEdit.driver === NONE ? ' sel' : ''}" data-drv="${NONE}"><span class="pl-av big" style="background:var(--muted)">🏠</span>Ingen<small>Bilen holder hjemme</small></button>`;
+    $('#carBatt').innerHTML = battSheet(); $('#carBatt').hidden = !$('#carBatt').innerHTML;
     const conf = conflicts(d);
     $('#carWarn').hidden = !conf.length;
     if (conf.length) {
@@ -627,6 +655,8 @@
 
   /* ---------- Tryk ---------- */
   document.addEventListener('click', (e) => {
+    const xp = e.target.closest('[data-xpeng]');
+    if (xp && (card.contains(xp) || xp.closest('#carLine'))) { openXpeng(); return; }
     const c = e.target.closest('[data-car]'); if (c && (card.contains(c) || c.closest('#carLine'))) { openCar(c.dataset.car); return; }
     if (!card.contains(e.target) && !$('#freeCard').contains(e.target)) return;
     const g = e.target.closest('[data-give]');
@@ -640,6 +670,11 @@
     if (md) { anchor = fromIso(md.dataset.day); setView('week'); return; }
     const f = e.target.closest('[data-free]'); if (f) { openFree(f.dataset.free); return; }
   });
+  // Tryk på batteriet: åbn Smarthome → 🚗 Xpeng
+  function openXpeng() {
+    const tab = document.querySelector('.tab[data-tab="smarthome"]'); if (tab) tab.click();
+    const sub = document.querySelector('[data-sub="xpeng"], [data-shsub="xpeng"]'); if (sub) sub.click();
+  }
   function setView(v) { view = v; localStorage.setItem(VIEW_KEY, v); loadEvents(); render(); }
   card.querySelectorAll('[data-pview]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.pview)));
   $('#planPrev').addEventListener('click', () => { anchor = view === 'week' ? addDays(anchor, -7) : new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1); loadEvents(); render(); });

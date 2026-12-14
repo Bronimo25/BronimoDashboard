@@ -638,11 +638,20 @@
       // Bilen har nået den ønskede ladetilstand: vis den rigtige status igen
       const v = car();
       if (pendingCharge && (Date.now() > pendingCharge.until || (v && v.chargeState && !!v.chargeState.isCharging === pendingCharge.start))) pendingCharge = null;
-      if (v && v.userId) { loadHistory(v); loadSmart(v); }
+      if (v && v.userId && visible()) { loadHistory(v); loadSmart(v); }
     } catch (e) {
       state.error = e.message; if (state.configured == null) state.configured = true;
     }
-    render();
+    if (visible()) render();
+    document.dispatchEvent(new Event('xpeng-updated'));
+  }
+  // Kort status til bil-linjen på Hjem og i Planlæg: { pct, range, charging, plugged, fullAt, limit } eller null
+  function status() {
+    const v = car(); if (!v || !v.chargeState) return null;
+    const cs = v.chargeState; const hl = haloNow();
+    const charging = !!cs.isCharging || !!(hl && hl.charging);
+    const fullAt = charging && cs.chargeTimeRemaining ? new Date(Date.now() + cs.chargeTimeRemaining * 60000) : null;
+    return { pct: cs.batteryLevel, range: cs.range, charging, plugged: !!cs.isPluggedIn || charging, fullAt, limit: cs.chargeLimit, at: state.at };
   }
 
   pane.addEventListener('change', (e) => {
@@ -742,7 +751,12 @@
   learnRate();
   function show() { learnRate(); if (Date.now() - state.at > 60000) load(); else render(); }
   setInterval(() => { if (visible()) load(); }, 2 * 60000);
+  // Bil-linjen viser batteriet hele tiden: hent i baggrunden hvert 10. min, når fanen ikke er åben
+  setInterval(() => { if (!visible() && !document.hidden && window.Auth && window.Auth.user) load(); }, 10 * 60000);
+  if (window.Auth) window.Auth.onReady(() => { if (!state.at) load(); });
+  window.addEventListener('homey-updated', () => { const h = haloNow(); const k = h ? `${h.charging}` : ''; if (k !== haloBg) { haloBg = k; document.dispatchEvent(new Event('xpeng-updated')); } });
+  let haloBg = null;
   document.addEventListener('visibilitychange', () => { if (visible()) show(); });
-  window.Xpeng = { show, carSvg: CAR_SVG };
+  window.Xpeng = { show, carSvg: CAR_SVG, status };
   if (visible()) show();
 })();
