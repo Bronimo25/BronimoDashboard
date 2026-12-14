@@ -2604,3 +2604,15 @@ body { background:
 .car-batt .bar { flex: 1; height: 12px; border-radius: 6px; background: var(--line); position: relative; overflow: hidden; }
 .car-batt .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
 @media (max-width: 768px) { .car-batt { flex-wrap: wrap; } .car-batt .bar { flex-basis: 100%; order: 3; } }
+
+/* Kontor / Hjemme / Fri pr. dag i Planlæg */
+.pl-lh > button { display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 650; font-size: .92rem; background: var(--card-2); border-radius: 8px; padding: 4px; min-width: 0; overflow: hidden; white-space: nowrap; color: var(--text); }
+.pl-lh > button.set { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
+.pl-pl { font-size: 1rem; }
+.pl-place { position: absolute; left: 0; right: 0; top: 4px; text-align: center; font-size: .85rem; font-weight: 650; color: var(--muted); }
+.pl-place.kontor { color: #2557b8; } .pl-place.hjemme { color: #157a40; }
+.pl-lane.home { background: rgba(34,165,90,.06); border-radius: 8px; }
+.pl-pem { font-size: 2.2rem; line-height: 1; }
+.pl-mrow { width: 100%; text-align: left; color: var(--text); }
+.pl-mrow > div { flex: 1; min-width: 0; }
+.pl-mrow .chg { color: var(--muted); font-size: .85rem; flex: none; }
