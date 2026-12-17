@@ -37,6 +37,7 @@
     <nav class="tabs" id="tabs">
       <button class="tab active" data-tab="hjem">🏠 Hjem</button>
       <button class="tab" data-tab="mad">🍽️ Mad</button>
+      <button class="tab" data-tab="tilbud">🏷️ Tilbud</button>
       <button class="tab" data-tab="planlaeg">🗓️ Planlæg</button>
       <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
       <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
@@ -79,6 +80,19 @@
     <section class="card card-mnut m-only" aria-labelledby="h-mnut">
       <div class="card-head"><h2 id="h-mnut">🎯 I dag</h2></div>
       <div class="card-body" id="madNut"></div>
+    </section>
+    <!-- 🏷️ Tilbud (tilbud.js): dagens tilbud fra prej.dk og overvågede varer -->
+    <section class="card card-tbrowse t-only" aria-labelledby="h-tb">
+      <div class="card-head"><div class="md-headl"><h2 id="h-tb">🏷️ Tilbud</h2><span class="g-sub" id="tbCount"></span></div>
+        <div class="tb-search"><input id="tbSearch" type="search" placeholder="Søg, fx kaffe" autocomplete="off" spellcheck="false"><button type="button" class="pill-btn" id="tbClear" aria-label="Ryd søgning">✕</button></div></div>
+      <div class="chips" id="tbChains"></div>
+      <div class="tb-row2"><div class="chips" id="tbCats"></div><div class="seg" id="tbSort"></div></div>
+      <div class="card-body tb-grid" id="tbGrid"></div>
+      <div class="tb-credit hint">Data fra <a href="https://prej.dk" target="_blank" rel="noopener">Prej</a> · hentes hver morgen kl. 6</div>
+    </section>
+    <section class="card card-twatch t-only" aria-labelledby="h-tw">
+      <div class="card-head"><h2 id="h-tw">🔔 Overvågede varer</h2><button type="button" class="add-open" id="tbWatchAdd">＋ Tilføj</button></div>
+      <div class="card-body" id="tbWatch"></div>
     </section>
     <section class="card card-weather" aria-label="Vejr">
       <div class="wx" id="weatherCard"></div>
@@ -146,6 +160,7 @@
         <button class="add-open" id="addOpen">＋ Tilføj vare</button>
       </div>
       <div class="chips" id="shopLists"></div>
+      <div class="chips tb-strip" id="tilbudStrip" hidden></div>
       <ul class="card-body shop-list" id="shopping"></ul>
       <div class="placeholder-note" id="shopNote"></div>
     </section>
@@ -692,6 +707,7 @@
   <script src="auth.js"></script>
   <script src="calendar.js"></script>
   <script src="shopping.js"></script>
+  <script src="tilbud.js"></script>
   <script src="energy.js"></script>
   <script src="insight.js"></script>
   <script src="fluidra.js"></script>

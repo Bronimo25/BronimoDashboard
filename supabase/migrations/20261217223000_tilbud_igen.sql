@@ -126,3 +126,17 @@ select cron.schedule('tilbud-nightly', '0 5 * * *', $$
     timeout_milliseconds := 120000
   );
 $$);
+
+-- Overvågede varer (fælles for familien): søgeord, der matches mod dagens tilbud.
+create table if not exists public.tilbud_watch (
+  id uuid primary key default gen_random_uuid(),
+  term text not null check (length(trim(term)) >= 3),
+  added_by text,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists tilbud_watch_term_idx on public.tilbud_watch (lower(trim(term)));
+alter table public.tilbud_watch enable row level security;
+create policy "allowed users read tilbud_watch" on public.tilbud_watch for select to authenticated using (public.is_allowed_user());
+create policy "allowed users add tilbud_watch" on public.tilbud_watch for insert to authenticated with check (public.is_allowed_user());
+create policy "allowed users remove tilbud_watch" on public.tilbud_watch for delete to authenticated using (public.is_allowed_user());
+alter publication supabase_realtime add table public.tilbud_watch;
