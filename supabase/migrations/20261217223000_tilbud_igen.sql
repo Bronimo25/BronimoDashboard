@@ -140,3 +140,9 @@ create policy "allowed users read tilbud_watch" on public.tilbud_watch for selec
 create policy "allowed users add tilbud_watch" on public.tilbud_watch for insert to authenticated with check (public.is_allowed_user());
 create policy "allowed users remove tilbud_watch" on public.tilbud_watch for delete to authenticated using (public.is_allowed_user());
 alter publication supabase_realtime add table public.tilbud_watch;
+
+-- Viewet blev lavet før kolonnen category, så "select *" manglede den (0 tilbud på skærmen). Genskabt.
+create or replace view public.tilbud_current with (security_invoker = true) as
+  select * from public.tilbud_offers
+  where offer_ends is null or offer_ends >= (now() at time zone 'Europe/Copenhagen')::date;
+grant select on public.tilbud_current to authenticated;
