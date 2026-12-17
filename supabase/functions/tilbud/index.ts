@@ -11,7 +11,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const API = 'https://api.prej.app/v1';
-const DAILY_MAX = 22; // af 25, så der er luft til et manuelt kald
+const DAILY_MAX = 24; // af 25, så prej aldrig svarer 429
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'https://dosmor.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 

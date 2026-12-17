@@ -112,8 +112,8 @@ alter table public.tilbud_meta add column if not exists categories jsonb not nul
 alter table public.tilbud_offers add column if not exists category text;
 update public.tilbud_meta set
   chains = array['rema1000','netto','superbrugsen','bilkatogo'],
-  max_pages = 5,
-  categories = '{"bilkatogo":["mejeri-og-koel","koed-og-fisk","frugt-og-groent","broed-og-kager","kolonial","frost"]}'::jsonb
+  max_pages = 8,
+  categories = '{"bilkatogo":["mejeri-og-koel","koed-og-fisk","frugt-og-groent","broed-og-kager","kolonial","frost","drikkevarer"]}'::jsonb
 where id = 1;
 
 -- Henter tilbud kl. 05:00 UTC (06:00 dansk vintertid, 07:00 sommertid; Runes valg), efter prej.dk's natlige opdatering
