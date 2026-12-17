@@ -116,9 +116,9 @@ update public.tilbud_meta set
   categories = '{"bilkatogo":["mejeri-og-koel","koed-og-fisk","frugt-og-groent","broed-og-kager","kolonial","frost"]}'::jsonb
 where id = 1;
 
--- Henter tilbud kl. 04:30 UTC (05:30 dansk vintertid), efter prej.dk's natlige opdatering
+-- Henter tilbud kl. 05:00 UTC (06:00 dansk vintertid, 07:00 sommertid; Runes valg), efter prej.dk's natlige opdatering
 -- og nulstilling af kvoten ved midnat UTC. Godkendt af Rune 17. dec.
-select cron.schedule('tilbud-nightly', '30 4 * * *', $$
+select cron.schedule('tilbud-nightly', '0 5 * * *', $$
   select net.http_post(
     url := 'https://vydqkefzithnugprzreo.supabase.co/functions/v1/tilbud',
     body := '{"action":"refresh"}'::jsonb,
