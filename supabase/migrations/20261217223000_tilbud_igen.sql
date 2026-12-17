@@ -105,3 +105,24 @@ as $fn$
 $fn$;
 revoke all on function public.tilbud_match(text[], int) from public, anon;
 grant execute on function public.tilbud_match(text[], int) to authenticated;
+
+-- Runes valg 17. dec: Rema 1000, Netto, SuperBrugsen og BilkaToGo (Bilkas madvarer), kun mad.
+-- categories: {kæde: [kategori-slugs]}; kæder uden liste hentes helt (de er små og næsten kun mad).
+alter table public.tilbud_meta add column if not exists categories jsonb not null default '{}'::jsonb;
+alter table public.tilbud_offers add column if not exists category text;
+update public.tilbud_meta set
+  chains = array['rema1000','netto','superbrugsen','bilkatogo'],
+  max_pages = 5,
+  categories = '{"bilkatogo":["mejeri-og-koel","koed-og-fisk","frugt-og-groent","broed-og-kager","kolonial","frost"]}'::jsonb
+where id = 1;
+
+-- Henter tilbud kl. 04:30 UTC (05:30 dansk vintertid), efter prej.dk's natlige opdatering
+-- og nulstilling af kvoten ved midnat UTC. Godkendt af Rune 17. dec.
+select cron.schedule('tilbud-nightly', '30 4 * * *', $$
+  select net.http_post(
+    url := 'https://vydqkefzithnugprzreo.supabase.co/functions/v1/tilbud',
+    body := '{"action":"refresh"}'::jsonb,
+    headers := jsonb_build_object('Content-Type','application/json','x-cron-key',(select key from public.tilbud_cron where id = 1)),
+    timeout_milliseconds := 120000
+  );
+$$);
