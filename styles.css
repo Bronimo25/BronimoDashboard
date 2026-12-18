@@ -2747,7 +2747,7 @@ body { background:
    Køkkenskærmen (2560x1440) og andre store skærme påvirkes ikke. */
 .m-nav, .m-more, .card-mtoday, .m-fold { display: none; }
 @media (max-width: 768px) {
-  body.m-layout { padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
+  body.m-layout { padding-bottom: calc(env(safe-area-inset-bottom) + 80px); }
 
   /* Toppen: kun dag, ur og ⚙️. Fanerne ligger i bundbjælken */
   .m-layout .tabs { display: none; }
@@ -2758,9 +2758,9 @@ body { background:
 
   /* Bundbjælke */
   .m-nav {
-    display: flex; position: fixed; z-index: 30; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 8px);
-    background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-    border-radius: 22px; padding: 6px; gap: 2px; box-shadow: 0 6px 26px rgba(20,30,50,.18), 0 1px 3px rgba(20,30,50,.08);
+    display: flex; position: fixed; z-index: 30; left: 0; right: 0; bottom: 0;
+    background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-radius: 20px 20px 0 0; padding: 6px 8px max(6px, env(safe-area-inset-bottom)); gap: 2px; box-shadow: 0 -4px 22px rgba(20,30,50,.12), 0 -1px 2px rgba(20,30,50,.06);
   }
   .m-tab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: 16px; color: var(--muted); font-weight: 650; }
   .m-tab .m-ico { font-size: 1.45rem; line-height: 1.1; filter: grayscale(.55); opacity: .8; }
@@ -2775,7 +2775,7 @@ body { background:
   /* "Mere"-arket */
   .m-more { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(15,20,35,.28); animation: fadein .18s var(--ease); }
   .m-more[hidden] { display: none; }
-  .m-more-sheet { position: absolute; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 84px); background: var(--card); border-radius: 22px; padding: 8px 12px 14px; box-shadow: 0 10px 40px rgba(20,30,50,.25); }
+  .m-more-sheet { position: absolute; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 76px); background: var(--card); border-radius: 22px; padding: 8px 12px 14px; box-shadow: 0 10px 40px rgba(20,30,50,.25); }
   .m-grab { width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px; }
   .m-more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .m-more-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border-radius: 16px; background: var(--card-2); font-weight: 650; font-size: .9rem; color: var(--text); }
