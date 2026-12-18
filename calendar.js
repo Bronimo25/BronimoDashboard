@@ -53,6 +53,7 @@
       $('#calendar').classList.remove('cal-cols');
       renderMeals(today);
       renderWaste(today);
+      document.dispatchEvent(new CustomEvent('dash:update'));
       return;
     }
     $('#calendar').classList.add('cal-cols');
@@ -80,6 +81,7 @@
     }).join('');
     renderMeals(today);
     renderWaste(today);
+    document.dispatchEvent(new CustomEvent('dash:update')); // mobilens I dag-kort (mobile.js)
   }
 
   // Affald: næste tømning (og den efter) fra tømningskalenderen.
@@ -396,7 +398,27 @@
   }
 
   // Stemmeassistenten genindlæser efter at have skrevet i kalenderen
-  window.Calendar = { reload: () => load(), names: () => calendars.map((c) => c.name), rerender: () => { const t = new Date(); t.setHours(0, 0, 0, 0); renderMeals(t); } };
+  window.Calendar = {
+    reload: () => load(), names: () => calendars.map((c) => c.name), rerender: () => { const t = new Date(); t.setHours(0, 0, 0, 0); renderMeals(t); },
+    // Til mobilens I dag-kort: kommende aftaler (i dag og i morgen), dagens ret og status
+    upcoming(max = 4) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const seen = new Set(); const out = [];
+      for (let i = 0; i < 2; i++) {
+        const d = addDays(today, i);
+        eventsOn(d).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s)).forEach((e) => {
+          if (seen.has(e) || (i === 1 && e.s < d)) return;
+          seen.add(e); out.push({ e, idx: events.indexOf(e), day: i, color: colorOf(e.calendar) });
+        });
+      }
+      return out.slice(0, max);
+    },
+    count: () => { const t = new Date(); t.setHours(0, 0, 0, 0); return eventsOn(t).length; },
+    meal(offset = 0) { const t = addDays(new Date(new Date().setHours(0, 0, 0, 0)), offset); return eventsOn(t, true).map((e) => e.title).join(', '); },
+    open(i) { if (events[i]) eventDetail(events[i]); },
+    agenda: () => agendaDetail(),
+    get status() { return status; },
+  };
 
   async function load() {
     window.Dash.cardStatus('cal', 'loading');

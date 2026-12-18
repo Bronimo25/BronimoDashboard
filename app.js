@@ -1403,9 +1403,12 @@
     const tabs = $('#tabs'); const act = tabs.querySelector('.tab.active');
     if (act && tabs.scrollWidth > tabs.clientWidth) tabs.scrollTo({ left: act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2, behavior: 'smooth' });
     clearTimeout(tabTimer);
-    if (name !== 'hjem') tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); // tilbage til Hjem efter 5 min
+    // tilbage til Hjem efter 5 min (ikke på mobil, hvor man selv vælger fane i bundbjælken)
+    if (name !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000);
     if (name === 'smarthome') { refreshHomey(); if (window.Energy) window.Energy.render(); }
+    document.dispatchEvent(new CustomEvent('dash:tab', { detail: name })); // mobilens bundbjælke (mobile.js)
   }
+  window.Dash.showTab = showTab;
   $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) { $('main.grid').classList.remove('from-left', 'from-right'); showTab(t.dataset.tab); } });
 
   // Swipe til venstre/højre mellem fanerne
@@ -1438,7 +1441,7 @@
   });
   $('main.grid').addEventListener('pointercancel', () => { swipe = null; });
   document.addEventListener('pointerdown', () => {
-    if ($('main.grid').dataset.tab !== 'hjem') { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
+    if ($('main.grid').dataset.tab !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
   });
 
   /* ---------- Natteskærm ---------- */
