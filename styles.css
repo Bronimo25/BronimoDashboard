@@ -2741,3 +2741,85 @@ body { background:
   .tb-oimg { width: 10rem; height: 10rem; }
   .shop-offer { max-width: 9rem; }
 }
+
+/* ---------- Særskilt mobil-layout (mobile.js) ----------
+   Elementerne bygges kun på smalle skærme; reglerne herunder gælder kun op til 768 px.
+   Køkkenskærmen (2560x1440) og andre store skærme påvirkes ikke. */
+.m-nav, .m-more, .card-mtoday, .m-fold { display: none; }
+@media (max-width: 768px) {
+  body.m-layout { padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
+
+  /* Toppen: kun dag, ur og ⚙️. Fanerne ligger i bundbjælken */
+  .m-layout .tabs { display: none; }
+  .m-layout .dayhead .weekday { font-size: 2rem; }
+  .m-layout .greet { font-size: .85rem; }
+  .m-layout .time { font-size: 1.9rem; }
+  body.m-layout:has(#wasteBanner:not([hidden])) .waste { display: none; }
+
+  /* Bundbjælke */
+  .m-nav {
+    display: flex; position: fixed; z-index: 30; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 8px);
+    background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border-radius: 22px; padding: 6px; gap: 2px; box-shadow: 0 6px 26px rgba(20,30,50,.18), 0 1px 3px rgba(20,30,50,.08);
+  }
+  .m-tab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: 16px; color: var(--muted); font-weight: 650; }
+  .m-tab .m-ico { font-size: 1.45rem; line-height: 1.1; filter: grayscale(.55); opacity: .8; }
+  .m-tab .m-dots { font-size: 1rem; letter-spacing: 1px; line-height: 1.6rem; }
+  .m-tab .m-lbl { font-size: .72rem; white-space: nowrap; }
+  .m-tab.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .m-tab.active .m-ico { filter: none; opacity: 1; }
+  .m-tab:active { transform: scale(.94); }
+  .m-badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 1.15rem; height: 1.15rem; padding: 0 4px; border-radius: 999px; background: var(--red); color: #fff; font-size: .7rem; line-height: 1.15rem; text-align: center; }
+  .m-badge[hidden] { display: none; }
+
+  /* "Mere"-arket */
+  .m-more { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(15,20,35,.28); animation: fadein .18s var(--ease); }
+  .m-more[hidden] { display: none; }
+  .m-more-sheet { position: absolute; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 84px); background: var(--card); border-radius: 22px; padding: 8px 12px 14px; box-shadow: 0 10px 40px rgba(20,30,50,.25); }
+  .m-grab { width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px; }
+  .m-more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .m-more-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border-radius: 16px; background: var(--card-2); font-weight: 650; font-size: .9rem; color: var(--text); }
+  .m-more-btn span { font-size: 1.7rem; line-height: 1.1; }
+  .m-more-btn.active { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--accent); }
+
+  /* Hjem: I dag-kortet øverst; madplan-rækken, vejrkortet og indkøb er flyttet (I dag-kortet / Indkøb-fanen) */
+  .grid[data-tab="hjem"] > .card-mtoday { display: flex; order: 0; }
+  .grid:not([data-tab="hjem"]) > .card-mtoday { display: none; }
+  .m-layout .grid[data-tab="hjem"] > :is(.card-meals, .card-weather, .card-shopping) { display: none; }
+  .m-layout .grid[data-tab="hjem"] .waste-banner { order: -1; }
+  .card-mtoday { flex-direction: column; gap: 8px; padding: 12px; }
+  .mt-head { display: flex; align-items: center; justify-content: space-between; }
+  .mt-head h2 { font-size: 1.25rem; }
+  .mt-all { color: var(--accent); font-weight: 650; padding: 4px 6px; }
+  .mt-wx { display: flex; align-items: center; gap: 10px; text-align: left; padding: 8px 10px; border-radius: 16px; background: var(--card-2); color: var(--text); }
+  .mt-wx-ico .wxi { width: 2.6rem; height: 2.6rem; display: block; }
+  .mt-temp { font-size: 2rem; font-weight: 750; letter-spacing: -.02em; }
+  .mt-wx-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; font-weight: 600; }
+  .mt-wx-txt small { color: var(--muted); font-weight: 500; font-size: .85rem; }
+  .mt-wx-txt em { font-style: normal; color: var(--accent); font-weight: 650; }
+  .mt-meal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; text-align: left; padding: 8px 10px; border-radius: 16px; background: var(--card-2); color: var(--text); }
+  .mt-k { font-size: .85rem; color: var(--muted); font-weight: 650; white-space: nowrap; }
+  .mt-dish { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mt-dish.empty { color: var(--muted); font-weight: 500; }
+  .mt-next { grid-column: 2; font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mt-go { grid-column: 3; grid-row: 1 / span 2; color: var(--muted); font-size: 1.3rem; }
+  .mt-evs { display: flex; flex-direction: column; gap: 4px; }
+  .mt-ev { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto; align-items: center; gap: 8px; text-align: left; padding: 7px 10px; border-radius: 12px; background: var(--card-2); border-left: 4px solid var(--c); color: var(--text); }
+  .mt-when { font-size: .85rem; color: var(--muted); font-weight: 650; white-space: nowrap; }
+  .mt-title { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mt-cal { font-size: .75rem; color: var(--muted); }
+  .mt-none { color: var(--muted); padding: 4px 2px; }
+  .mt-sep { font-size: .8rem; font-weight: 700; color: var(--accent); margin: 4px 2px 0; }
+
+  /* Kort på Hjem kan foldes sammen (huskes pr. telefon) */
+  .grid > .card:has(> .card-head > .m-fold) { position: relative; }
+  .card-head:has(> .m-fold) { padding-right: 2.6rem; }
+  .m-fold { display: grid; place-items: center; position: absolute; top: 10px; right: 10px; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--card-2); color: var(--muted); font-size: 1rem; }
+  .grid[data-tab="hjem"] > .card.m-folded > :not(.card-head) { display: none !important; }
+  .grid[data-tab="hjem"] > .card.m-folded .card-head > :not(h2):not(.m-fold):not(.card-status) { display: none; }
+  .grid[data-tab="hjem"] > .card.m-folded .card-head { row-gap: 0; }
+
+  /* Indkøb som egen fane */
+  .grid[data-tab="indkob"] > .card:not(.card-shopping) { display: none; }
+  .grid[data-tab="indkob"] .shop-item { min-height: 3rem; font-size: 1.15rem; }
+}

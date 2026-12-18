@@ -159,6 +159,7 @@
 
   function render() {
     renderCard();
+    document.dispatchEvent(new CustomEvent('dash:update')); // mobilens I dag-kort (mobile.js)
     const el = $('#weather');
     if (!place) {
       el.innerHTML = `<span class="weather-now"><span class="weather-icon">${svg('partly')}</span><span class="weather-hint">Vælg by under ⚙️</span></span>`;
@@ -297,5 +298,5 @@
   }
   load();
   setInterval(load, 30 * 60 * 1000);
-  window.Weather = { load, wmo, get data() { return data; } };
+  window.Weather = { load, wmo, rainHint, showDetail, get data() { return data; }, get place() { return place; } };
 })();
