@@ -214,15 +214,33 @@
     return [...list].sort(by);
   }
 
+  // 🛒 på kortet: læg tilbuddet på indkøbslisten med ét tryk (Runes ønske 18. dec). ✓ når det står der.
+  const onList = (o) => !!(window.Shopping && window.Shopping.has && window.Shopping.has(o.name));
+  const cartBtn = (o) => `<button type="button" class="tb-cart${onList(o) ? ' on' : ''}" data-tb-quick="${esc(o.id)}" aria-label="Læg ${esc(o.name)} på indkøbslisten">${onList(o) ? '✓' : '🛒'}</button>`;
+  function refreshCart() {
+    document.querySelectorAll('.tb-cart').forEach((b) => {
+      const o = offers.find((x) => String(x.id) === b.dataset.tbQuick); if (!o) return;
+      const on = onList(o); b.classList.toggle('on', on); b.textContent = on ? '✓' : '🛒';
+    });
+  }
+  async function quickAdd(btn) {
+    const o = offers.find((x) => String(x.id) === btn.dataset.tbQuick); if (!o || !window.Shopping) return;
+    if (onList(o)) { btn.classList.add('bump'); setTimeout(() => btn.classList.remove('bump'), 400); return; }
+    btn.classList.add('on', 'bump'); btn.textContent = '✓';
+    const r = await window.Shopping.addItem(o.name, { store: chainOf(o.chain_slug).store });
+    setTimeout(() => btn.classList.remove('bump'), 400);
+    if (!r) { btn.classList.remove('on'); btn.textContent = '🛒'; }
+  }
+
   function cardHtml(o) {
     const p = pct(o);
-    return `<button type="button" class="tb-card${endsToday(o) ? ' ends' : ''}" data-tb-offer="${esc(o.id)}">
+    return `<div class="tb-card${endsToday(o) ? ' ends' : ''}" role="button" tabindex="0" data-tb-offer="${esc(o.id)}">
       <span class="tb-img">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}
         ${p ? `<span class="tb-pct">−${p}%</span>` : ''}${logo(o.chain_slug, 'tb-logo corner')}</span>
       <span class="tb-name">${esc(o.name)}</span>
       <span class="tb-sub">${esc([o.brand, o.quantity_label].filter(Boolean).join(' · '))}</span>
-      <span class="tb-prices">${priceHtml(o)}</span>
-      <span class="tb-foot">${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}<span class="tb-ends">${esc(until(o.offer_ends))}</span></span></button>`;
+      <span class="tb-prices">${priceHtml(o)}${cartBtn(o)}</span>
+      <span class="tb-foot">${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}<span class="tb-ends">${esc(until(o.offer_ends))}</span></span></div>`;
   }
 
   function fetchedLabel() {
@@ -278,9 +296,10 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchnew],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbClear');
+    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchnew],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbClear');
     if (!t) return;
     const d = t.dataset;
+    if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
     if (d.tbItem !== undefined) { e.stopPropagation(); showItem(d.tbItem, d.tbStore || null); return; }
     if (d.tbOffer) { showOffer(d.tbOffer); return; }
     if (d.tbAdd) { addToList(d.tbAdd); return; }
@@ -330,7 +349,7 @@
   }
 
   window.Tilbud = {
-    get offers() { return offers; }, match, matches, badge, showItem, kr,
+    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart,
     onUpdate(fn) { subs.push(fn); },
   };
 

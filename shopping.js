@@ -59,6 +59,7 @@
     });
     if (done.length) html += '<li class="shop-group">✓ Købt i dag</li>' + done.map(itemHtml).join('');
     list.innerHTML = html;
+    if (window.Tilbud && window.Tilbud.refreshCart) window.Tilbud.refreshCart();
   }
 
   const itemHtml = (it) => `<li class="shop-item${it.checked ? ' done' : ''}${it.urgent ? ' urgent' : ''}" data-id="${esc(it.id)}">
@@ -417,7 +418,9 @@
   function alertRow(t) { $('#shopNote').textContent = t; setTimeout(() => { $('#shopNote').textContent = ''; }, 5000); }
 
   // Til stemmeassistenten
-  window.Shopping = { addItem, render: () => render() };
+  // Står varen (ukrydset) på den viste liste? Bruges af kurven på tilbudskortene.
+  const has = (name) => items.some((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === String(name).trim().toLowerCase());
+  window.Shopping = { addItem, has, render: () => render() };
 
   render();
   window.Auth.onReady((user) => {

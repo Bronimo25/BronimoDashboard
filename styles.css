@@ -2673,6 +2673,14 @@ body { background:
 .tb-name { font-weight: 650; font-size: 1rem; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tb-sub { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-prices { margin-top: auto; padding-top: 4px; display: flex; align-items: baseline; gap: 8px; }
+.tb-card { cursor: pointer; }
+.tb-card .tb-prices { gap: 6px; min-width: 0; }
+.tb-card .tb-price { white-space: nowrap; }
+.tb-card .tb-prices s { white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
+.tb-cart { margin-left: auto; align-self: center; width: calc(38px * var(--scale)); height: calc(38px * var(--scale)); flex: none; border-radius: 50%; background: var(--card); box-shadow: 0 1px 4px rgba(20,30,50,.12); font-size: 1.15rem; display: flex; align-items: center; justify-content: center; transition: transform .15s var(--ease), background-color .2s; }
+.tb-cart.on { background: var(--green); color: #fff; font-weight: 800; }
+.tb-cart.bump { transform: scale(1.18); }
+.tb-cart:active { transform: scale(.92); }
 .tb-price { font-size: 1.35rem; font-weight: 750; color: #c2410c; }
 .tb-prices s, .tb-rprice s, .tb-obig s { color: var(--muted); font-size: .85rem; }
 .tb-foot { display: flex; justify-content: space-between; gap: 6px; font-size: .78rem; color: var(--muted); }
