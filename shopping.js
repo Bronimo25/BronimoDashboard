@@ -367,9 +367,22 @@
     $('#addInput').hidden = !nat;
     $('#kbToggle').hidden = nat;
     if (nat) $('#kb').hidden = true;
+    fitViewport();
     renderStores(); renderCats(); renderGrid();
     dlg.showModal();
   });
+  // iOS: når telefonens tastatur er åbent, skal arket kun fylde den synlige del af skærmen,
+  // så varerne kan rulles frem over tastaturet, og toppen ikke skubbes ud af syne.
+  function fitViewport() {
+    const vv = window.visualViewport;
+    if (!vv || !$('#addSearch').classList.contains('native') || !dlg.open) { dlg.style.height = ''; dlg.style.maxHeight = ''; dlg.style.top = ''; return; }
+    dlg.style.height = `${vv.height}px`; dlg.style.maxHeight = `${vv.height}px`; dlg.style.top = `${vv.offsetTop}px`;
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', fitViewport);
+    window.visualViewport.addEventListener('scroll', fitViewport);
+  }
+  dlg.addEventListener('close', fitViewport);
   $('#addClose').addEventListener('click', () => { dlg.close(); $('#kb').hidden = true; });
   $('#addStores').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
