@@ -2736,9 +2736,11 @@ body { background:
 /* Det store overblik: chippen 🔔 Overvågede i fanens store visning */
 .tb-wchip.active { background: color-mix(in srgb, #e4572e 16%, var(--card)); color: var(--text); }
 .tb-row2[hidden] { display: none; }
-.tb-wterm { font-weight: 750; font-size: .95rem; color: #c2410c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px 4px; }
-.tb-wmore { margin-top: 6px; min-height: calc(34px * var(--scale)); border-radius: 999px; background: var(--card); font-weight: 650; font-size: .85rem; color: var(--accent); }
-.tb-wmore.one { display: flex; align-items: center; justify-content: center; background: none; color: var(--muted); font-weight: 500; }
+.tb-whead { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 2px 0; }
+.tb-whead:not(:first-child) { border-top: 1px solid var(--line); padding-top: 12px; }
+.tb-whead b { font-weight: 750; font-size: 1.05rem; color: #c2410c; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-whead .tb-wdel { width: 2.2rem; height: 2.2rem; flex: none; }
+.tb-wmoreall { grid-column: 1 / -1; justify-self: start; }
 .tb-wsec { grid-column: 1 / -1; color: var(--muted); padding: 10px 2px 0; border-top: 1px solid var(--line); }
 .tb-woffs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; opacity: .55; }
 .tb-woff { display: inline-flex; align-items: center; gap: 2px; background: var(--card-2); border-radius: 999px; padding: 2px 2px 2px 14px; font-weight: 600; }
