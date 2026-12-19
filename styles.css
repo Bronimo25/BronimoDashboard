@@ -2713,6 +2713,27 @@ body { background:
 .tb-wrow.hit .tb-wmain b::before { content: '🏷️ '; }
 .tb-wdel { width: 2.4rem; height: 2.4rem; border-radius: 50%; color: var(--muted); flex: none; }
 .tb-wdel:active { background: var(--line); }
+/* Små produktbilleder i 🔔 Overvågede varer (mindre end kortene i den store visning) */
+.tb-wmain { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; }
+.tb-wtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.tb-wtxt .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tb-wimg { width: 3.4rem; height: 3.4rem; flex: none; object-fit: contain; background: #fff; border-radius: 10px; padding: 3px; box-sizing: border-box; }
+.tb-wimg.none { display: flex; align-items: center; justify-content: center; font-size: 1.4rem; background: var(--card-2); }
+.tb-wrow.off { opacity: .55; }
+.tb-wrow.off .tb-wimg.none { filter: grayscale(1); }
+/* Overskriften åbner det store overblik */
+.tb-wbig { font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 8px; padding: 0; }
+.tb-wbig-go { font-size: .8em; color: var(--muted); background: var(--card-2); border-radius: 999px; padding: 1px 9px; }
+/* Det store overblik: chippen 🔔 Overvågede i fanens store visning */
+.tb-wchip.active { background: color-mix(in srgb, #e4572e 16%, var(--card)); color: var(--text); }
+.tb-row2[hidden] { display: none; }
+.tb-wterm { font-weight: 750; font-size: .95rem; color: #c2410c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px 4px; }
+.tb-wmore { margin-top: 6px; min-height: calc(34px * var(--scale)); border-radius: 999px; background: var(--card); font-weight: 650; font-size: .85rem; color: var(--accent); }
+.tb-wmore.one { display: flex; align-items: center; justify-content: center; background: none; color: var(--muted); font-weight: 500; }
+.tb-wsec { grid-column: 1 / -1; color: var(--muted); padding: 10px 2px 0; border-top: 1px solid var(--line); }
+.tb-woffs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; opacity: .55; }
+.tb-woff { display: inline-flex; align-items: center; gap: 2px; background: var(--card-2); border-radius: 999px; padding: 2px 2px 2px 14px; font-weight: 600; }
+.tb-woff .tb-wdel { width: 2.2rem; height: 2.2rem; }
 /* 🏷️ Tilbud i "Tilføj vare": navn og butik til venstre, pris tydeligt til højre */
 .prod.offer { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 4px; align-content: center; background: color-mix(in srgb, #e4572e 9%, var(--card-2)); }
 .prod.offer.ends { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--amber) 55%, transparent); }
