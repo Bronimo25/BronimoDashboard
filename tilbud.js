@@ -252,11 +252,12 @@
   }
 
   /* ---------- 3. Fanen 🏷️ Tilbud ---------- */
+  // 🔔 Overvågede i fanens store visning (view.watch = true)
   // Flervalg (Runes ønske 19. dec): flere butikker og flere kategorier på én gang, fx Mejeri + Kød + Frugt.
   // Tom mængde = alle. Butikker og kategorier kombineres (og søgningen oveni). Valget huskes på enheden.
   const FKEY = 'tb-filter';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(FKEY)) || {}; } catch { return {}; } })();
-  const view = { q: '', chains: new Set(saved.chains || []), cats: new Set(saved.cats || []), sort: 'rabat', limit: 60 };
+  const view = { q: '', chains: new Set(saved.chains || []), cats: new Set(saved.cats || []), sort: 'rabat', limit: 60, watch: false };
   const saveFilter = () => { try { localStorage.setItem(FKEY, JSON.stringify({ chains: [...view.chains], cats: [...view.cats] })); } catch { /* privat tilstand */ } };
   const SORTS = [['rabat', 'Største rabat'], ['billigst', 'Billigst'], ['slutter', 'Slutter snart']];
   const storeOf = (o) => chainOf(o.chain_slug).store;
@@ -297,15 +298,17 @@
     if (!r) { btn.classList.remove('on'); btn.textContent = '🛒'; }
   }
 
-  function cardHtml(o) {
+  // w = { term, n }: kortet står i det store overblik over overvågede varer (søgeord øverst, "N tilbud ›" i bunden)
+  function cardHtml(o, w = null) {
     const p = pct(o);
-    return `<div class="tb-card${endsToday(o) ? ' ends' : ''}" role="button" tabindex="0" data-tb-offer="${esc(o.id)}">
-      <span class="tb-img">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}
+    return `<div class="tb-card${endsToday(o) ? ' ends' : ''}${w ? ' tb-wcard' : ''}" role="button" tabindex="0" data-tb-offer="${esc(o.id)}">
+      ${w ? `<span class="tb-wterm">🔔 ${esc(w.term)}</span>` : ''}<span class="tb-img">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}
         ${p ? `<span class="tb-pct">−${p}%</span>` : ''}${logo(o.chain_slug, 'tb-logo corner')}</span>
       <span class="tb-name">${esc(o.name)}</span>
       <span class="tb-sub">${esc([o.brand, o.quantity_label].filter(Boolean).join(' · '))}</span>
       <span class="tb-prices">${priceHtml(o)}${cartBtn(o)}</span>
-      <span class="tb-foot">${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}<span class="tb-ends">${esc(until(o.offer_ends))}</span></span></div>`;
+      <span class="tb-foot">${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}<span class="tb-ends">${esc(until(o.offer_ends))}</span></span>
+      ${w ? (w.n > 1 ? `<button type="button" class="tb-wmore" data-tb-term="${esc(w.term)}">Se alle ${w.n} tilbud ›</button>` : '<span class="tb-wmore one">Kun dette tilbud</span>') : ''}</div>`;
   }
 
   function fetchedLabel() {
@@ -326,10 +329,15 @@
     const count = (slug) => forChains.filter((o) => storeOf(o) === CHAINS[slug].store).length;
     const on = (b) => (b ? ' active' : '');
     const tick = (b) => (b ? '<span class="tb-tick">✓</span>' : '');
-    $('#tbChains').innerHTML = `<button type="button" class="chip${on(!view.chains.size)}" data-tb-chain="alle" aria-pressed="${!view.chains.size}">Alle butikker <b>${forChains.length}</b></button>`
-      + chains.map(([slug, c]) => { const a = view.chains.has(c.store); const n = count(slug);
+    const nHits = watchHits().length;
+    $('#tbChains').innerHTML = `<button type="button" class="chip tb-wchip${on(view.watch)}" data-tb-chain="watch">🔔 Overvågede${watch.length ? ` <b>${nHits}/${watch.length}</b>` : ''}</button>`
+      + `<button type="button" class="chip${on(!view.watch && !view.chains.size)}" data-tb-chain="alle" aria-pressed="${!view.chains.size}">Alle butikker <b>${forChains.length}</b></button>`
+      + chains.map(([slug, c]) => { const a = !view.watch && view.chains.has(c.store); const n = count(slug);
         return `<button type="button" class="chip tb-chainchip${on(a)}${!a && !n ? ' none' : ''}" data-tb-chain="${esc(slug)}" aria-pressed="${a}">${tick(a)}${logo(slug, 'tb-logo sm')} ${esc(c.name)} <b>${n}</b></button>`; }).join('');
     const cats = Object.keys(CATS).filter((k) => offers.some((o) => o.category === k));
+    const tbRow2 = $('#tbCats').closest('.tb-row2');
+    if (tbRow2) tbRow2.hidden = view.watch;
+    if (view.watch) { renderWatchBig(grid); return; }
     $('#tbCats').hidden = !cats.length;
     $('#tbCats').innerHTML = cats.length ? `<button type="button" class="chip${on(!view.cats.size)}" data-tb-cat="alle" aria-pressed="${!view.cats.size}">Alle varer</button>`
       + cats.map((k) => { const a = view.cats.has(k); const n = forCats.filter((o) => o.category === k).length;
@@ -340,7 +348,7 @@
     const picked = [view.cats.size ? [...view.cats].map((k) => CATS[k]).join(' + ') : '', [...view.chains].join(' + ')].filter(Boolean).join(' · ');
     $('#tbCount').textContent = offers.length ? `${list.length} tilbud${picked ? ` · ${picked}` : ''} · hentet ${fetchedLabel()}` : '';
     if (!offers.length) { grid.innerHTML = `<div class="cal-empty">${meta && meta.last_error ? `Tilbud kunne ikke hentes: ${esc(meta.last_error)}` : 'Ingen tilbud endnu. De hentes hver morgen kl. 6.'}</div>`; return; }
-    grid.innerHTML = list.length ? list.slice(0, view.limit).map(cardHtml).join('')
+    grid.innerHTML = list.length ? list.slice(0, view.limit).map((o) => cardHtml(o)).join('')
       + (list.length > view.limit ? `<button type="button" class="pill-btn tb-moreall" data-tb-more="1">Vis flere (${list.length - view.limit})</button>` : '')
       : `<div class="cal-empty">${view.q.trim() ? `Ingen tilbud matcher "${esc(view.q)}"` : 'Ingen tilbud'}${view.cats.size || view.chains.size ? ' med de valgte filtre. <button type="button" class="pill-btn" data-tb-reset="1">✕ Nulstil filtre</button>' : '.'}</div>`;
   }
@@ -348,9 +356,9 @@
   // Overvågede varer, der er på tilbud i dag, med bedste tilbud først
   const watchHits = () => watch.map((w) => ({ w, list: match(w.term, null, 50) })).filter((x) => x.list.length);
   const watchHitRow = ({ w, list }) => { const o = list[0]; return `<div class="tb-wrow hit">
-      <button type="button" class="tb-wmain" data-tb-term="${esc(w.term)}">
+      <button type="button" class="tb-wmain" data-tb-term="${esc(w.term)}">${wimg(o)}<span class="tb-wtxt">
         <b>${esc(w.term)}</b>
-        <span class="hint">${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${pct(o) ? ` · −${pct(o)}%` : ''}${list.length > 1 ? ` · ${list.length} tilbud` : ''}</span>
+        <span class="hint">${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${pct(o) ? ` · −${pct(o)}%` : ''}${list.length > 1 ? ` · ${list.length} tilbud` : ''}</span></span>
       </button>${cartBtn(o)}</div>`; };
 
   // 🔔-knap i Indkøb-kortet (også mobilens Indkøb-fane): kun når noget overvåget er på tilbud.
@@ -364,20 +372,46 @@
   function openWatchHits() {
     const hits = watchHits();
     window.Dash.detail('🔔 Overvågede varer på tilbud', hits.length
-      ? `<p class="hint">Tryk 🛒 for at lægge varen på indkøbslisten. Tryk på navnet for at se alle tilbud.</p><div class="tb-whits">${hits.map(watchHitRow).join('')}</div>`
+      ? `<p class="hint">Tryk 🛒 for at lægge varen på indkøbslisten. Tryk på navnet for at se alle tilbud.</p><div class="tb-whits">${hits.map(watchHitRow).join('')}</div>
+         <div class="settings-actions"><button type="button" class="pill-btn" id="tbWatchBig2">🔔 Stort overblik over alle overvågede</button></div>`
       : '<div class="cal-empty">Ingen overvågede varer er på tilbud i dag.</div>');
   }
+
+  // Alle overvågede varer med deres tilbud: på tilbud først (flest tilbud øverst), resten dæmpet nederst
+  const watchAll = () => watch.map((w) => ({ w, list: match(w.term, null, 50) }))
+    .sort((a, b) => (!!b.list.length - !!a.list.length) || a.w.term.localeCompare(b.w.term, LOCALE));
+
+  // Det store overblik (Runes ønske 19. dec): chippen 🔔 Overvågede i fanens store visning (eller tryk på
+  // overskriften "🔔 Overvågede varer"). Hver overvåget vare får en overskrift og sine tilbud som store kort
+  // med 🛒; varer, der ikke er på tilbud i dag, står dæmpet nederst.
+  function renderWatchBig(grid) {
+    const all = watchAll(); const hits = all.filter((x) => x.list.length); const off = all.filter((x) => !x.list.length);
+    $('#tbCount').textContent = watch.length ? `${hits.length} af ${watch.length} overvågede på tilbud · hentet ${fetchedLabel()}` : '';
+    if (!watch.length) { grid.innerHTML = '<div class="cal-empty">Ingen overvågede varer endnu. Tryk 🔔 Overvåg på et tilbud, eller ＋ Tilføj under 🔔 Overvågede varer.</div>'; return; }
+    // Ét stort kort pr. overvåget vare med det bedste tilbud; "Se alle N tilbud ›" viser resten
+    grid.innerHTML = hits.map(({ w, list }) => cardHtml(list[0], { term: w.term, n: list.length })).join('')
+      + (off.length ? `<div class="tb-wsec off"><b>Ikke på tilbud i dag</b></div><div class="tb-woffs">${off.map(({ w }) => `<span class="tb-woff">🔔 ${esc(w.term)}<button type="button" class="tb-wdel" data-tb-wedit="${esc(w.id)}" aria-label="Ret søgeord for ${esc(w.term)}">✏️</button></span>`).join('')}</div>` : '');
+  }
+  function openWatchBig() {
+    view.watch = true; view.q = ''; const inp = $('#tbSearch'); if (inp) inp.value = '';
+    const tab = document.querySelector('.tab[data-tab="tilbud"]'); if (tab && !tab.classList.contains('active')) tab.click();
+    renderTab(); const g = $('#tbGrid'); if (g) g.scrollTop = 0;
+    const card = document.querySelector('.card-tbrowse'); if (card && window.matchMedia('(max-width: 768px)').matches) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // Lille produktbillede i listen til højre (mindre end kortene i den store visning)
+  const wimg = (o) => (o && o.image_url ? `<img class="tb-wimg" src="${esc(o.image_url)}" alt="" loading="lazy">` : `<span class="tb-wimg none">${o ? '🏷️' : '🔔'}</span>`);
 
   function renderWatch() {
     renderWatchOpen();
     const el = $('#tbWatch'); if (!el) return;
     if (!watch.length) { el.innerHTML = '<div class="cal-empty">Ingen overvågede varer endnu. Tryk ＋ Tilføj, eller 🔔 Overvåg på et tilbud.</div>'; return; }
-    el.innerHTML = watch.map((w) => {
-      const list = match(w.term, null, 50); const o = list[0];
-      return `<div class="tb-wrow${o ? ' hit' : ''}">
-        <button type="button" class="tb-wmain" data-tb-term="${esc(w.term)}">
+    el.innerHTML = watchAll().map(({ w, list }) => {
+      const o = list[0];
+      return `<div class="tb-wrow${o ? ' hit' : ' off'}">
+        <button type="button" class="tb-wmain" data-tb-term="${esc(w.term)}">${wimg(o)}<span class="tb-wtxt">
           <b>${esc(w.term)}</b>
-          <span class="hint">${o ? `${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${pct(o) ? ` · −${pct(o)}%` : ''}${list.length > 1 ? ` · ${list.length} tilbud` : ''}` : 'Ikke på tilbud i dag'}</span>
+          <span class="hint">${o ? `${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${pct(o) ? ` · −${pct(o)}%` : ''}${list.length > 1 ? ` · ${list.length} tilbud` : ''}` : 'Ikke på tilbud i dag'}</span></span>
         </button>
         ${o ? cartBtn(o) : ''}
         <button type="button" class="tb-wdel" data-tb-wedit="${esc(w.id)}" aria-label="Ret søgeord for ${esc(w.term)}">✏️</button>
@@ -388,7 +422,7 @@
   function update() { renderTab(); renderWatch(); refreshWatchBtn(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
 
   function gotoTerm(term) {
-    view.q = term; view.chains.clear(); view.cats.clear(); saveFilter(); view.limit = 60;
+    view.q = term; view.watch = false; view.chains.clear(); view.cats.clear(); saveFilter(); view.limit = 60;
     const inp = $('#tbSearch'); if (inp) inp.value = term;
     const tab = document.querySelector('.tab[data-tab="tilbud"]'); if (tab) tab.click();
     renderTab();
@@ -396,7 +430,7 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbWatchOpen,#tbClear');
+    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
     if (!t) return;
     const d = t.dataset;
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
@@ -407,8 +441,9 @@
     if (d.tbWedit) { editWatch(d.tbWedit); return; }
     if (d.tbTerm) { if ($('#detail').open) $('#detail').close(); gotoTerm(d.tbTerm); return; }
     if (d.tbWdel) { confirmWatchRemove(d.tbWdel); return; }
+    if (d.tbChain === 'watch') { openWatchBig(); return; }
     // Tryk tænder/slukker en butik eller kategori; "Alle" nulstiller rækken
-    const refilter = () => { saveFilter(); view.limit = 60; renderTab(); $('#tbGrid').scrollTop = 0; };
+    const refilter = () => { view.watch = false; saveFilter(); view.limit = 60; renderTab(); $('#tbGrid').scrollTop = 0; };
     if (d.tbChain) { if (d.tbChain === 'alle') view.chains.clear(); else toggle(view.chains, chainOf(d.tbChain).store); refilter(); return; }
     if (d.tbCat) { if (d.tbCat === 'alle') view.cats.clear(); else toggle(view.cats, d.tbCat); refilter(); return; }
     if (d.tbReset) { view.chains.clear(); view.cats.clear(); refilter(); return; }
@@ -416,19 +451,20 @@
     if (d.tbMore) { view.limit += 60; renderTab(); return; }
     if (t.id === 'tbWatchAdd') { openWatchAdd(''); return; }
     if (t.id === 'tbWatchOpen') { openWatchHits(); return; }
+    if (t.id === 'tbWatchBig' || t.id === 'tbWatchBig2') { if ($('#detail').open) $('#detail').close(); openWatchBig(); return; }
     if (t.id === 'tbClear') { view.q = ''; $('#tbSearch').value = ''; renderTab(); }
   }, true);
   // Produktbilleder hostes af kæderne; virker et billede ikke, vises et 🏷️ i stedet
   document.addEventListener('error', (e) => {
     const img = e.target;
-    if (!img.matches || !img.matches('.tb-img img:not(.tb-logo), img.tb-rimg, img.tb-oimg')) return;
+    if (!img.matches || !img.matches('.tb-img img:not(.tb-logo), img.tb-rimg, img.tb-oimg, img.tb-wimg')) return;
     const sp = document.createElement('span');
-    sp.className = img.classList.contains('tb-rimg') ? 'tb-rimg none' : 'tb-noimg';
+    sp.className = img.classList.contains('tb-rimg') ? 'tb-rimg none' : img.classList.contains('tb-wimg') ? 'tb-wimg none' : 'tb-noimg';
     sp.textContent = '🏷️';
     if (img.classList.contains('tb-oimg')) img.remove(); else img.replaceWith(sp);
   }, true);
   const search = $('#tbSearch');
-  if (search) search.addEventListener('input', () => { view.q = search.value; view.limit = 60; renderTab(); });
+  if (search) search.addEventListener('input', () => { view.watch = false; view.q = search.value; view.limit = 60; renderTab(); });
 
   /* ---------- Data ---------- */
   async function load() {
