@@ -439,6 +439,8 @@ body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .qty-big { justify-content: center; gap: 24px; margin: 18px 0; }
 .qty-big b { font-size: 2rem; min-width: 2em; }
 .qty-big .qty-btn { width: calc(var(--touch) * 1.3); height: calc(var(--touch) * 1.3); font-size: 1.8rem; }
+.qty-del { color: var(--red); }
+.qty-ask p { margin-bottom: 18px !important; }
 .add-search .caret { width: 2px; height: 1.4em; background: var(--accent); margin: 0 2px; animation: caret 1.6s ease-in-out infinite; }
 @keyframes caret { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 .add-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 10px; align-content: start; scrollbar-width: none; }

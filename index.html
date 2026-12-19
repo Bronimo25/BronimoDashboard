@@ -457,10 +457,20 @@
 
   <dialog id="qtyDialog" class="settings confirm qty-dialog">
     <div class="settings-inner">
-      <p>Antal <b id="qtyName"></b></p>
-      <div class="add-qty qty-big" id="qtyStep"><button type="button" class="qty-btn" data-d="-1" aria-label="Færre">−</button><b id="qtyVal">1</b><button type="button" class="qty-btn" data-d="1" aria-label="Flere">＋</button></div>
-      <div class="settings-actions">
-        <button type="button" class="add-btn wide" id="qtyOk" style="margin-left:auto">Luk</button>
+      <div class="qty-edit" id="qtyEditView">
+        <p>Antal <b id="qtyName"></b></p>
+        <div class="add-qty qty-big" id="qtyStep"><button type="button" class="qty-btn" data-d="-1" aria-label="Færre">−</button><b id="qtyVal">1</b><button type="button" class="qty-btn" data-d="1" aria-label="Flere">＋</button></div>
+        <div class="settings-actions">
+          <button type="button" class="pill-btn qty-del" id="qtyDel">🗑️ Slet vare</button>
+          <button type="button" class="add-btn wide" id="qtyOk" style="margin-left:auto">Luk</button>
+        </div>
+      </div>
+      <div class="qty-ask" id="qtyAskView" hidden>
+        <p>Slet <b id="qtyAskName"></b> fra listen?</p>
+        <div class="settings-actions">
+          <button type="button" class="pill-btn" id="qtyAskNo">Annuller</button>
+          <button type="button" class="add-btn wide danger" id="qtyAskYes">Ja, slet</button>
+        </div>
       </div>
     </div>
   </dialog>
