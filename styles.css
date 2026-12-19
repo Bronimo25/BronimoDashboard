@@ -892,6 +892,8 @@ button:focus:not(:focus-visible) { outline: none; }
 
 /* Tilføj vare: sortering og overskrifter */
 .add-sort[hidden] { display: none; }
+/* Runes ønske 19. dec: ingen sidescroll i chip-rækkerne (butikker, kategorier, sortering, tilbudsfilter) – de ombrydes til flere rækker. */
+#addStores, #addCats, #addSort, #tbChains, #tbCats { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; }
 .add-head { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: .95rem; margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid var(--line); }
 .add-head:first-child { margin-top: 0; }
 
@@ -1118,6 +1120,13 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .add-top { flex-wrap: wrap; }
   .add-top .add-search { flex-basis: 100%; }
   .add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Chip-rækkerne ombrydes (ingen sidescroll): mindre chips, og hele vinduet scroller, så de glider væk når man ruller i varerne. Søgefeltet bliver stående. */
+  #addStores .chip, #addCats .chip, #addSort .chip { min-height: 30px; padding: 0 11px; font-size: .85rem; }
+  #addStores, #addCats, #addSort { gap: 6px; row-gap: 6px; }
+  .add-inner { overflow-y: auto; overscroll-behavior: contain; }
+  .add-inner > .add-grid { flex: none; overflow: visible; min-height: auto; }
+  .add-inner > .card-head, .add-inner > .add-top { flex: none; }
+  .add-inner > .add-top { position: sticky; top: calc(-1 * (env(safe-area-inset-top) + 14px)); z-index: 2; background: var(--card); padding: 6px 0; }
   .add-grid .prod.offer { grid-column: 1 / -1; min-height: 4.2rem; }
   .kb { padding: 6px; gap: 5px; }
   .kb-row { gap: 4px; }
