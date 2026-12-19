@@ -138,6 +138,8 @@
   }
   // Søgeord til overvågning: navnet uden mængder og tal ("Kærgården Smørbar Original" -> "Kærgården Smørbar")
   const watchTermFor = (o) => {
+    const q = view.q.trim(); // har man søgt (fx "kaffe"), er søgeordet det man søgte på
+    if (wordsOf(q).length && matches(q, o)) return q;
     const t = String(o.name).replace(/\d+([.,]\d+)?\s*(g|kg|ml|cl|l|stk|pk)\b/gi, '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
     return wordsOf(t).length && matches(t, o) ? t : String(o.name).trim();
   };
