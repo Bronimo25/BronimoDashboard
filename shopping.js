@@ -278,6 +278,7 @@
   function renderGrid() {
     const q = query.trim().toLowerCase();
     $('#addQuery').textContent = query;
+    const inp = $('#addInput'); if (inp && inp.value !== query) inp.value = query;
     $('#addPh').hidden = !!query;
     const onList = new Set(items.filter((x) => x.list_id === listId && !x.checked).map((x) => x.name.toLowerCase()));
     let list = catalog;
@@ -360,6 +361,12 @@
     const l = lists.find((x) => x.id === listId);
     $('#addListName').textContent = l ? l.name : 'listen';
     query = ''; pickCat = 'ofte'; setQty(1);
+    // På telefon: rigtigt tekstfelt med telefonens eget tastatur i stedet for skærmtastaturet
+    const nat = !!(window.KB && window.KB.native() && $('#addInput'));
+    $('#addSearch').classList.toggle('native', nat);
+    $('#addInput').hidden = !nat;
+    $('#kbToggle').hidden = nat;
+    if (nat) $('#kb').hidden = true;
     renderStores(); renderCats(); renderGrid();
     dlg.showModal();
   });
@@ -402,7 +409,20 @@
   $('#kb').innerHTML = ROWS.map((r) => `<div class="kb-row">${r.map((k) => `<button class="kb-key${k === '⌫' ? ' wide' : ''}" data-k="${k}">${k}</button>`).join('')}</div>`).join('') +
     '<div class="kb-row"><button class="kb-key clear" data-k="clear">Ryd</button><button class="kb-key space" data-k=" ">mellemrum</button><button class="kb-key ok" data-k="ok">Tilføj</button></div>';
   $('#kbToggle').addEventListener('click', () => { $('#kb').hidden = !$('#kb').hidden; });
-  $('#addSearch').addEventListener('click', () => { $('#kb').hidden = false; });
+  $('#addSearch').addEventListener('click', () => {
+    if ($('#addSearch').classList.contains('native')) { $('#addInput').focus(); return; }
+    $('#kb').hidden = false;
+  });
+  if ($('#addInput')) $('#addInput').addEventListener('input', (e) => { query = e.target.value; renderGrid(); });
+  if ($('#addInput')) $('#addInput').addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!query.trim()) { e.target.blur(); return; }
+    const newCat = cats.some((c) => c.name === pickCat) ? pickCat : undefined;
+    const r = await addItem(query, { store: pickStore, category: newCat, qty: qtyOpt() });
+    if (r) { toast(addedMsg(r)); setQty(1); }
+    query = ''; renderGrid();
+  });
   $('#kb').addEventListener('click', async (e) => {
     const b = e.target.closest('.kb-key'); if (!b) return;
     const k = b.dataset.k;

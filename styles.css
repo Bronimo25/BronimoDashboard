@@ -429,6 +429,8 @@ body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 .add-top { display: flex; gap: 12px; align-items: center; }
 .add-search { flex: 1; min-height: var(--touch); display: flex; align-items: center; padding: 0 18px; border-radius: 14px; border: 2px solid var(--line); background: var(--card-2); font-size: 1.3rem; }
 .add-search .ph { color: var(--muted); }
+.add-search input { flex: 1; min-width: 0; border: 0; padding: 0; background: transparent; font: inherit; font-size: max(16px, 1em); color: inherit; outline: none; }
+.add-search.native > span { display: none; }
 .add-qty { display: flex; align-items: center; gap: 8px; flex: none; }
 .add-qty b { min-width: 1.6em; text-align: center; font-size: 1.3rem; }
 .add-qty.active b { color: var(--accent); }
