@@ -2830,3 +2830,18 @@ body { background:
   .grid[data-tab="indkob"] > .card:not(.card-shopping) { display: none; }
   .grid[data-tab="indkob"] .shop-item { min-height: 3rem; font-size: 1.15rem; }
 }
+
+/* Lister ruller kun lodret: intet sidelæns træk på touch (19. dec).
+   Lange ord (fx "Madlavningschokolade") brydes i stedet for at gøre kortet bredere end listen,
+   og lodrette lister og dialoger kan ikke rulles eller trækkes vandret.
+   Bevidst vandrette rækker (.chips, .carline, faner, madplan på mobil, timer i vejret) er ikke med. */
+body { overflow-wrap: break-word; }
+.prod, .add-grid > *, .td-body > *, .chores-mini > *, .mo-items > *, .md-saved > *, .cams > * { min-width: 0; }
+.prod-name, .prod-cat { overflow-wrap: anywhere; }
+dialog,
+.card-body, .cal-col-body, .add-grid, .chores-mini, .detail-body, .ep-grid, .mo-items,
+.cams, .unifi, .sh-pane, .xp-chg, .xp-pane, .mu-rooms, .mu-lib, .mu-sres, .mu-pane,
+.md-week, .md-saved, .td-body, .mc-side { overflow-x: hidden; overscroll-behavior-x: none; }
+/* Madplanen er en bevidst vandret række på mobil */
+@media (max-width: 768px) { .card-meals .card-body { overflow-x: auto; } }
+@media (max-width: 768px) { html, body { overscroll-behavior-x: none; } .prod-name { hyphens: auto; } }
