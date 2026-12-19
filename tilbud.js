@@ -257,7 +257,8 @@
   // Tom mængde = alle. Butikker og kategorier kombineres (og søgningen oveni). Valget huskes på enheden.
   const FKEY = 'tb-filter';
   const saved = (() => { try { return JSON.parse(localStorage.getItem(FKEY)) || {}; } catch { return {}; } })();
-  const view = { q: '', chains: new Set(saved.chains || []), cats: new Set(saved.cats || []), sort: 'rabat', limit: 60, watch: false };
+  const view = { q: '', chains: new Set(saved.chains || []), cats: new Set(saved.cats || []), sort: 'rabat', limit: 60, watch: false, wopen: new Set() };
+  const WATCH_SHOW = 12;
   const saveFilter = () => { try { localStorage.setItem(FKEY, JSON.stringify({ chains: [...view.chains], cats: [...view.cats] })); } catch { /* privat tilstand */ } };
   const SORTS = [['rabat', 'Største rabat'], ['billigst', 'Billigst'], ['slutter', 'Slutter snart']];
   const storeOf = (o) => chainOf(o.chain_slug).store;
@@ -299,16 +300,15 @@
   }
 
   // w = { term, n }: kortet står i det store overblik over overvågede varer (søgeord øverst, "N tilbud ›" i bunden)
-  function cardHtml(o, w = null) {
+  function cardHtml(o) {
     const p = pct(o);
-    return `<div class="tb-card${endsToday(o) ? ' ends' : ''}${w ? ' tb-wcard' : ''}" role="button" tabindex="0" data-tb-offer="${esc(o.id)}">
-      ${w ? `<span class="tb-wterm">🔔 ${esc(w.term)}</span>` : ''}<span class="tb-img">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}
+    return `<div class="tb-card${endsToday(o) ? ' ends' : ''}" role="button" tabindex="0" data-tb-offer="${esc(o.id)}">
+      <span class="tb-img">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}
         ${p ? `<span class="tb-pct">−${p}%</span>` : ''}${logo(o.chain_slug, 'tb-logo corner')}</span>
       <span class="tb-name">${esc(o.name)}</span>
       <span class="tb-sub">${esc([o.brand, o.quantity_label].filter(Boolean).join(' · '))}</span>
       <span class="tb-prices">${priceHtml(o)}${cartBtn(o)}</span>
-      <span class="tb-foot">${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}<span class="tb-ends">${esc(until(o.offer_ends))}</span></span>
-      ${w ? (w.n > 1 ? `<button type="button" class="tb-wmore" data-tb-term="${esc(w.term)}">Se alle ${w.n} tilbud ›</button>` : '<span class="tb-wmore one">Kun dette tilbud</span>') : ''}</div>`;
+      <span class="tb-foot">${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}<span class="tb-ends">${esc(until(o.offer_ends))}</span></span></div>`;
   }
 
   function fetchedLabel() {
@@ -388,8 +388,16 @@
     const all = watchAll(); const hits = all.filter((x) => x.list.length); const off = all.filter((x) => !x.list.length);
     $('#tbCount').textContent = watch.length ? `${hits.length} af ${watch.length} overvågede på tilbud · hentet ${fetchedLabel()}` : '';
     if (!watch.length) { grid.innerHTML = '<div class="cal-empty">Ingen overvågede varer endnu. Tryk 🔔 Overvåg på et tilbud, eller ＋ Tilføj under 🔔 Overvågede varer.</div>'; return; }
-    // Ét stort kort pr. overvåget vare med det bedste tilbud; "Se alle N tilbud ›" viser resten
-    grid.innerHTML = hits.map(({ w, list }) => cardHtml(list[0], { term: w.term, n: list.length })).join('')
+    // Rune 19. dec: tilbuddene må ikke samles til ét kort pr. søgeord (man tror, den vare man tænkte på,
+    // er på tilbud). Hvert tilbud får sit eget kort under søgeordet som overskrift. Har et søgeord rigtig
+    // mange tilbud, vises de første WATCH_SHOW og "Vis N flere" folder resten ud på stedet.
+    grid.innerHTML = hits.map(({ w, list }) => {
+      const open = view.wopen.has(String(w.id)); const shown = open ? list : list.slice(0, WATCH_SHOW);
+      return `<div class="tb-whead"><b>🔔 ${esc(w.term)}</b><span class="hint">${list.length} tilbud</span>`
+        + `<button type="button" class="tb-wdel" data-tb-wedit="${esc(w.id)}" aria-label="Ret søgeord for ${esc(w.term)}">✏️</button></div>`
+        + shown.map((o) => cardHtml(o)).join('')
+        + (list.length > shown.length ? `<button type="button" class="pill-btn tb-wmoreall" data-tb-wopen="${esc(w.id)}">Vis ${list.length - shown.length} flere tilbud på ${esc(w.term)}</button>` : '');
+    }).join('')
       + (off.length ? `<div class="tb-wsec off"><b>Ikke på tilbud i dag</b></div><div class="tb-woffs">${off.map(({ w }) => `<span class="tb-woff">🔔 ${esc(w.term)}<button type="button" class="tb-wdel" data-tb-wedit="${esc(w.id)}" aria-label="Ret søgeord for ${esc(w.term)}">✏️</button></span>`).join('')}</div>` : '');
   }
   function openWatchBig() {
@@ -430,7 +438,7 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
+    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],[data-tb-wopen],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
     if (!t) return;
     const d = t.dataset;
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
@@ -449,6 +457,7 @@
     if (d.tbReset) { view.chains.clear(); view.cats.clear(); refilter(); return; }
     if (d.tbSort) { view.sort = d.tbSort; renderTab(); $('#tbGrid').scrollTop = 0; return; }
     if (d.tbMore) { view.limit += 60; renderTab(); return; }
+    if (d.tbWopen) { view.wopen.add(d.tbWopen); renderTab(); return; }
     if (t.id === 'tbWatchAdd') { openWatchAdd(''); return; }
     if (t.id === 'tbWatchOpen') { openWatchHits(); return; }
     if (t.id === 'tbWatchBig' || t.id === 'tbWatchBig2') { if ($('#detail').open) $('#detail').close(); openWatchBig(); return; }
