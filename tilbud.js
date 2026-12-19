@@ -130,14 +130,78 @@
         <div class="hint">${o.offer_starts ? `Fra ${esc(new Date(`${o.offer_starts}T12:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))} · ` : ''}${esc(until(o.offer_ends) || 'Ingen slutdato')}${o.category && CATS[o.category] ? ` · ${esc(CATS[o.category])}` : ''}</div>
         <div class="tb-oacts">
           <button type="button" class="add-btn wide" data-tb-add="${esc(o.id)}">🛒 Tilføj til listen${c.store ? ` (${esc(c.store)})` : ''}</button>
-          <button type="button" class="pill-btn" data-tb-watchnew="${esc(watchTermFor(o))}">🔔 Overvåg</button>
+          ${watchBtn(o)}
         </div>
         <div class="settings-status" id="tbOneMsg"></div>
       </div></div>
       ${others.length ? `<h3 class="tb-h3">Også på tilbud</h3><div class="tb-rows">${others.map(rowHtml).join('')}</div>` : ''}`);
   }
-  // Forslag til søgeord: navnet uden mængder og tal ("Kærgården Smørbar Original" -> "Kærgården Smørbar")
-  const watchTermFor = (o) => String(o.name).replace(/\d+([.,]\d+)?\s*(g|kg|ml|cl|l|stk|pk)\b/gi, '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
+  // Søgeord til overvågning: navnet uden mængder og tal ("Kærgården Smørbar Original" -> "Kærgården Smørbar")
+  const watchTermFor = (o) => {
+    const t = String(o.name).replace(/\d+([.,]\d+)?\s*(g|kg|ml|cl|l|stk|pk)\b/gi, '').replace(/\s+/g, ' ').trim().split(' ').slice(0, 2).join(' ');
+    return wordsOf(t).length && matches(t, o) ? t : String(o.name).trim();
+  };
+
+  // 🔔 Overvåg med ét tryk (Runes ønske 19. dec): ingen ny skærm. Søgeordet kan rettes bagefter med ✏️ i fanen.
+  const watchOf = (o) => watch.find((w) => matches(w.term, o));
+  const watchBtn = (o) => { const w = watchOf(o); return `<button type="button" class="pill-btn tb-watchbtn${w ? ' on' : ''}" id="tbOneWatch" data-tb-watchone="${esc(o.id)}">${w ? '🔔 Overvåget ✓' : '🔔 Overvåg'}</button>`; };
+  const refreshWatchBtn = () => {
+    const b = $('#tbOneWatch'); if (!b) return;
+    const o = offers.find((x) => String(x.id) === b.dataset.tbWatchone); if (o) b.outerHTML = watchBtn(o);
+  };
+  async function insertWatch(term) {
+    const { data, error } = await sb().from('tilbud_watch').insert({ term, added_by: me ? me.displayName : null }).select().single();
+    if (error) return null;
+    watch.push(data); watch.sort((a, b) => a.term.localeCompare(b.term, LOCALE));
+    update(); return data;
+  }
+  async function deleteWatch(id) {
+    const { error } = await sb().from('tilbud_watch').delete().eq('id', id);
+    if (error) return false;
+    watch = watch.filter((x) => x.id !== id); update(); return true;
+  }
+  // Beskeden skal kunne trykkes på, også mens tilbudsvinduet er åbent: et åbent <dialog> ligger øverst
+  // og dækker resten af siden, så beskeden flyttes ind i vinduet (og ud igen, når det lukkes).
+  const placeToast = () => { const t = document.querySelector('.bsh-toast'), d = $('#detail'); if (t) (d && d.open ? d : document.body).appendChild(t); };
+  $('#detail').addEventListener('close', placeToast);
+  const toast = (t, undo) => { if (!window.BronimoSheet) return; if (undo) window.BronimoSheet.saved(undo, t); else window.BronimoSheet.toast(t); placeToast(); };
+  async function toggleWatch(btn) {
+    const o = offers.find((x) => String(x.id) === btn.dataset.tbWatchone); if (!o || btn.disabled) return;
+    btn.disabled = true;
+    const w = watchOf(o);
+    if (w) {
+      if (await deleteWatch(w.id)) toast(`Overvåger ikke ${w.term} længere`, async () => { await insertWatch(w.term); });
+      else toast('Kunne ikke fjerne overvågningen');
+    } else {
+      const term = watchTermFor(o);
+      const d = await insertWatch(term);
+      if (d) toast(`Overvåger ${term} ✓`, async () => { await deleteWatch(d.id); });
+      else toast('Kunne ikke gemme');
+    }
+    refreshWatchBtn();
+  }
+
+  // ✏️ Ret søgeordet på en overvåget vare. Luk = gem (fælles regel), bagefter "Gemt ✓ Fortryd".
+  function editWatch(id) {
+    const w = watch.find((x) => x.id === id); if (!w) return;
+    window.Dash.detail('🔔 Ret søgeord', `<div class="lm">
+      <p class="hint">Fx "kaffe", "Lurpak" eller "kyllingebryst". Gemmes, når du lukker.</p>
+      <label>Søgeord <input id="tbWatchInput" type="text" value="${esc(w.term)}" autocomplete="off" spellcheck="false"></label>
+      <div id="tbWatchPreview" class="hint"></div></div>`);
+    const inp = $('#tbWatchInput');
+    const prev = () => { const n = inp.value.trim().length >= 3 ? match(inp.value, null, 999).length : 0; $('#tbWatchPreview').textContent = inp.value.trim().length >= 3 ? `${n} på tilbud i dag` : 'Mindst 3 tegn'; };
+    inp.addEventListener('input', prev); prev();
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#detail').close(); });
+    $('#detail').addEventListener('close', async () => {
+      const term = inp.value.trim();
+      if (term.length < 3 || term === w.term) return;
+      if (watch.some((x) => x.id !== w.id && x.term.toLowerCase() === term.toLowerCase())) { await deleteWatch(w.id); return; }
+      if (!(await deleteWatch(w.id))) { toast('Kunne ikke gemme'); return; }
+      const d = await insertWatch(term);
+      if (!d) { await insertWatch(w.term); toast('Kunne ikke gemme'); return; }
+      toast('Gemt ✓', async () => { await deleteWatch(d.id); await insertWatch(w.term); });
+    }, { once: true });
+  }
 
   async function addToList(id) {
     const o = offers.find((x) => String(x.id) === String(id)); if (!o) return;
@@ -260,7 +324,31 @@
       : `<div class="cal-empty">Ingen tilbud matcher "${esc(view.q)}".</div>`;
   }
 
+  // Overvågede varer, der er på tilbud i dag, med bedste tilbud først
+  const watchHits = () => watch.map((w) => ({ w, list: match(w.term, null, 50) })).filter((x) => x.list.length);
+  const watchHitRow = ({ w, list }) => { const o = list[0]; return `<div class="tb-wrow hit">
+      <button type="button" class="tb-wmain" data-tb-term="${esc(w.term)}">
+        <b>${esc(w.term)}</b>
+        <span class="hint">${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${pct(o) ? ` · −${pct(o)}%` : ''}${list.length > 1 ? ` · ${list.length} tilbud` : ''}</span>
+      </button>${cartBtn(o)}</div>`; };
+
+  // 🔔-knap i Indkøb-kortet (også mobilens Indkøb-fane): kun når noget overvåget er på tilbud.
+  // Ét tryk åbner listen, hvor 🛒 lægger hver vare på indkøbslisten (Runes ønske 19. dec). Ingen fast række.
+  function renderWatchOpen() {
+    const b = $('#tbWatchOpen'); if (!b) return;
+    const n = watchHits().length;
+    b.hidden = !n; b.innerHTML = `🔔 ${n}<span class="tb-wo-txt"> på tilbud</span>`;
+    b.setAttribute('aria-label', `${n} overvågede varer er på tilbud`);
+  }
+  function openWatchHits() {
+    const hits = watchHits();
+    window.Dash.detail('🔔 Overvågede varer på tilbud', hits.length
+      ? `<p class="hint">Tryk 🛒 for at lægge varen på indkøbslisten. Tryk på navnet for at se alle tilbud.</p><div class="tb-whits">${hits.map(watchHitRow).join('')}</div>`
+      : '<div class="cal-empty">Ingen overvågede varer er på tilbud i dag.</div>');
+  }
+
   function renderWatch() {
+    renderWatchOpen();
     const el = $('#tbWatch'); if (!el) return;
     if (!watch.length) { el.innerHTML = '<div class="cal-empty">Ingen overvågede varer endnu. Tryk ＋ Tilføj, eller 🔔 Overvåg på et tilbud.</div>'; return; }
     el.innerHTML = watch.map((w) => {
@@ -270,11 +358,13 @@
           <b>${esc(w.term)}</b>
           <span class="hint">${o ? `${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${pct(o) ? ` · −${pct(o)}%` : ''}${list.length > 1 ? ` · ${list.length} tilbud` : ''}` : 'Ikke på tilbud i dag'}</span>
         </button>
+        ${o ? cartBtn(o) : ''}
+        <button type="button" class="tb-wdel" data-tb-wedit="${esc(w.id)}" aria-label="Ret søgeord for ${esc(w.term)}">✏️</button>
         <button type="button" class="tb-wdel" data-tb-wdel="${esc(w.id)}" aria-label="Fjern ${esc(w.term)}">✕</button></div>`;
     }).join('');
   }
 
-  function update() { renderTab(); renderWatch(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
+  function update() { renderTab(); renderWatch(); refreshWatchBtn(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
 
   function gotoTerm(term) {
     view.q = term; view.chain = 'alle'; view.cat = 'alle'; view.limit = 60;
@@ -285,14 +375,15 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchnew],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbClear');
+    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbWatchOpen,#tbClear');
     if (!t) return;
     const d = t.dataset;
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
     if (d.tbItem !== undefined) { e.stopPropagation(); showItem(d.tbItem, d.tbStore || null); return; }
     if (d.tbOffer) { showOffer(d.tbOffer); return; }
     if (d.tbAdd) { addToList(d.tbAdd); return; }
-    if (d.tbWatchnew !== undefined) { openWatchAdd(d.tbWatchnew); return; }
+    if (d.tbWatchone) { toggleWatch(t); return; }
+    if (d.tbWedit) { editWatch(d.tbWedit); return; }
     if (d.tbTerm) { if ($('#detail').open) $('#detail').close(); gotoTerm(d.tbTerm); return; }
     if (d.tbWdel) { confirmWatchRemove(d.tbWdel); return; }
     if (d.tbChain) { view.chain = d.tbChain; view.cat = 'alle'; view.limit = 60; renderTab(); $('#tbGrid').scrollTop = 0; return; }
@@ -300,6 +391,7 @@
     if (d.tbSort) { view.sort = d.tbSort; renderTab(); $('#tbGrid').scrollTop = 0; return; }
     if (d.tbMore) { view.limit += 60; renderTab(); return; }
     if (t.id === 'tbWatchAdd') { openWatchAdd(''); return; }
+    if (t.id === 'tbWatchOpen') { openWatchHits(); return; }
     if (t.id === 'tbClear') { view.q = ''; $('#tbSearch').value = ''; renderTab(); }
   }, true);
   // Produktbilleder hostes af kæderne; virker et billede ikke, vises et 🏷️ i stedet
