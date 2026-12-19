@@ -8,6 +8,12 @@
     ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 'æ', 'ø'],
     ['⇧', 'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '-', '⌫'],
   ];
+  // Telefoner og tablets har deres eget tastatur (iOS/Android). Der bruges skærmtastaturet ikke,
+  // kun på køkkenskærmen.
+  const native = () => window.matchMedia('(max-width: 768px)').matches
+    || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  window.KB = { native };
   let target = null;
   let shift = false;
   const el = document.createElement('div');
@@ -56,7 +62,7 @@
   const TYPES = new Set(['text', 'password', 'email', 'search', 'number']);
   document.addEventListener('focusin', (e) => {
     const t = e.target;
-    if (!(t instanceof HTMLInputElement) || !TYPES.has(t.type) || t.dataset.nokb !== undefined) return;
+    if (!(t instanceof HTMLInputElement) || !TYPES.has(t.type) || t.dataset.nokb !== undefined || native()) return;
     const host = t.closest('dialog') || t.closest('.login-card') || document.body;
     if (el.parentElement !== host) host.appendChild(el);
     target = t;
