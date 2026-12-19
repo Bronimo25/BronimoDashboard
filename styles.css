@@ -2736,6 +2736,9 @@ body { background:
 .tb-obig .tb-price { font-size: 2.2rem; }
 .tb-save { color: var(--green); font-weight: 650; }
 .tb-oacts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+.tb-watchbtn.on { background: color-mix(in srgb, var(--green) 16%, var(--card)); color: var(--green); font-weight: 600; }
+.tb-watchbtn:disabled { opacity: .6; }
+#detail .bsh-toast { width: max-content; max-width: calc(100% - 24px); }
 .tb-h3 { margin: 18px 0 4px; font-size: 1.05rem; color: var(--muted); }
 .add-btn.danger { background: var(--red); }
 @media (max-width: 768px) {
@@ -2847,3 +2850,11 @@ dialog,
 /* Madplanen er en bevidst vandret række på mobil */
 @media (max-width: 768px) { .card-meals .card-body { overflow-x: auto; } }
 @media (max-width: 768px) { html, body { overscroll-behavior-x: none; } .prod-name { hyphens: auto; } }
+
+/* 🔔 Overvågede varer på tilbud: knap i Indkøb-kortet + liste med 🛒 (19. dec) */
+.tb-watchopen[hidden] { display: none; }
+.card-head .tb-watchopen { margin-left: auto; min-height: calc(36px * var(--scale)); padding: 0 14px; border-radius: 999px; font-weight: 650; background: color-mix(in srgb, #e4572e 12%, var(--card)); color: var(--text); white-space: nowrap; }
+.card-head .tb-watchopen:not([hidden]) + .add-open { margin-left: 8px; }
+.tb-whits .tb-wrow + .tb-wrow { margin-top: 8px; }
+.tb-whits .tb-cart, .tb-wrow .tb-cart { margin-left: 0; }
+.m-layout .tb-wo-txt { display: none; }
