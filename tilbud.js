@@ -209,7 +209,7 @@
     const o = offers.find((x) => String(x.id) === String(id)); if (!o) return;
     const msg = $('#tbOneMsg');
     if (!window.Shopping) return;
-    const r = await window.Shopping.addItem(o.name, { store: chainOf(o.chain_slug).store });
+    const r = await window.Shopping.addItem(o.name, itemOpts(o));
     if (msg) {
       if (!r) { msg.textContent = 'Kunne ikke tilføje varen.'; msg.className = 'settings-status err'; return; }
       msg.textContent = r.dup ? `${r.item.name} står allerede på listen` : `✓ Tilføjet: ${r.item.name}`;
@@ -294,7 +294,7 @@
     const o = offers.find((x) => String(x.id) === btn.dataset.tbQuick); if (!o || !window.Shopping) return;
     if (onList(o)) { btn.classList.add('bump'); setTimeout(() => btn.classList.remove('bump'), 400); return; }
     btn.classList.add('on', 'bump'); btn.textContent = '✓';
-    const r = await window.Shopping.addItem(o.name, { store: chainOf(o.chain_slug).store });
+    const r = await window.Shopping.addItem(o.name, itemOpts(o));
     setTimeout(() => btn.classList.remove('bump'), 400);
     if (!r) { btn.classList.remove('on'); btn.textContent = '🛒'; }
   }
@@ -466,9 +466,9 @@
   // Produktbilleder hostes af kæderne; virker et billede ikke, vises et 🏷️ i stedet
   document.addEventListener('error', (e) => {
     const img = e.target;
-    if (!img.matches || !img.matches('.tb-img img:not(.tb-logo), img.tb-rimg, img.tb-oimg, img.tb-wimg')) return;
+    if (!img.matches || !img.matches('.tb-img img:not(.tb-logo), img.tb-rimg, img.tb-oimg, img.tb-wimg, .tb-addimg img')) return;
     const sp = document.createElement('span');
-    sp.className = img.classList.contains('tb-rimg') ? 'tb-rimg none' : img.classList.contains('tb-wimg') ? 'tb-wimg none' : 'tb-noimg';
+    sp.className = img.closest('.tb-addimg') ? 'tb-noimg' : img.classList.contains('tb-rimg') ? 'tb-rimg none' : img.classList.contains('tb-wimg') ? 'tb-wimg none' : 'tb-noimg';
     sp.textContent = '🏷️';
     if (img.classList.contains('tb-oimg')) img.remove(); else img.replaceWith(sp);
   }, true);
@@ -499,20 +499,54 @@
   }
 
   /* ---------- 4. Tilbud i "Tilføj vare" ---------- */
-  // Bruger kun tilbuddene, der allerede er hentet fra Supabase (ingen ekstra kald til prej).
-  // Bedste ordmatch først, den valgte butiks egne tilbud foran, så billigste. Højst 6.
-  function addTiles(q, store, has) {
-    const list = match(q, store, 6, 1);
+  // Rune 19. dec: tilbuddene skal stå først i "Tilføj til Indkøb", også før man skriver noget, med de
+  // almindelige varer nedenunder. Bruger kun de hentede tilbud (ingen ekstra kald til prej).
+  //  - Uden søgning: overvågede varers tilbud, så tilbud på det I plejer at købe, så resten efter rabat.
+  //  - Med søgning: de bedste ordmatch (den valgte butiks egne foran).
+  // "Handles i" og varekategorien i arket filtrerer også tilbuddene. Et tilbud vælges aldrig automatisk.
+  const SHOP_CAT = { 'Frugt & grønt': 'frugt-og-groent', 'Brød & bageri': 'broed-og-kager', 'Kød & fisk': 'koed-og-fisk', 'Mejeri & æg': 'mejeri-og-koel', Pålæg: 'mejeri-og-koel', Frost: 'frost', Kolonial: 'kolonial', Drikkevarer: 'drikkevarer' };
+  const CAT_SHOP = { 'frugt-og-groent': 'Frugt & grønt', 'broed-og-kager': 'Brød & bageri', 'koed-og-fisk': 'Kød & fisk', 'mejeri-og-koel': 'Mejeri & æg', frost: 'Frost', kolonial: 'Kolonial', drikkevarer: 'Drikkevarer' };
+  // Det der lægges på listen ved ét tryk: tilbudsnavnet, kædens butik, prisen og kategorien
+  const itemOpts = (o) => ({ store: chainOf(o.chain_slug).store, price: o.price != null ? o.price / 100 : null, category: CAT_SHOP[o.category] });
+  let usualCache = { key: '', ids: new Map() };
+  // Tilbud, der matcher de varer, I oftest køber (katalogets top 60). Regnes én gang pr. datasæt.
+  function usualIds(usual) {
+    const key = `${offers.length}:${usual.length}:${usual[0] || ''}`;
+    if (usualCache.key !== key) {
+      const ids = new Map();
+      usual.slice(0, 60).forEach((name, i) => match(name, null, 4, 2).forEach((o) => { if (!ids.has(o.id)) ids.set(o.id, i); }));
+      usualCache = { key, ids };
+    }
+    return usualCache.ids;
+  }
+  function addOffers({ q = '', store = null, cat = null, usual = [] } = {}) {
+    if (cat && !(cat in SHOP_CAT) && cat !== 'ofte' && cat !== 'alle') return [];
+    const slug = SHOP_CAT[cat] || null;
+    const st = chainForStore(store);
+    const ok = (o) => (!slug || o.category === slug) && (!st || chainOf(o.chain_slug).store === chainOf(st).store);
+    if (q.trim()) return match(q, store, 200, 1).filter(ok).map((o) => ({ o, why: watchOf(o) ? 'watch' : '' }));
+    const today = todayIso();
+    const live = offers.filter((o) => ok(o) && (!o.offer_ends || o.offer_ends >= today));
+    const usualMap = usualIds(usual);
+    const rank = (o) => (watchOf(o) ? 0 : usualMap.has(o.id) ? 1 : 2);
+    return live.map((o) => ({ o, r: rank(o), u: usualMap.get(o.id) ?? 999 }))
+      .sort((a, b) => (a.r - b.r) || (a.u - b.u) || (pct(b.o) - pct(a.o)) || ((a.o.price ?? 1e9) - (b.o.price ?? 1e9)))
+      .map(({ o, r }) => ({ o, why: r === 0 ? 'watch' : r === 1 ? 'usual' : '' }));
+  }
+  function addTiles(opts, has, limit) {
+    const list = addOffers(opts);
     if (!list.length) return '';
-    return `<div class="add-head tb-addhead">🏷️ På tilbud</div>` + list.map((o) => {
+    const n = list.length;
+    return `<div class="add-head tb-addhead">🏷️ På tilbud <span class="tb-addn">${n}</span></div>` + list.slice(0, limit).map(({ o, why }) => {
       const c = chainOf(o.chain_slug); const p = pct(o); const on = has(o.name);
       return `<button type="button" class="prod offer${on ? ' has' : ''}${endsToday(o) ? ' ends' : ''}" data-offer="${esc(o.id)}">
+        <span class="tb-addimg">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}${p ? `<span class="tb-pct">−${p}%</span>` : ''}${why === 'watch' ? '<span class="tb-addwhy">🔔</span>' : ''}</span>
         <span class="prod-name">${esc(o.name)}</span>
-        <span class="prod-cat">${on ? '✓ På listen' : `${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.name)}${o.offer_ends ? ` · ${esc(until(o.offer_ends))}` : ''}`}</span>
-        <span class="tb-addprice"><b>${esc(kr(o.price))}</b>${p ? `<span class="tb-pct">−${p}%</span>` : ''}</span></button>`;
-    }).join('') + '<div class="add-head">Varer</div>';
+        <span class="prod-cat">${on ? '✓ På listen' : `${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.name)}${o.quantity_label ? ` · ${esc(o.quantity_label)}` : ''}`}</span>
+        <span class="tb-addprice"><b>${esc(kr(o.price))}</b>${saving(o) ? `<s>${esc(kr(o.normal_price))}</s>` : ''}<span class="tb-addcart" aria-hidden="true">${on ? '✓' : '🛒'}</span></span></button>`;
+    }).join('') + (n > limit ? `<button type="button" class="pill-btn tb-addmore" data-offers-more="1">Vis flere tilbud (${n - limit})</button>` : '');
   }
-  const offerFor = (id) => { const o = offers.find((x) => String(x.id) === String(id)); return o ? { name: o.name, store: chainOf(o.chain_slug).store } : null; };
+  const offerFor = (id) => { const o = offers.find((x) => String(x.id) === String(id)); return o ? { name: o.name, ...itemOpts(o) } : null; };
 
   window.Tilbud = {
     get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart, addTiles, offerFor,
