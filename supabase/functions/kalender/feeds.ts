@@ -64,3 +64,54 @@ export function calName(ics: string): string {
   const m = ics.match(/^X-WR-CALNAME:(.*)$/im);
   return m ? m[1].trim().replace(/\\,/g, ',') : '';
 }
+
+// Samme link hentes højst én gang ad gangen og genbruges i 5 min (Outlook-links kan være flere MB).
+const icsCache = new Map<string, { at: number; p: Promise<string> }>();
+export function fetchIcsCached(url: string): Promise<string> {
+  const hit = icsCache.get(url);
+  if (hit && Date.now() - hit.at < 5 * 60 * 1000) return hit.p;
+  const p = fetchIcs(url);
+  icsCache.set(url, { at: Date.now(), p });
+  p.catch(() => { if (icsCache.get(url)?.p === p) icsCache.delete(url); });
+  return p;
+}
+
+// Smider aftaler væk, der helt sikkert ligger uden for vinduet, FØR ical.js læser kalenderen.
+// En Outlook-kalender indeholder typisk alle aftaler mange år tilbage, og at parse dem alle hver gang
+// var det, der fik funktionen til at ramme CPU-/hukommelsesgrænsen. Gentagne aftaler (RRULE) beholdes,
+// medmindre de sluttede (UNTIL) før vinduet. Flyttede forekomster (RECURRENCE-ID) beholdes, hvis enten
+// den oprindelige eller den nye dato ligger i vinduet.
+export function trimIcs(ics: string, from: Date, to: Date): string {
+  const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
+  const lo = ymd(new Date(from.getTime() - 2 * 86400000));
+  const hi = ymd(new Date(to.getTime() + 2 * 86400000));
+  const re = /BEGIN:VEVENT\r?\n[\s\S]*?END:VEVENT\r?\n?/g;
+  const out: string[] = [];
+  let last = 0;
+  for (let m = re.exec(ics); m; m = re.exec(ics)) {
+    out.push(ics.slice(last, m.index));
+    last = re.lastIndex;
+    if (keepEvent(m[0], lo, hi)) out.push(m[0]);
+  }
+  out.push(ics.slice(last));
+  return out.join('');
+}
+
+function dateOf(ev: string, prop: string): string | null {
+  const m = ev.match(new RegExp(`^${prop}[;:][^\\r\\n]*:(\\d{8})(?:T\\d{6}Z?)?[ \\t]*\\r?$`, 'm'));
+  return m ? m[1] : null;
+}
+
+function keepEvent(ev: string, lo: string, hi: string): boolean {
+  const start = dateOf(ev, 'DTSTART');
+  if (!start) return true; // ukendt format: lad ical.js afgøre det
+  if (/^RRULE[;:]/m.test(ev)) {
+    if (start > hi) return false;
+    const until = ev.match(/^RRULE[;:][^\r\n]*UNTIL=(\d{8})/m);
+    return !until || until[1] >= lo;
+  }
+  const rid = dateOf(ev, 'RECURRENCE-ID');
+  if (rid && rid >= lo && rid <= hi) return true;
+  const end = dateOf(ev, 'DTEND') || start;
+  return end >= lo && start <= hi;
+}

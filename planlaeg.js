@@ -1,5 +1,6 @@
 // 🗓️ Planlæg: Rune og Lærke side om side (uge/måned), hvem har bilen, og fri/ferie.
-// Aftaler hentes fra Supabase-funktionen "kalender" (iCloud + Outlook-links) med ?from=&days= (højst 42 dage pr. kald).
+// Aftaler hentes fra Supabase-funktionen "kalender" (iCloud + Outlook-links) med ?from=&days= (op til 200 dage i ét kald;
+// ældre udgave af funktionen: højst 42 dage pr. kald).
 // Bil, fast bil pr. ugedag, egne fridage og hvem-ejer-hvilken-kalender ligger i plan_car, plan_car_weekly,
 // plan_free og plan_settings (migration 20261214210000_planlaeg.sql). Live på alle skærme via Realtime.
 // Bil-linjen vises også øverst i Familiens kalender på Hjem (#carLine).
@@ -66,17 +67,53 @@
     }
     return { ...e, s: new Date(e.start), e: new Date(e.end) };
   };
-  async function fetchRange(from, days) {
-    const key = `${iso(from)}:${days}`;
-    const hit = ranges.get(key);
-    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit;
-    const { data, error } = await sb().functions.invoke(`kalender?from=${iso(from)}&days=${days}`, { method: 'GET' });
-    if (error) throw new Error('Kalenderen svarer ikke');
-    if (!data.configured) throw new Error('Kalenderen er ikke sat op endnu (⚙️ på Hjem).');
-    const r = { at: Date.now(), from, to: addDays(from, days), events: (data.events || []).map(parse) };
-    if (data.calendars) calendars = data.calendars;
+  // Sidste gode aftaler gemmes lokalt (vises straks ved opstart og bevares ved fejl). Advarslen vises først,
+  // når data er over STALE_MS gamle; ellers prøves der stille igen i baggrunden.
+  const CACHE_KEY = 'bronimo.plan.cache';
+  const STALE_MS = 60 * 60 * 1000;
+  const RETRY = [30, 60, 120, 300];
+  let goodAt = 0; let tries = 0; let retryTimer = null; let maxDays = 0; let loading = null;
+  const rangeKey = (from, days) => `${iso(from)}:${days}`;
+  function storeRange(key, r, raw) {
+    // Den nye periode erstatter ældre perioder, den dækker, så slettede aftaler ikke bliver hængende
+    // (og den lokalt gemte kopi fra opstarten, at = 0)
+    for (const [k, o] of ranges) if (k !== key && (o.at === 0 || (o.from >= r.from && o.to <= r.to))) ranges.delete(k);
     ranges.set(key, r);
     if (ranges.size > 10) ranges.delete(ranges.keys().next().value);
+    if (raw) try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at: r.at, from: iso(r.from), days: raw.days, events: raw.events, calendars })); } catch { /* fuld */ }
+  }
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (c && c.events && Date.now() - c.at < 7 * 86400000) {
+      const [y, m, d] = c.from.split('-').map(Number); const from = new Date(y, m - 1, d);
+      ranges.set(rangeKey(from, c.days), { at: 0, from, to: addDays(from, c.days), events: c.events.map(parse) }); // at 0 = hentes igen
+      if (c.calendars) calendars = c.calendars;
+      goodAt = c.at; status = '';
+    }
+  } catch { /* ignorer */ }
+
+  async function invoke(from, days, retry = true) {
+    const { data, error } = await sb().functions.invoke(`kalender?from=${iso(from)}&days=${days}`, { method: 'GET' });
+    if (error) {
+      const st = error.context && error.context.status;
+      if (retry && (!st || st >= 500)) { await new Promise((r) => setTimeout(r, 2500)); return invoke(from, days, false); }
+      throw new Error('Kalenderen svarer ikke');
+    }
+    if (!data.configured) throw new Error('Kalenderen er ikke sat op endnu (⚙️ på Hjem).');
+    if (data.errors && data.errors.length) throw new Error(`Kunne ikke hente: ${data.errors.join(', ')}`);
+    return data;
+  }
+  async function fetchRange(from, days, force = false) {
+    const key = rangeKey(from, days);
+    const hit = ranges.get(key);
+    if (!force && hit && Date.now() - hit.at < 10 * 60 * 1000) return hit;
+    const data = await invoke(from, days);
+    maxDays = data.maxDays || 42; // ældre udgave af funktionen siger det ikke og giver højst 42 dage
+    const got = Math.min(days, maxDays);
+    const at = data.fetchedAt ? Math.min(Date.now(), new Date(data.fetchedAt).getTime()) : Date.now();
+    const r = { at, from, to: addDays(from, got), events: (data.events || []).map(parse) };
+    if (data.calendars) calendars = data.calendars;
+    storeRange(key, r, { days: got, events: data.events || [] });
     return r;
   }
   // Alle hentede aftaler, uden dubletter (samme aftale kan ligge i flere perioder)
@@ -243,18 +280,39 @@
     const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     return { from: monday(first), days: 42 };
   }
-  async function loadEvents() {
-    // Funktionen giver højst 42 dage pr. kald: de næste ca. 4 måneder i 3 bidder (fri/ferie og bil på Hjem) + den viste uge/måned
+  function loadEvents(force = false) {
+    if (loading) return loading.then(() => loadEvents(force));
+    loading = doLoadEvents(force).finally(() => { loading = null; });
+    return loading;
+  }
+  async function doLoadEvents(force) {
+    // Den viste uge/måned + de næste ca. 4 måneder (fri/ferie og bil på Hjem) i ét kald.
+    // Ældre udgave af funktionen giver højst 42 dage pr. kald: så hentes der i bidder som før.
     const t = today0();
     const v = viewRange();
-    const AHEAD = [0, 42, 84].map((o) => addDays(t, o));
+    const start = v.from < t ? v.from : t;
+    const end = [addDays(v.from, v.days), addDays(t, 126)].reduce((x, y) => (x > y ? x : y));
+    const days = Math.round((end - start) / 86400000);
     try {
-      await Promise.all([fetchRange(v.from, v.days), ...AHEAD.map((d) => fetchRange(d, 42))]);
+      // Allerede hentet for nylig (fx ved bladring i uger): intet kald
+      const fresh = (a, b) => !force && [...ranges.values()].some((r) => r.at && Date.now() - r.at < 10 * 60 * 1000 && r.from <= a && r.to >= b);
+      if (fresh(v.from, addDays(v.from, v.days)) && fresh(t, addDays(t, 126))) { /* intet nyt */ }
+      else if (fresh(t, addDays(t, 126))) await fetchRange(v.from, Math.min(v.days, maxDays || 42));
+      else if (!maxDays || maxDays >= days) await fetchRange(start, days, force);
+      if (maxDays && maxDays < days) await Promise.all([fetchRange(v.from, v.days, force), ...[0, 42, 84].map((o) => fetchRange(addDays(t, o), 42, force))]);
+      goodAt = Math.max(goodAt, ...[...ranges.values()].map((r) => r.at)); tries = 0; clearTimeout(retryTimer);
       status = '';
       window.Dash.cardStatus('plan', 'ok');
     } catch (e) {
       status = ranges.size ? '' : e.message;
-      window.Dash.cardStatus('plan', 'error', e.message, loadEvents);
+      tries++;
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => loadEvents(true), RETRY[Math.min(tries, RETRY.length) - 1] * 1000);
+      const old = !goodAt || Date.now() - goodAt > STALE_MS;
+      if (old) {
+        const when = goodAt ? new Date(goodAt).toLocaleString(LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+        window.Dash.cardStatus('plan', 'error', goodAt ? `Ikke opdateret siden ${when}` : e.message, () => loadEvents(true));
+      } else window.Dash.cardStatus('plan', 'ok');
     }
     render();
   }
@@ -805,11 +863,12 @@
   $('#planSetBtn').addEventListener('click', openSettings);
   $('#freeAdd').addEventListener('click', () => openFree(null));
 
-  window.Planlaeg = { reload: () => { ranges.clear(); loadEvents(); } };
+  window.Planlaeg = { reload: () => loadEvents(true) };
 
   window.Auth.onReady(() => {
     loadDb(); loadEvents();
-    setInterval(() => { ranges.clear(); loadEvents(); }, 15 * 60 * 1000);
+    // Hent igen hvert 15. min; de gamle aftaler bliver stående, til de nye er hentet
+    setInterval(() => loadEvents(true), 15 * 60 * 1000);
     let t = null;
     const reload = () => { clearTimeout(t); t = setTimeout(loadDb, 300); };
     window.sb.channel('dashboard-plan')
