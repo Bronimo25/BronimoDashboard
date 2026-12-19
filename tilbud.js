@@ -252,16 +252,26 @@
   }
 
   /* ---------- 3. Fanen 🏷️ Tilbud ---------- */
-  const WATCH = 'watch'; // "butikken" 🔔 Overvågede i fanens store visning
-  const view = { q: '', chain: 'alle', cat: 'alle', sort: 'rabat', limit: 60 };
+  // 🔔 Overvågede i fanens store visning (view.watch = true)
+  // Flervalg (Runes ønske 19. dec): flere butikker og flere kategorier på én gang, fx Mejeri + Kød + Frugt.
+  // Tom mængde = alle. Butikker og kategorier kombineres (og søgningen oveni). Valget huskes på enheden.
+  const FKEY = 'tb-filter';
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(FKEY)) || {}; } catch { return {}; } })();
+  const view = { q: '', chains: new Set(saved.chains || []), cats: new Set(saved.cats || []), sort: 'rabat', limit: 60, watch: false };
+  const saveFilter = () => { try { localStorage.setItem(FKEY, JSON.stringify({ chains: [...view.chains], cats: [...view.cats] })); } catch { /* privat tilstand */ } };
   const SORTS = [['rabat', 'Største rabat'], ['billigst', 'Billigst'], ['slutter', 'Slutter snart']];
+  const storeOf = (o) => chainOf(o.chain_slug).store;
+  const inChains = (o) => !view.chains.size || view.chains.has(storeOf(o));
+  const inCats = (o) => !view.cats.size || view.cats.has(o.category);
+  function bySearch(list) {
+    if (view.q.trim().length >= 3) return list.filter((o) => matches(view.q, o));
+    if (view.q.trim()) { const q = view.q.trim().toLowerCase(); return list.filter((o) => text(o).includes(q)); }
+    return list;
+  }
+  const toggle = (set, k) => { if (set.has(k)) set.delete(k); else set.add(k); };
 
   function filtered() {
-    let list = offers;
-    if (view.chain !== 'alle' && view.chain !== WATCH) list = list.filter((o) => chainOf(o.chain_slug).store === chainOf(view.chain).store);
-    if (view.cat !== 'alle') list = list.filter((o) => o.category === view.cat);
-    if (view.q.trim().length >= 3) list = list.filter((o) => matches(view.q, o));
-    else if (view.q.trim()) { const q = view.q.trim().toLowerCase(); list = list.filter((o) => text(o).includes(q)); }
+    const list = bySearch(offers.filter((o) => inChains(o) && inCats(o)));
     const by = {
       rabat: (a, b) => (pct(b) - pct(a)) || (saving(b) - saving(a)),
       billigst: (a, b) => (a.price ?? 1e9) - (b.price ?? 1e9),
@@ -313,25 +323,34 @@
     Object.keys(CHAINS).forEach((slug) => {
       if (offers.some((o) => o.chain_slug === slug) && !chains.some(([s2]) => CHAINS[s2].store === CHAINS[slug].store)) chains.push([slug, CHAINS[slug]]);
     });
-    const count = (slug) => offers.filter((o) => chainOf(o.chain_slug).store === chainOf(slug).store).length;
+    // Tallene på chippene tager højde for de andre filtre: butikstal = med de valgte kategorier og omvendt
+    const forChains = bySearch(offers.filter(inCats));
+    const forCats = bySearch(offers.filter(inChains));
+    const count = (slug) => forChains.filter((o) => storeOf(o) === CHAINS[slug].store).length;
+    const on = (b) => (b ? ' active' : '');
+    const tick = (b) => (b ? '<span class="tb-tick">✓</span>' : '');
     const nHits = watchHits().length;
-    $('#tbChains').innerHTML = `<button type="button" class="chip tb-wchip${view.chain === WATCH ? ' active' : ''}" data-tb-chain="${WATCH}">🔔 Overvågede${watch.length ? ` <b>${nHits}/${watch.length}</b>` : ''}</button>`
-      + `<button type="button" class="chip${view.chain === 'alle' ? ' active' : ''}" data-tb-chain="alle">Alle <b>${offers.length}</b></button>`
-      + chains.map(([slug, c]) => `<button type="button" class="chip tb-chainchip${view.chain === slug ? ' active' : ''}" data-tb-chain="${esc(slug)}">${logo(slug, 'tb-logo sm')} ${esc(c.name)} <b>${count(slug)}</b></button>`).join('');
+    $('#tbChains').innerHTML = `<button type="button" class="chip tb-wchip${on(view.watch)}" data-tb-chain="watch">🔔 Overvågede${watch.length ? ` <b>${nHits}/${watch.length}</b>` : ''}</button>`
+      + `<button type="button" class="chip${on(!view.watch && !view.chains.size)}" data-tb-chain="alle" aria-pressed="${!view.chains.size}">Alle butikker <b>${forChains.length}</b></button>`
+      + chains.map(([slug, c]) => { const a = !view.watch && view.chains.has(c.store); const n = count(slug);
+        return `<button type="button" class="chip tb-chainchip${on(a)}${!a && !n ? ' none' : ''}" data-tb-chain="${esc(slug)}" aria-pressed="${a}">${tick(a)}${logo(slug, 'tb-logo sm')} ${esc(c.name)} <b>${n}</b></button>`; }).join('');
+    const cats = Object.keys(CATS).filter((k) => offers.some((o) => o.category === k));
     const tbRow2 = $('#tbCats').closest('.tb-row2');
-    if (tbRow2) tbRow2.hidden = view.chain === WATCH;
-    if (view.chain === WATCH) { renderWatchBig(grid); return; }
-    const cats = [...new Set(offers.filter((o) => view.chain === 'alle' || chainOf(o.chain_slug).store === chainOf(view.chain).store).map((o) => o.category).filter(Boolean))];
+    if (tbRow2) tbRow2.hidden = view.watch;
+    if (view.watch) { renderWatchBig(grid); return; }
     $('#tbCats').hidden = !cats.length;
-    $('#tbCats').innerHTML = cats.length ? `<button type="button" class="chip${view.cat === 'alle' ? ' active' : ''}" data-tb-cat="alle">Alle varer</button>`
-      + Object.keys(CATS).filter((k) => cats.includes(k)).map((k) => `<button type="button" class="chip${view.cat === k ? ' active' : ''}" data-tb-cat="${esc(k)}">${esc(CATS[k])}</button>`).join('') : '';
+    $('#tbCats').innerHTML = cats.length ? `<button type="button" class="chip${on(!view.cats.size)}" data-tb-cat="alle" aria-pressed="${!view.cats.size}">Alle varer</button>`
+      + cats.map((k) => { const a = view.cats.has(k); const n = forCats.filter((o) => o.category === k).length;
+        return `<button type="button" class="chip${on(a)}${!a && !n ? ' none' : ''}" data-tb-cat="${esc(k)}" aria-pressed="${a}">${tick(a)}${esc(CATS[k])} <b>${n}</b></button>`; }).join('')
+      + (view.cats.size || view.chains.size ? '<button type="button" class="chip tb-reset" data-tb-reset="1">✕ Nulstil filtre</button>' : '') : '';
     $('#tbSort').innerHTML = SORTS.map(([k, l]) => `<button type="button" class="seg-btn${view.sort === k ? ' active' : ''}" data-tb-sort="${k}">${l}</button>`).join('');
     const list = filtered();
-    $('#tbCount').textContent = offers.length ? `${list.length} tilbud · hentet ${fetchedLabel()}` : '';
+    const picked = [view.cats.size ? [...view.cats].map((k) => CATS[k]).join(' + ') : '', [...view.chains].join(' + ')].filter(Boolean).join(' · ');
+    $('#tbCount').textContent = offers.length ? `${list.length} tilbud${picked ? ` · ${picked}` : ''} · hentet ${fetchedLabel()}` : '';
     if (!offers.length) { grid.innerHTML = `<div class="cal-empty">${meta && meta.last_error ? `Tilbud kunne ikke hentes: ${esc(meta.last_error)}` : 'Ingen tilbud endnu. De hentes hver morgen kl. 6.'}</div>`; return; }
-    grid.innerHTML = list.length ? list.slice(0, view.limit).map(cardHtml).join('')
+    grid.innerHTML = list.length ? list.slice(0, view.limit).map((o) => cardHtml(o)).join('')
       + (list.length > view.limit ? `<button type="button" class="pill-btn tb-moreall" data-tb-more="1">Vis flere (${list.length - view.limit})</button>` : '')
-      : `<div class="cal-empty">Ingen tilbud matcher "${esc(view.q)}".</div>`;
+      : `<div class="cal-empty">${view.q.trim() ? `Ingen tilbud matcher "${esc(view.q)}"` : 'Ingen tilbud'}${view.cats.size || view.chains.size ? ' med de valgte filtre. <button type="button" class="pill-btn" data-tb-reset="1">✕ Nulstil filtre</button>' : '.'}</div>`;
   }
 
   // Overvågede varer, der er på tilbud i dag, med bedste tilbud først
@@ -374,7 +393,7 @@
       + (off.length ? `<div class="tb-wsec off"><b>Ikke på tilbud i dag</b></div><div class="tb-woffs">${off.map(({ w }) => `<span class="tb-woff">🔔 ${esc(w.term)}<button type="button" class="tb-wdel" data-tb-wedit="${esc(w.id)}" aria-label="Ret søgeord for ${esc(w.term)}">✏️</button></span>`).join('')}</div>` : '');
   }
   function openWatchBig() {
-    view.chain = WATCH; view.q = ''; const inp = $('#tbSearch'); if (inp) inp.value = '';
+    view.watch = true; view.q = ''; const inp = $('#tbSearch'); if (inp) inp.value = '';
     const tab = document.querySelector('.tab[data-tab="tilbud"]'); if (tab && !tab.classList.contains('active')) tab.click();
     renderTab(); const g = $('#tbGrid'); if (g) g.scrollTop = 0;
     const card = document.querySelector('.card-tbrowse'); if (card && window.matchMedia('(max-width: 768px)').matches) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -403,7 +422,7 @@
   function update() { renderTab(); renderWatch(); refreshWatchBtn(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
 
   function gotoTerm(term) {
-    view.q = term; view.chain = 'alle'; view.cat = 'alle'; view.limit = 60;
+    view.q = term; view.watch = false; view.chains.clear(); view.cats.clear(); saveFilter(); view.limit = 60;
     const inp = $('#tbSearch'); if (inp) inp.value = term;
     const tab = document.querySelector('.tab[data-tab="tilbud"]'); if (tab) tab.click();
     renderTab();
@@ -411,7 +430,7 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
+    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
     if (!t) return;
     const d = t.dataset;
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
@@ -422,9 +441,12 @@
     if (d.tbWedit) { editWatch(d.tbWedit); return; }
     if (d.tbTerm) { if ($('#detail').open) $('#detail').close(); gotoTerm(d.tbTerm); return; }
     if (d.tbWdel) { confirmWatchRemove(d.tbWdel); return; }
-    if (d.tbChain === WATCH) { openWatchBig(); return; }
-    if (d.tbChain) { view.chain = d.tbChain; view.cat = 'alle'; view.limit = 60; renderTab(); $('#tbGrid').scrollTop = 0; return; }
-    if (d.tbCat) { view.cat = d.tbCat; view.limit = 60; renderTab(); $('#tbGrid').scrollTop = 0; return; }
+    if (d.tbChain === 'watch') { openWatchBig(); return; }
+    // Tryk tænder/slukker en butik eller kategori; "Alle" nulstiller rækken
+    const refilter = () => { view.watch = false; saveFilter(); view.limit = 60; renderTab(); $('#tbGrid').scrollTop = 0; };
+    if (d.tbChain) { if (d.tbChain === 'alle') view.chains.clear(); else toggle(view.chains, chainOf(d.tbChain).store); refilter(); return; }
+    if (d.tbCat) { if (d.tbCat === 'alle') view.cats.clear(); else toggle(view.cats, d.tbCat); refilter(); return; }
+    if (d.tbReset) { view.chains.clear(); view.cats.clear(); refilter(); return; }
     if (d.tbSort) { view.sort = d.tbSort; renderTab(); $('#tbGrid').scrollTop = 0; return; }
     if (d.tbMore) { view.limit += 60; renderTab(); return; }
     if (t.id === 'tbWatchAdd') { openWatchAdd(''); return; }
@@ -442,7 +464,7 @@
     if (img.classList.contains('tb-oimg')) img.remove(); else img.replaceWith(sp);
   }, true);
   const search = $('#tbSearch');
-  if (search) search.addEventListener('input', () => { if (view.chain === WATCH) view.chain = 'alle'; view.q = search.value; view.limit = 60; renderTab(); });
+  if (search) search.addEventListener('input', () => { view.watch = false; view.q = search.value; view.limit = 60; renderTab(); });
 
   /* ---------- Data ---------- */
   async function load() {
