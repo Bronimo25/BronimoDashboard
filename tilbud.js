@@ -1,7 +1,8 @@
 // Tilbud fra prej.dk. Edge-funktionen "tilbud" henter dagens tilbud kl. 6 (pg_cron) til tabellen
-// tilbud_offers. Her læses de og vises i fanen 🏷️ Tilbud med søgning, kæder, sortering,
-// "Tilføj til liste" og overvågede varer (tabel tilbud_watch). Indkøb-kortet på Hjem viser
-// ingen tilbud (Runes ønske 19. dec: det forstyrrede).
+// tilbud_offers. Her læses de og bruges tre steder:
+//  1. 🏷️-mærker ved varerne på indkøbslisten (shopping.js kalder Tilbud.badge)
+//  2. Overvågede varer (tabel tilbud_watch): vises kun i fanen (ikke på Hjem, Runes ønske 19. dec)
+//  3. Fanen 🏷️ Tilbud med søgning, kæder, sortering og "Tilføj til liste"
 // Matchreglen er den samme som i SQL-funktionen tilbud_match. Data fra Prej (prej.dk).
 (() => {
   'use strict';
@@ -82,6 +83,16 @@
       .sort(([a, sa], [b, sb2]) => (sb2 - sa) || (same(b) - same(a)) || ((a.price ?? 1e9) - (b.price ?? 1e9)))
       .slice(0, limit).map(([o]) => o);
   }
+
+  /* ---------- 1. Mærke på indkøbslisten ---------- */
+  function badge(it) {
+    if (!it || it.checked) return '';
+    const o = match(it.name, it.store, 1, 2)[0];
+    if (!o) return '';
+    const p = pct(o);
+    return `<button type="button" class="shop-offer${endsToday(o) ? ' ends' : ''}" data-tb-item="${esc(it.name)}" data-tb-store="${esc(it.store || '')}" title="${esc(o.name)}">🏷️ ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${p ? ` <b>−${p}%</b>` : ''}</button>`;
+  }
+
   function priceHtml(o) {
     const before = saving(o) ? `<s>${esc(kr(o.normal_price))}</s>` : '';
     return `<span class="tb-price">${esc(kr(o.price))}</span>${before}`;
@@ -92,6 +103,13 @@
       ${o.image_url ? `<img class="tb-rimg" src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-rimg none">🏷️</span>'}
       <span class="tb-rmain"><b>${esc(o.name)}</b><span class="hint">${logo(o.chain_slug, 'tb-logo sm')} ${esc(chainOf(o.chain_slug).name)}${o.quantity_label ? ` · ${esc(o.quantity_label)}` : ''}${o.offer_ends ? ` · ${esc(until(o.offer_ends))}` : ''}</span></span>
       <span class="tb-rprice">${priceHtml(o)}${p ? `<span class="tb-pct">−${p}%</span>` : ''}${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}</span></button>`;
+  }
+
+  function showItem(name, store) {
+    const list = match(name, store, 40);
+    window.Dash.detail(`🏷️ Tilbud på ${esc(name)}`, list.length
+      ? `<div class="tb-rows">${list.map(rowHtml).join('')}</div><p class="hint tb-credit">Data fra Prej (prej.dk) · hentet ${esc(fetchedLabel())}</p>`
+      : '<div class="cal-empty">Ingen tilbud lige nu.</div>');
   }
 
   /* ---------- Én vare: detaljer, Tilføj til liste, Overvåg ---------- */
@@ -255,7 +273,7 @@
     }).join('');
   }
 
-  function update() { renderTab(); renderWatch(); subs.forEach((fn) => fn()); }
+  function update() { renderTab(); renderWatch(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
 
   function gotoTerm(term) {
     view.q = term; view.chain = 'alle'; view.cat = 'alle'; view.limit = 60;
@@ -266,10 +284,11 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-add],[data-tb-watchnew],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbClear');
+    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchnew],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-sort],[data-tb-more],#tbWatchAdd,#tbClear');
     if (!t) return;
     const d = t.dataset;
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
+    if (d.tbItem !== undefined) { e.stopPropagation(); showItem(d.tbItem, d.tbStore || null); return; }
     if (d.tbOffer) { showOffer(d.tbOffer); return; }
     if (d.tbAdd) { addToList(d.tbAdd); return; }
     if (d.tbWatchnew !== undefined) { openWatchAdd(d.tbWatchnew); return; }
@@ -318,7 +337,7 @@
   }
 
   window.Tilbud = {
-    get offers() { return offers; }, match, matches, kr, refreshCart,
+    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart,
     onUpdate(fn) { subs.push(fn); },
   };
 
