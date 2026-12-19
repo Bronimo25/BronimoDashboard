@@ -3,6 +3,7 @@
 //  1. 🏷️-mærker ved varerne på indkøbslisten (shopping.js kalder Tilbud.badge)
 //  2. Overvågede varer (tabel tilbud_watch): vises kun i fanen (ikke på Hjem, Runes ønske 19. dec)
 //  3. Fanen 🏷️ Tilbud med søgning, kæder, sortering og "Tilføj til liste"
+//  4. Tilbud i "Tilføj vare": når man skriver en vare, vises matchende tilbud (shopping.js kalder Tilbud.addTiles)
 // Matchreglen er den samme som i SQL-funktionen tilbud_match. Data fra Prej (prej.dk).
 (() => {
   'use strict';
@@ -336,8 +337,24 @@
     meta = data || null; renderTab();
   }
 
+  /* ---------- 4. Tilbud i "Tilføj vare" ---------- */
+  // Bruger kun tilbuddene, der allerede er hentet fra Supabase (ingen ekstra kald til prej).
+  // Bedste ordmatch først, den valgte butiks egne tilbud foran, så billigste. Højst 6.
+  function addTiles(q, store, has) {
+    const list = match(q, store, 6, 1);
+    if (!list.length) return '';
+    return `<div class="add-head tb-addhead">🏷️ På tilbud</div>` + list.map((o) => {
+      const c = chainOf(o.chain_slug); const p = pct(o); const on = has(o.name);
+      return `<button type="button" class="prod offer${on ? ' has' : ''}${endsToday(o) ? ' ends' : ''}" data-offer="${esc(o.id)}">
+        <span class="prod-name">${esc(o.name)}</span>
+        <span class="prod-cat">${on ? '✓ På listen' : `${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.name)}${o.offer_ends ? ` · ${esc(until(o.offer_ends))}` : ''}`}</span>
+        <span class="tb-addprice"><b>${esc(kr(o.price))}</b>${p ? `<span class="tb-pct">−${p}%</span>` : ''}</span></button>`;
+    }).join('') + '<div class="add-head">Varer</div>';
+  }
+  const offerFor = (id) => { const o = offers.find((x) => String(x.id) === String(id)); return o ? { name: o.name, store: chainOf(o.chain_slug).store } : null; };
+
   window.Tilbud = {
-    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart,
+    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart, addTiles, offerFor,
     onUpdate(fn) { subs.push(fn); },
   };
 

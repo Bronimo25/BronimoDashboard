@@ -1114,6 +1114,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .add-top { flex-wrap: wrap; }
   .add-top .add-search { flex-basis: 100%; }
   .add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .add-grid .prod.offer { grid-column: 1 / -1; min-height: 4.2rem; }
   .kb { padding: 6px; gap: 5px; }
   .kb-row { gap: 4px; }
   .kb-key { min-height: 40px; font-size: 1.05rem; border-radius: 8px; }
@@ -2699,6 +2700,16 @@ body { background:
 .tb-wrow.hit .tb-wmain b::before { content: '🏷️ '; }
 .tb-wdel { width: 2.4rem; height: 2.4rem; border-radius: 50%; color: var(--muted); flex: none; }
 .tb-wdel:active { background: var(--line); }
+/* 🏷️ Tilbud i "Tilføj vare": navn og butik til venstre, pris tydeligt til højre */
+.prod.offer { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 10px; row-gap: 4px; align-content: center; background: color-mix(in srgb, #e4572e 9%, var(--card-2)); }
+.prod.offer.ends { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--amber) 55%, transparent); }
+.prod.offer .prod-name { grid-column: 1; font-size: 1.05rem; overflow-wrap: anywhere; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.prod.offer .prod-cat { grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prod.offer .tb-addprice { grid-column: 2; grid-row: 1 / 3; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; }
+.prod.offer .tb-addprice b { font-size: 1.15rem; color: #c2410c; white-space: nowrap; }
+.prod.offer .tb-pct { font-size: .75rem; padding: 1px 7px; }
+.prod.offer.has .tb-addprice { visibility: hidden; }
+.tb-addhead { color: #c2410c; }
 /* 🏷️-mærke ved varen på indkøbslisten */
 .shop-offer { font-size: .82rem; font-weight: 600; color: #9a3412; background: color-mix(in srgb, #e4572e 12%, var(--card)); border-radius: 999px; padding: 2px 10px; white-space: nowrap; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
 .shop-offer b { color: #c2410c; }
