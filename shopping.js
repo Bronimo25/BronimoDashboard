@@ -155,13 +155,38 @@
   const setEditQty = (n) => { qtyN = Math.max(1, Math.min(99, n)); $('#qtyVal').textContent = qtyN; };
   function openQty(it) {
     qtyEdit = it; $('#qtyName').textContent = it.name; setEditQty(qtyNum(it.qty));
+    showAsk(false);
     $('#qtyDialog').showModal();
+  }
+  // Slet vare (fælles regel: Slet er rød og spørger først; bagefter "Slettet ✓ Fortryd")
+  const showAsk = (on) => { $('#qtyEditView').hidden = on; $('#qtyAskView').hidden = !on; };
+  $('#qtyDel').addEventListener('click', () => { if (!qtyEdit) return; $('#qtyAskName').textContent = qtyEdit.name; showAsk(true); });
+  $('#qtyAskNo').addEventListener('click', () => showAsk(false));
+  $('#qtyAskYes').addEventListener('click', async () => {
+    const it = qtyEdit; qtyEdit = null;
+    $('#qtyDialog').close(); showAsk(false);
+    if (it) await deleteItem(it);
+  });
+  async function deleteItem(it) {
+    items = items.filter((x) => x !== it);
+    recent.set(it.id, Date.now()); render();
+    const { error } = await sb().from('shopping_items').delete().eq('id', it.id);
+    if (error) { items.push(it); render(); alertRow('Kunne ikke slette varen.'); return; }
+    const back = async () => {
+      const row = { ...it };
+      items.push(row); recent.set(row.id, Date.now()); render();
+      const r = await sb().from('shopping_items').insert(row);
+      if (r.error) { items = items.filter((x) => x !== row); render(); throw r.error; }
+    };
+    if (window.BronimoSheet) BronimoSheet.saved(back, `Slettet: ${it.name}`);
   }
   $('#qtyStep').addEventListener('click', (e) => { const b = e.target.closest('.qty-btn'); if (b) setEditQty(qtyN + Number(b.dataset.d)); });
   // Luk = gem (fælles regel): Luk, Esc og tryk udenfor gemmer antallet. Bagefter "Gemt ✓ Fortryd".
   const qtyDlg = $('#qtyDialog');
-  qtyDlg.addEventListener('cancel', (e) => { e.preventDefault(); $('#qtyOk').click(); });
-  qtyDlg.addEventListener('click', (e) => { if (e.target === qtyDlg) $('#qtyOk').click(); });
+  // Står "Slet …?" fremme, lukker Esc/tryk udenfor kun spørgsmålet (intet slettes)
+  const qtyLeave = () => { if (!$('#qtyAskView').hidden) showAsk(false); else $('#qtyOk').click(); };
+  qtyDlg.addEventListener('cancel', (e) => { e.preventDefault(); qtyLeave(); });
+  qtyDlg.addEventListener('click', (e) => { if (e.target === qtyDlg) qtyLeave(); });
   $('#qtyOk').addEventListener('click', async () => {
     if (!qtyDlg.open) return;
     qtyDlg.close();
