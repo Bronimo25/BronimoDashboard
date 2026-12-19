@@ -4,7 +4,8 @@
 // Kun brugere i allowed_users (samme login som dashboardet) får svar.
 //
 //   GET  ?days=8                 -> { events, errors, calendars }
-//   GET  ?from=2026-11-30&days=42 -> samme, fra en bestemt dag (månedskalenderen)
+//   GET  ?from=2026-11-30&days=42 -> samme, fra en bestemt dag (op til 200 dage; Planlæg og månedskalenderen)
+//        Svaret har også fetchedAt (hvornår data er hentet), stale (kalendere der vises med sidste gode data) og maxDays.
 //   GET  ?action=status          -> { configured, appleId, calendars }
 //   POST { action:'save', appleId, password }  -> tester login og gemmer
 //   POST { action:'clear' }      -> sletter oplysningerne
@@ -18,15 +19,15 @@
 // Abonnementer er skrivebeskyttede og vises som kalendere med feed:true. Linkene ligger i Vault.
 import ICAL from 'npm:ical.js@2.1.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { expandIcs, type CalEvent } from './expand.ts';
+import { expandIcs } from './expand.ts';
 import { CalDav, type DavCalendar } from './caldav.ts';
 import { createEvent, deleteEvent, updateEvent, validate } from './write.ts';
-import { calName, fetchIcs, loadFeeds, nextColor, normalizeUrl, publicFeed, saveFeeds, type Feed } from './feeds.ts';
+import { gatherEvents, MAX_DAYS, overlaps, rangeShot, resetCache, snapshot, windowRange, type Snapshot } from './cache.ts';
+import { calName, fetchIcs, loadFeeds, nextColor, normalizeUrl, publicFeed, saveFeeds, trimIcs, type Feed } from './feeds.ts';
 
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
-const CACHE_MS = 5 * 60 * 1000;
-let cache: { at: number; key: string; body: string } | null = null;
 let client: { id: string; dav: CalDav } | null = null;
+let lastId: string | null = null;
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -50,10 +51,27 @@ async function credentials(): Promise<{ user: string; pass: string } | null> {
   return null;
 }
 
+const davId = (c: { user: string; pass: string }) => `${c.user}:${c.pass.length}:${c.pass.slice(-4)}`;
 function davFor(c: { user: string; pass: string }) {
-  const id = `${c.user}:${c.pass.length}:${c.pass.slice(-4)}`;
-  if (!client || client.id !== id) { client = { id, dav: new CalDav(c.user, c.pass) }; cache = null; }
+  const id = davId(c);
+  if (!client || client.id !== id) {
+    // Ny forbindelse efter en fejl beholder cachen; kun et nyt login nulstiller den
+    if (client === null ? lastId !== null && lastId !== id : true) resetCache();
+    client = { id, dav: new CalDav(c.user, c.pass) }; lastId = id;
+  }
   return client.dav;
+}
+
+// Henter alle kalendere (iCloud + abonnementer) i et tidsvindue.
+function gather(creds: { user: string; pass: string } | null, active: Feed[], from: Date, to: Date) {
+  return gatherEvents({
+    icloud: creds ? async () => {
+      try { return await davFor(creds).calendars(); } catch (e) { client = null; throw e; }
+    } : null,
+    davEvents: (c: DavCalendar) => davFor(creds!).events(c, from, to),
+    feeds: active,
+    expand: (ics: string, name: string, color: string, trim: boolean) => expandIcs(ICAL, trim ? trimIcs(ics, from, to) : ics, from, to, name, color),
+  });
 }
 
 const mask = (email: string) => email.replace(/^(.{2}).*(@.*)$/, '$1•••$2');
@@ -76,7 +94,7 @@ Deno.serve(async (req) => {
       if (body.action === 'clear') {
         const { error } = await admin.rpc('kalender_set_credentials', { p_user: null, p_password: null });
         if (error) throw new Error('Kunne ikke slette oplysningerne');
-        client = null; cache = null;
+        client = null; resetCache();
         return reply({ configured: false });
       }
       if (body.action === 'save') {
@@ -87,7 +105,7 @@ Deno.serve(async (req) => {
         const cals = await test.calendars(); // fejler ved forkert login
         const { error } = await admin.rpc('kalender_set_credentials', { p_user: user, p_password: pass });
         if (error) throw new Error('Kunne ikke gemme oplysningerne');
-        client = { id: `${user}:${pass.length}:${pass.slice(-4)}`, dav: test }; cache = null;
+        client = { id: `${user}:${pass.length}:${pass.slice(-4)}`, dav: test }; resetCache();
         return reply({ configured: true, appleId: mask(user), calendars: cals.map((c) => ({ name: c.name, color: c.color })) });
       }
       if (body.action === 'feed_add') {
@@ -106,7 +124,7 @@ Deno.serve(async (req) => {
         const feed: Feed = { id: crypto.randomUUID().slice(0, 8), name, url, color: nextColor(feeds), on: true };
         feeds.push(feed);
         await saveFeeds(admin, feeds);
-        cache = null;
+        resetCache();
         return reply({ feeds: feeds.map(publicFeed) });
       }
       if (body.action === 'feed_update' || body.action === 'feed_remove') {
@@ -123,7 +141,7 @@ Deno.serve(async (req) => {
           }
         }
         await saveFeeds(admin, feeds);
-        cache = null;
+        resetCache();
         return reply({ feeds: feeds.map(publicFeed) });
       }
       if (['create', 'update', 'delete'].includes(body.action)) {
@@ -142,7 +160,7 @@ Deno.serve(async (req) => {
         } else if (!uid) return reply({ error: 'Mangler uid' }, 400);
         else if (body.action === 'update') out = await updateEvent(ICAL, dav, cal, uid, body.event || {});
         else { await deleteEvent(ICAL, dav, cal, uid); out = { ok: true }; }
-        cache = null;
+        resetCache();
         return reply(out);
       }
       return reply({ error: 'Ukendt handling' }, 400);
@@ -159,47 +177,26 @@ Deno.serve(async (req) => {
     }
     if (!creds && !active.length) return reply({ configured: false, events: [], errors: [] });
 
-    // ?from=YYYY-MM-DD&days=42 bruges af månedskalenderen (op til 6 uger fra en vilkårlig dag); ellers fra i går.
+    // ?from=YYYY-MM-DD&days=N (op til MAX_DAYS dage fra en vilkårlig dag); ellers fra i går.
     const fromParam = url.searchParams.get('from') || '';
     const hasFrom = /^\d{4}-\d{2}-\d{2}$/.test(fromParam);
-    const days = Math.min(hasFrom ? 42 : 31, Math.max(1, Number(url.searchParams.get('days')) || 14));
+    const days = Math.min(MAX_DAYS, Math.max(1, Number(url.searchParams.get('days')) || 14));
     const from = hasFrom ? new Date(`${fromParam}T00:00:00Z`) : new Date();
     from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - 1);
     const to = new Date(from.getTime() + (days + 2) * 86400000);
-    const key = `${days}:${from.toISOString().slice(0, 10)}`; // inkluderer from, så måneder ikke blandes
-    if (cache && cache.key === key && Date.now() - cache.at < CACHE_MS) return new Response(cache.body, { headers });
+    const cfg = `${creds ? davId(creds) : '-'}|${active.map((f) => `${f.id}:${f.url.length}`).join(',')}`;
 
-    const events: CalEvent[] = [];
-    const errors: string[] = [];
-    let cals: DavCalendar[] = [];
-    const icloud = async () => {
-      if (!creds) return;
-      const dav = davFor(creds);
-      try { cals = await dav.calendars(); } catch (e) {
-        // Fejler iCloud, vises abonnementerne stadig
-        if (!active.length) throw e;
-        client = null; errors.push(`iCloud: ${(e as Error).message}`); return;
-      }
-      await Promise.all(cals.map(async (c) => {
-        try {
-          for (const ics of await dav.events(c, from, to)) events.push(...expandIcs(ICAL, ics, from, to, c.name, c.color));
-        } catch (e) {
-          errors.push(`${c.name}: ${(e as Error).message}`);
-        }
-      }));
-    };
-    const subscriptions = active.map(async (f) => {
-      try {
-        events.push(...expandIcs(ICAL, await fetchIcs(f.url), from, to, f.name, f.color));
-      } catch (e) {
-        errors.push(`${f.name}: ${(e as Error).message}`);
-      }
+    // Inden for det brede vindue (i dag −45 til +200 dage) deler alle kald ét fælles øjebliksbillede,
+    // så Hjem, Planlæg og månedskalenderen ikke henter og udfolder alt hver for sig samtidig.
+    const win = windowRange();
+    let shot: Snapshot;
+    if (from >= win.from && to <= win.to) shot = await snapshot(cfg, () => gather(creds, active, win.from, win.to));
+    else shot = await rangeShot(`${cfg}|${from.toISOString().slice(0, 10)}|${days}`, () => gather(creds, active, from, to));
+    const events = shot.events.filter((e) => overlaps(e, from, to));
+    return reply({
+      configured: true, events, errors: shot.errors, stale: shot.stale, fetchedAt: new Date(shot.at).toISOString(), maxDays: MAX_DAYS,
+      calendars: [...shot.cals, ...feedCals],
     });
-    await Promise.all([icloud(), ...subscriptions]);
-    events.sort((a, b) => a.start.localeCompare(b.start));
-    const body = JSON.stringify({ configured: true, events, errors, calendars: [...cals.map((c) => ({ name: c.name, color: c.color })), ...feedCals] });
-    if (!errors.length) cache = { at: Date.now(), key, body };
-    return new Response(body, { headers });
   } catch (e) {
     client = null;
     return reply({ error: (e as Error).message }, 502);

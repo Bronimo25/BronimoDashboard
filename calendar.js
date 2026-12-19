@@ -386,10 +386,16 @@
     else if (e.target.closest('#waste')) wasteDetail();
   });
 
-  async function call(opts) {
+  // Ét stille genforsøg ved serverfejl (5xx/netværk), før fejlen vises
+  async function call(opts, retry = true) {
     const { data, error } = await window.sb.functions.invoke(opts.path || 'kalender', opts.body
       ? { method: 'POST', body: opts.body } : { method: 'GET' });
     if (error) {
+      const st = error.context && error.context.status;
+      if (retry && !opts.body && (!st || st >= 500)) {
+        await new Promise((r) => setTimeout(r, 2500));
+        return call(opts, false);
+      }
       let msg = 'Kalenderen svarer ikke';
       try { const j = await error.context.json(); if (j.error) msg = j.error; } catch { /* ignorer */ }
       throw new Error(msg);
@@ -420,26 +426,71 @@
     get status() { return status; },
   };
 
-  async function load() {
-    window.Dash.cardStatus('cal', 'loading');
+  // Sidste gode kalenderdata gemmes lokalt, så skærmen viser aftaler med det samme ved opstart
+  // og beholder dem, når iCloud/funktionen hikker. Advarslen vises først, når data er over STALE_MS gamle.
+  const CACHE_KEY = 'bronimo.calendar.cache';
+  const STALE_MS = 60 * 60 * 1000;
+  const RETRY = [30, 60, 120, 300]; // sekunder mellem stille genforsøg
+  let goodAt = 0; let tries = 0; let retryTimer = null; let loading = null;
+  const hhmm = (t) => new Date(t).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const ageText = (t) => (new Date(t).toDateString() === new Date().toDateString() ? `kl. ${hhmm(t)}` : new Date(t).toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+  function applyData(data) {
+    events = (data.events || []).map(parse);
+    calendars = data.calendars || [];
+  }
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (c && c.data && Date.now() - c.at < 7 * 86400000) { applyData(c.data); goodAt = c.at; status = ''; }
+  } catch { /* ignorer */ }
+  function scheduleRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => load({ quiet: true }), RETRY[Math.min(tries, RETRY.length) - 1] * 1000);
+  }
+  function showStale(errText) {
+    const old = !goodAt || Date.now() - goodAt > STALE_MS;
+    $('#calNote').textContent = goodAt ? `Opdateret ${ageText(goodAt)}` : '';
+    if (old) window.Dash.cardStatus('cal', 'error', goodAt ? `Kalenderen er ikke opdateret siden ${ageText(goodAt)}` : errText, () => load());
+    else window.Dash.cardStatus('cal', 'ok');
+  }
+
+  function load(opts = {}) {
+    // Kører der allerede en hentning: vent på den (et tryk på ↻ eller ny opsætning henter bagefter igen)
+    if (loading) return opts.quiet ? loading : loading.then(() => load(opts));
+    loading = doLoad(opts).finally(() => { loading = null; });
+    return loading;
+  }
+  async function doLoad({ quiet = false } = {}) {
+    if (!quiet && !goodAt) window.Dash.cardStatus('cal', 'loading');
     try {
       const data = await call({ path: 'kalender?days=31' }); // 31 dage, så næste tømning altid er med
       if (!data.configured) {
-        events = []; calendars = [];
+        events = []; calendars = []; goodAt = 0;
+        localStorage.removeItem(CACHE_KEY);
         status = 'Kalenderen er ikke sat op endnu. Tryk på ⚙️ for at forbinde iCloud.';
         window.Dash.cardStatus('cal', 'ok');
         $('#calNote').textContent = '';
       } else {
-        events = (data.events || []).map(parse);
-        calendars = data.calendars || [];
-        status = data.errors && data.errors.length ? `Kunne ikke hente: ${data.errors.join(', ')}` : '';
-        window.Dash.cardStatus('cal', data.errors && data.errors.length ? 'error' : 'ok', data.errors && data.errors.length ? 'Nogle kalendere kunne ikke hentes' : '', load);
-        $('#calNote').textContent = `Opdateret ${new Date().toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`;
+        const errs = data.errors || [];
+        // Nogle kalendere fejlede, og vi har nyere data lokalt: behold dem og prøv igen i baggrunden
+        if (errs.length && goodAt && Date.now() - goodAt < STALE_MS) throw new Error(`Kunne ikke hente: ${errs.join(', ')}`);
+        applyData(data);
+        status = errs.length ? `Kunne ikke hente: ${errs.join(', ')}` : '';
+        const at = data.fetchedAt ? Math.min(Date.now(), new Date(data.fetchedAt).getTime()) : Date.now();
+        if (!errs.length) {
+          goodAt = at; tries = 0; clearTimeout(retryTimer);
+          try { localStorage.setItem(CACHE_KEY, JSON.stringify({ at, data: { events: data.events, calendars: data.calendars } })); } catch { /* fuld */ }
+          window.Dash.cardStatus('cal', 'ok');
+          $('#calNote').textContent = `Opdateret ${hhmm(at)}`;
+        } else {
+          tries++; scheduleRetry();
+          window.Dash.cardStatus('cal', 'error', 'Nogle kalendere kunne ikke hentes', () => load());
+          $('#calNote').textContent = '';
+        }
       }
     } catch (e) {
       if (!events.length) status = e.message;
-      $('#calNote').textContent = '';
-      window.Dash.cardStatus('cal', 'error', 'Kalenderen svarer ikke', load);
+      tries++; scheduleRetry();
+      showStale('Kalenderen svarer ikke');
     }
     render();
   }

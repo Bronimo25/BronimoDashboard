@@ -25,7 +25,8 @@ export class CalDav {
       headers: { Authorization: this.auth, Depth: depth, 'Content-Type': 'application/xml; charset=utf-8' },
       body,
       redirect: 'follow',
-    });
+      signal: AbortSignal.timeout(15000), // iCloud hænger af og til: giv op i stedet for at bruge hele funktionens tid
+    }).catch((e) => { throw new Error(e?.name === 'TimeoutError' ? 'iCloud svarede ikke i tide' : `iCloud: ${e?.message || e}`); });
     if (res.status === 401) throw new Error('iCloud afviste login (tjek Apple-ID og app-specifik adgangskode)');
     if (res.status !== 207 && !res.ok) throw new Error(`CalDAV ${method} gav HTTP ${res.status}`);
     const xml = parser.parse(await res.text());
