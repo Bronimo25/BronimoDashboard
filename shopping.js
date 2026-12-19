@@ -250,6 +250,7 @@
       qty: opts.qty ?? ((known && (known.default_qty || '')) || ''),
       category: opts.category || (known && known.category) || 'Andet',
       store: opts.store !== undefined ? opts.store : null, urgent: false, checked: false,
+      ...(opts.price != null ? { price: opts.price } : {}),
       added_by: me ? me.displayName : null,
     };
     items.push(row);
@@ -266,6 +267,8 @@
   let query = '';
   let pickCat = 'ofte';
   let pickStore = null; // null = ingen bestemt butik
+  let offerLimit = 0; // antal tilbud i toppen af arket (sættes ved åbning; "Vis flere" lægger til)
+  const offerStart = () => (window.matchMedia('(max-width: 768px)').matches ? 4 : 12);
   let pickQty = 1; // antal til næste vare; nulstilles til 1 efter hver tilføjelse
   const setQty = (n) => { pickQty = Math.max(1, Math.min(99, n)); $('#addQtyVal').textContent = pickQty; $('#addQty').classList.toggle('active', pickQty > 1); };
   const qtyOpt = () => (pickQty > 1 ? String(pickQty) : undefined);
@@ -319,8 +322,14 @@
     const byName = (a, b) => a.name.localeCompare(b.name, LOCALE);
     list = [...list].sort(mode === 'az' ? byName : mode === 'kat' ? (a, b) => (catPos(a.category || 'Andet') - catPos(b.category || 'Andet')) || (a.category || 'Andet').localeCompare(b.category || 'Andet', LOCALE) || byUse(a, b) : byUse)
       .slice(0, mode === 'mest' ? 120 : 400);
-    // Tilbud på det man skriver (fra tilbud.js), øverst. Ét tryk lægger tilbudsvaren på listen med butikken.
-    let html = q && window.Tilbud && window.Tilbud.addTiles ? window.Tilbud.addTiles(query, pickStore, (n) => onList.has(n.toLowerCase())) : '';
+    // 🏷️ Tilbud øverst (fra tilbud.js), også før man skriver noget (Runes ønske 19. dec); varerne nedenunder.
+    // Ét tryk lægger tilbudsvaren på listen med butik, pris og kategori. "Handles i" og kategorien filtrerer begge dele.
+    let html = '';
+    if (window.Tilbud && window.Tilbud.addTiles) {
+      const usual = [...catalog].filter((c) => c.favorite || (c.use_count || 0) > 0).sort((a, b) => (b.favorite - a.favorite) || ((b.use_count || 0) - (a.use_count || 0))).map((c) => c.name);
+      html = window.Tilbud.addTiles({ q: query, store: pickStore, cat: q ? null : pickCat, usual }, (n) => onList.has(n.toLowerCase()), offerLimit);
+      if (html) html += '<div class="add-head">🛒 Varer</div>';
+    }
     if (q && !catalog.some((c) => c.name_key === q)) {
       html += `<button class="prod new" data-new="1"><span class="prod-name">＋ Tilføj "${esc(query.trim())}"</span><span class="prod-cat">Ny vare${cats.some((c) => c.name === pickCat) ? ` · ${esc(pickCat)}` : ' · vælg evt. kategori først'}</span></button>`;
     }
@@ -385,7 +394,7 @@
   $('#addOpen').addEventListener('click', () => {
     const l = lists.find((x) => x.id === listId);
     $('#addListName').textContent = l ? l.name : 'listen';
-    query = ''; pickCat = 'ofte'; setQty(1);
+    query = ''; pickCat = 'ofte'; setQty(1); offerLimit = offerStart();
     // På telefon: rigtigt tekstfelt med telefonens eget tastatur i stedet for skærmtastaturet
     const nat = !!(window.KB && window.KB.native() && $('#addInput'));
     $('#addSearch').classList.toggle('native', nat);
@@ -411,19 +420,20 @@
   $('#addClose').addEventListener('click', () => { dlg.close(); $('#kb').hidden = true; });
   $('#addStores').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
-    pickStore = b.dataset.store || null; renderStores(); renderGrid();
+    pickStore = b.dataset.store || null; offerLimit = offerStart(); renderStores(); renderGrid();
   });
   $('#addCats').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
-    pickCat = b.dataset.cat; renderCats(); renderGrid();
+    pickCat = b.dataset.cat; offerLimit = offerStart(); renderCats(); renderGrid();
   });
   $('#addGrid').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-offers-more]')) { offerLimit += offerStart() * 2; renderGrid(); return; }
     const b = e.target.closest('.prod'); if (!b) return;
     if (b.dataset.offer) {
       const o = window.Tilbud && window.Tilbud.offerFor(b.dataset.offer); if (!o) return;
       const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === o.name.toLowerCase());
       if (existing && pickQty === 1) { removeItem(existing); return; }
-      const r = await addItem(o.name, { store: o.store, qty: qtyOpt() });
+      const r = await addItem(o.name, { store: o.store, price: o.price, category: o.category, qty: qtyOpt() });
       if (!r) return;
       toast(r.dup ? addedMsg(r) : `Tilføjet: ${r.item.name}${o.store ? ` (${o.store})` : ''}`); setQty(1);
       renderGrid(); return;
