@@ -1,8 +1,9 @@
 // Tilbud fra prej.dk. Edge-funktionen "tilbud" henter dagens tilbud kl. 6 (pg_cron) til tabellen
 // tilbud_offers. Her læses de og bruges tre steder:
 //  1. 🏷️-mærker ved varerne på indkøbslisten (shopping.js kalder Tilbud.badge)
-//  2. Overvågede varer (tabel tilbud_watch): lyser op på Hjem i Indkøb-kortet
+//  2. Overvågede varer (tabel tilbud_watch): vises kun i fanen (ikke på Hjem, Runes ønske 19. dec)
 //  3. Fanen 🏷️ Tilbud med søgning, kæder, sortering og "Tilføj til liste"
+//  4. Tilbud i "Tilføj vare": når man skriver en vare, vises matchende tilbud (shopping.js kalder Tilbud.addTiles)
 // Matchreglen er den samme som i SQL-funktionen tilbud_match. Data fra Prej (prej.dk).
 (() => {
   'use strict';
@@ -83,7 +84,6 @@
       .sort(([a, sa], [b, sb2]) => (sb2 - sa) || (same(b) - same(a)) || ((a.price ?? 1e9) - (b.price ?? 1e9)))
       .slice(0, limit).map(([o]) => o);
   }
-  const watchHits = () => watch.map((w) => ({ w, list: match(w.term, null, 50) })).filter((x) => x.list.length);
 
   /* ---------- 1. Mærke på indkøbslisten ---------- */
   function badge(it) {
@@ -185,17 +185,6 @@
     });
   }
 
-  // Hjem: strip i Indkøb-kortet med overvågede varer, der er på tilbud i dag
-  function renderStrip() {
-    const el = $('#tilbudStrip'); if (!el) return;
-    const hits = watchHits();
-    el.hidden = !hits.length;
-    el.innerHTML = hits.map(({ w, list }) => {
-      const o = list[0]; const p = pct(o);
-      return `<button type="button" class="tb-chip${list.some(endsToday) ? ' ends' : ''}" data-tb-term="${esc(w.term)}">🔔 <b>${esc(w.term)}</b> ${logo(o.chain_slug, 'tb-logo sm')} ${esc(kr(o.price))}${p ? ` −${p}%` : ''}${list.length > 1 ? ` <span class="tb-more">+${list.length - 1}</span>` : ''}</button>`;
-    }).join('');
-  }
-
   /* ---------- 3. Fanen 🏷️ Tilbud ---------- */
   const view = { q: '', chain: 'alle', cat: 'alle', sort: 'rabat', limit: 60 };
   const SORTS = [['rabat', 'Største rabat'], ['billigst', 'Billigst'], ['slutter', 'Slutter snart']];
@@ -285,7 +274,7 @@
     }).join('');
   }
 
-  function update() { renderStrip(); renderTab(); renderWatch(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
+  function update() { renderTab(); renderWatch(); if (window.Shopping && window.Shopping.render) window.Shopping.render(); subs.forEach((fn) => fn()); }
 
   function gotoTerm(term) {
     view.q = term; view.chain = 'alle'; view.cat = 'alle'; view.limit = 60;
@@ -348,8 +337,24 @@
     meta = data || null; renderTab();
   }
 
+  /* ---------- 4. Tilbud i "Tilføj vare" ---------- */
+  // Bruger kun tilbuddene, der allerede er hentet fra Supabase (ingen ekstra kald til prej).
+  // Bedste ordmatch først, den valgte butiks egne tilbud foran, så billigste. Højst 6.
+  function addTiles(q, store, has) {
+    const list = match(q, store, 6, 1);
+    if (!list.length) return '';
+    return `<div class="add-head tb-addhead">🏷️ På tilbud</div>` + list.map((o) => {
+      const c = chainOf(o.chain_slug); const p = pct(o); const on = has(o.name);
+      return `<button type="button" class="prod offer${on ? ' has' : ''}${endsToday(o) ? ' ends' : ''}" data-offer="${esc(o.id)}">
+        <span class="prod-name">${esc(o.name)}</span>
+        <span class="prod-cat">${on ? '✓ På listen' : `${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.name)}${o.offer_ends ? ` · ${esc(until(o.offer_ends))}` : ''}`}</span>
+        <span class="tb-addprice"><b>${esc(kr(o.price))}</b>${p ? `<span class="tb-pct">−${p}%</span>` : ''}</span></button>`;
+    }).join('') + '<div class="add-head">Varer</div>';
+  }
+  const offerFor = (id) => { const o = offers.find((x) => String(x.id) === String(id)); return o ? { name: o.name, store: chainOf(o.chain_slug).store } : null; };
+
   window.Tilbud = {
-    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart,
+    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart, addTiles, offerFor,
     onUpdate(fn) { subs.push(fn); },
   };
 

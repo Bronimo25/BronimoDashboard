@@ -293,7 +293,8 @@
     const byName = (a, b) => a.name.localeCompare(b.name, LOCALE);
     list = [...list].sort(mode === 'az' ? byName : mode === 'kat' ? (a, b) => (catPos(a.category || 'Andet') - catPos(b.category || 'Andet')) || (a.category || 'Andet').localeCompare(b.category || 'Andet', LOCALE) || byUse(a, b) : byUse)
       .slice(0, mode === 'mest' ? 120 : 400);
-    let html = '';
+    // Tilbud på det man skriver (fra tilbud.js), øverst. Ét tryk lægger tilbudsvaren på listen med butikken.
+    let html = q && window.Tilbud && window.Tilbud.addTiles ? window.Tilbud.addTiles(query, pickStore, (n) => onList.has(n.toLowerCase())) : '';
     if (q && !catalog.some((c) => c.name_key === q)) {
       html += `<button class="prod new" data-new="1"><span class="prod-name">＋ Tilføj "${esc(query.trim())}"</span><span class="prod-cat">Ny vare${cats.some((c) => c.name === pickCat) ? ` · ${esc(pickCat)}` : ' · vælg evt. kategori først'}</span></button>`;
     }
@@ -373,6 +374,15 @@
   });
   $('#addGrid').addEventListener('click', async (e) => {
     const b = e.target.closest('.prod'); if (!b) return;
+    if (b.dataset.offer) {
+      const o = window.Tilbud && window.Tilbud.offerFor(b.dataset.offer); if (!o) return;
+      const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === o.name.toLowerCase());
+      if (existing && pickQty === 1) { removeItem(existing); return; }
+      const r = await addItem(o.name, { store: o.store, qty: qtyOpt() });
+      if (!r) return;
+      toast(r.dup ? addedMsg(r) : `Tilføjet: ${r.item.name}${o.store ? ` (${o.store})` : ''}`); setQty(1);
+      renderGrid(); return;
+    }
     const name = b.dataset.new ? query : (catalog.find((c) => c.name_key === b.dataset.key) || {}).name;
     if (!name) return;
     if (!b.dataset.new) {
