@@ -65,7 +65,6 @@
   const itemHtml = (it) => `<li class="shop-item${it.checked ? ' done' : ''}${it.urgent ? ' urgent' : ''}" data-id="${esc(it.id)}">
       <span class="check">${it.checked ? '✓' : ''}</span>
       <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${qtyHtml(it.qty)}${esc(it.name)}</span>
-      ${window.Tilbud ? window.Tilbud.badge(it) : ''}
       ${it.store ? `<span class="shop-store" title="Handles i ${esc(it.store)}">${storeIcon(it.store)} ${esc(it.store)}</span>` : ''}</li>`;
   // Antal står foran varen: et rent tal vises som "2 x" (1 vises ikke), andet som "500 g" skrives som det er.
   const qtyHtml = (qty) => {

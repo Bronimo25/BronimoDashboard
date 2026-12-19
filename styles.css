@@ -2699,17 +2699,6 @@ body { background:
 .tb-wrow.hit .tb-wmain b::before { content: '🏷️ '; }
 .tb-wdel { width: 2.4rem; height: 2.4rem; border-radius: 50%; color: var(--muted); flex: none; }
 .tb-wdel:active { background: var(--line); }
-/* Hjem: overvågede varer på tilbud i Indkøb-kortet */
-.tb-strip { margin-top: 8px; }
-.tb-strip[hidden] { display: none; }
-.tb-chip { display: inline-flex; align-items: center; gap: 6px; min-height: calc(34px * var(--scale)); padding: 0 14px; border-radius: 999px; background: color-mix(in srgb, #e4572e 12%, var(--card)); color: #9a3412; font-weight: 600; white-space: nowrap; font-size: .9rem; }
-.tb-chip.ends { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--amber) 60%, transparent); }
-.tb-more { opacity: .7; font-weight: 500; }
-/* 🏷️-mærke ved varen på indkøbslisten */
-.shop-offer { font-size: .82rem; font-weight: 600; color: #9a3412; background: color-mix(in srgb, #e4572e 12%, var(--card)); border-radius: 999px; padding: 2px 10px; white-space: nowrap; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
-.shop-offer b { color: #c2410c; }
-.shop-offer.ends { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--amber) 60%, transparent); }
-.shop-offer:active { transform: scale(.96); }
 /* Popup: liste over tilbud og én vare */
 .tb-rows { display: flex; flex-direction: column; }
 .tb-row { display: flex; align-items: center; gap: 14px; padding: 10px 4px; text-align: left; color: var(--text); border-bottom: 1px solid var(--line); }
@@ -2739,7 +2728,6 @@ body { background:
   .tb-img { height: 6.5rem; }
   .tb-one { flex-direction: column; align-items: center; }
   .tb-oimg { width: 10rem; height: 10rem; }
-  .shop-offer { max-width: 9rem; }
 }
 
 /* ---------- Særskilt mobil-layout (mobile.js) ----------
