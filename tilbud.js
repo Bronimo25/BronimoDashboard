@@ -114,8 +114,12 @@
   }
 
   /* ---------- Én vare: detaljer, Tilføj til liste, Overvåg ---------- */
-  function showOffer(id) {
+  // ctx (fra "Tilføj til Indkøb", Rune 20. dec): se tilbuddet før det lægges på. { qty, after(r) }
+  // Intet lægges på, før man trykker "Læg på listen"; lukker man popuppen, sker der ingenting.
+  let peekCtx = null;
+  function showOffer(id, ctx = null) {
     const o = offers.find((x) => String(x.id) === String(id)); if (!o) return;
+    peekCtx = ctx;
     const c = chainOf(o.chain_slug);
     const p = pct(o);
     const others = offers.filter((x) => x.id !== o.id && ((o.product_id && x.product_id === o.product_id) || x.name === o.name)).sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
@@ -128,8 +132,9 @@
         ${saving(o) ? `<div class="tb-save">Du sparer ${esc(kr(saving(o)))}</div>` : ''}
         ${multi(o) ? `<div class="tb-multi">${esc(multi(o))}</div>` : ''}
         <div class="hint">${o.offer_starts ? `Fra ${esc(new Date(`${o.offer_starts}T12:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))} · ` : ''}${esc(until(o.offer_ends) || 'Ingen slutdato')}${o.category && CATS[o.category] ? ` · ${esc(CATS[o.category])}` : ''}</div>
+        ${ctx ? `<div class="tb-peek"><span class="hint">Sådan kommer den på listen</span><b>${ctx.qty ? `${esc(ctx.qty)} × ` : ''}${esc(o.name)}</b><span>${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.store || c.name)} · ${esc(kr(o.price))}${onList(o) ? ' · står allerede på listen' : ''}</span></div>` : ''}
         <div class="tb-oacts">
-          <button type="button" class="add-btn wide" data-tb-add="${esc(o.id)}">🛒 Tilføj til listen${c.store ? ` (${esc(c.store)})` : ''}</button>
+          <button type="button" class="add-btn wide" data-tb-add="${esc(o.id)}">${ctx ? (onList(o) ? (ctx.qty ? '✓ Ret antal på listen' : '✓ Står på listen') : '🛒 Læg på listen') : `🛒 Tilføj til listen${c.store ? ` (${esc(c.store)})` : ''}`}</button>
           ${watchBtn(o)}
         </div>
         <div class="settings-status" id="tbOneMsg"></div>
@@ -209,7 +214,10 @@
     const o = offers.find((x) => String(x.id) === String(id)); if (!o) return;
     const msg = $('#tbOneMsg');
     if (!window.Shopping) return;
-    const r = await window.Shopping.addItem(o.name, itemOpts(o));
+    const ctx = peekCtx;
+    if (ctx && onList(o) && !ctx.qty) { $('#detail').close(); return; }
+    const r = await window.Shopping.addItem(o.name, { ...itemOpts(o), ...(ctx && ctx.qty ? { qty: ctx.qty } : {}) });
+    if (ctx) { if (!r) { if (msg) { msg.textContent = 'Kunne ikke tilføje varen.'; msg.className = 'settings-status err'; } return; } $('#detail').close(); if (ctx.after) ctx.after(r, o); return; }
     if (msg) {
       if (!r) { msg.textContent = 'Kunne ikke tilføje varen.'; msg.className = 'settings-status err'; return; }
       msg.textContent = r.dup ? `${r.item.name} står allerede på listen` : `✓ Tilføjet: ${r.item.name}`;
@@ -443,7 +451,7 @@
     const d = t.dataset;
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
     if (d.tbItem !== undefined) { e.stopPropagation(); showItem(d.tbItem, d.tbStore || null); return; }
-    if (d.tbOffer) { showOffer(d.tbOffer); return; }
+    if (d.tbOffer) { showOffer(d.tbOffer, $('#detail').open ? peekCtx : null); return; }
     if (d.tbAdd) { addToList(d.tbAdd); return; }
     if (d.tbWatchone) { toggleWatch(t); return; }
     if (d.tbWedit) { editWatch(d.tbWedit); return; }
@@ -539,17 +547,18 @@
     const n = list.length;
     return `<div class="add-head tb-addhead">🏷️ På tilbud <span class="tb-addn">${n}</span></div>` + list.slice(0, limit).map(({ o, why }) => {
       const c = chainOf(o.chain_slug); const p = pct(o); const on = has(o.name);
-      return `<button type="button" class="prod offer${on ? ' has' : ''}${endsToday(o) ? ' ends' : ''}" data-offer="${esc(o.id)}">
+      // Tryk på kortet = se tilbuddet først (Rune 20. dec). 🛒 = på listen med det samme.
+      return `<div role="button" tabindex="0" class="prod offer${on ? ' has' : ''}${endsToday(o) ? ' ends' : ''}" data-offer-peek="${esc(o.id)}" aria-label="Se ${esc(o.name)}">
         <span class="tb-addimg">${o.image_url ? `<img src="${esc(o.image_url)}" alt="" loading="lazy">` : '<span class="tb-noimg">🏷️</span>'}${p ? `<span class="tb-pct">−${p}%</span>` : ''}${why === 'watch' ? '<span class="tb-addwhy">🔔</span>' : ''}</span>
         <span class="prod-name">${esc(o.name)}</span>
         <span class="prod-cat">${on ? '✓ På listen' : `${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.name)}${o.quantity_label ? ` · ${esc(o.quantity_label)}` : ''}`}</span>
-        <span class="tb-addprice"><b>${esc(kr(o.price))}</b>${saving(o) ? `<s>${esc(kr(o.normal_price))}</s>` : ''}<span class="tb-addcart" aria-hidden="true">${on ? '✓' : '🛒'}</span></span></button>`;
+        <span class="tb-addprice"><b>${esc(kr(o.price))}</b>${saving(o) ? `<s>${esc(kr(o.normal_price))}</s>` : ''}<button type="button" class="tb-addcart" data-offer="${esc(o.id)}" aria-label="${on ? `Fjern ${esc(o.name)} fra listen` : `Læg ${esc(o.name)} på listen med det samme`}">${on ? '✓' : '🛒'}</button></span></div>`;
     }).join('') + (n > limit ? `<button type="button" class="pill-btn tb-addmore" data-offers-more="1">Vis flere tilbud (${n - limit})</button>` : '');
   }
   const offerFor = (id) => { const o = offers.find((x) => String(x.id) === String(id)); return o ? { name: o.name, ...itemOpts(o) } : null; };
 
   window.Tilbud = {
-    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart, addTiles, offerFor,
+    get offers() { return offers; }, match, matches, badge, showItem, kr, refreshCart, addTiles, offerFor, peek: showOffer,
     onUpdate(fn) { subs.push(fn); },
   };
 
