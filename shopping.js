@@ -428,7 +428,16 @@
   });
   $('#addGrid').addEventListener('click', async (e) => {
     if (e.target.closest('[data-offers-more]')) { offerLimit += offerStart() * 2; renderGrid(); return; }
-    const b = e.target.closest('.prod'); if (!b) return;
+    // Tilbud: tryk på kortet = se tilbuddet før det lægges på (Rune 20. dec), 🛒 = med det samme
+    const peek = e.target.closest('[data-offer-peek]');
+    if (peek && !e.target.closest('[data-offer]')) {
+      window.Tilbud.peek(peek.dataset.offerPeek, { qty: qtyOpt(), after: (r, o) => {
+        toast(r.dup || r.updated ? addedMsg(r) : `Tilføjet: ${r.item.name}${o && window.Tilbud.offerFor(o.id) && window.Tilbud.offerFor(o.id).store ? ` (${window.Tilbud.offerFor(o.id).store})` : ''}`);
+        setQty(1); renderGrid();
+      } });
+      return;
+    }
+    const b = e.target.closest('[data-offer], .prod'); if (!b) return;
     if (b.dataset.offer) {
       const o = window.Tilbud && window.Tilbud.offerFor(b.dataset.offer); if (!o) return;
       const existing = items.find((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === o.name.toLowerCase());
@@ -462,6 +471,7 @@
     $('#kb').hidden = false;
   });
   if ($('#addInput')) $('#addInput').addEventListener('input', (e) => { query = e.target.value; renderGrid(); });
+  $('#addGrid').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-offer-peek]')) { e.preventDefault(); e.target.click(); } });
   if ($('#addInput')) $('#addInput').addEventListener('keydown', async (e) => {
     if (e.key !== 'Enter') return;
     e.preventDefault();

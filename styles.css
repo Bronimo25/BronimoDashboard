@@ -2759,6 +2759,14 @@ body { background:
 .prod.offer .tb-addprice s { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; min-width: 0; }
 .tb-addcart { margin-left: auto; flex: none; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 50%; background: var(--card); font-size: 1rem; }
 .prod.offer.has .tb-addcart { background: #dff3e6; color: var(--green); font-weight: 700; }
+/* Se tilbuddet før det lægges på (Rune 20. dec): kortet åbner detaljer, 🛒 er sin egen knap */
+div.prod.offer { cursor: pointer; user-select: none; -webkit-user-select: none; }
+div.prod.offer.has::after { display: none; } /* kortet åbner detaljer; ✓-knappen fjerner */
+.prod.offer .tb-addcart { border: none; color: inherit; width: 2.6rem; height: 2.6rem; font-size: 1.1rem; box-shadow: 0 1px 4px rgba(20,30,50,.12); cursor: pointer; }
+.prod.offer .tb-addcart:active { transform: scale(.9); }
+.tb-peek { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line, rgba(0,0,0,.08)); }
+.tb-peek b { font-size: 1.05rem; overflow-wrap: anywhere; }
+.tb-peek span:last-child { display: flex; align-items: center; gap: 5px; font-size: .9rem; color: var(--muted); }
 .tb-addn { font-weight: 600; color: var(--muted); font-size: .85rem; }
 .tb-addmore { grid-column: 1 / -1; justify-self: start; }
 .tb-addhead { color: #c2410c; }
