@@ -24,17 +24,18 @@
     $('#date').textContent = now.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
     placeClock();
   }
-  // Uret står midt på skærmen. Er der ikke plads mellem fanerne og knapperne til højre, står det i rækken i stedet.
+  // Uret står midt på skærmen. Er der ikke plads mellem datoen og knapperne til højre, står det i rækken i stedet.
   function placeClock() {
     const clock = $('#clock');
     if (!clock || !clock.closest('.topbar')) return;
     clock.classList.remove('inline');
     if (window.matchMedia('(max-width: 768px)').matches) return;
     const c = clock.getBoundingClientRect();
-    const tabs = $('#tabs').getBoundingClientRect();
-    const right = [...document.querySelectorAll('.topbar > .home-quick, .topbar > .waste, .topbar > .topbar-right')]
+    // Fanerne ligger i bunden på store skærme, så til venstre er det datoen, uret skal holde afstand til
+    const day = $('.dayhead').getBoundingClientRect();
+    const right = [...document.querySelectorAll('.topbar > .msgs, .topbar > .home-quick, .topbar > .waste, .topbar > .topbar-right')]
       .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).reduce((m, r) => Math.min(m, r.left), Infinity);
-    if (tabs.right + 16 > c.left || c.right + 16 > right) clock.classList.add('inline');
+    if (day.right + 16 > c.left || c.right + 16 > right) clock.classList.add('inline');
   }
   window.addEventListener('resize', placeClock);
   tick();
@@ -84,7 +85,7 @@
     } else render();
   }
 
-  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON, renderWhenIdle };
+  window.Dash = { placeClock, LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON, renderWhenIdle };
 
   /* ---------- Smart home (Homey Pro) ---------- */
   // Eksempeldata indtil Homey er sat op, så layoutet kan ses.
@@ -356,15 +357,27 @@
       <div><div class="stat-label">${esc(label)}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ''}</div></div>`;
     let html = '';
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
-    html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm' : '')
+    html += tile('💡', 'Lys tændt', `${lightsOn.length}`, lightsOn.length ? names(lightsOn) : 'Alt er slukket', lightsOn.length ? 'warm g-light' : '')
       .replace('</div></div>', `</div>${lightsOn.length ? '<button type="button" class="power-btn" id="allLightsOff" aria-label="Sluk alt lys" title="Sluk alt lys"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>' : lightsUndo ? '<button type="button" class="pill-btn undo-btn" id="lightsUndo">↶ Fortryd</button>' : ''}</div>`);
     const dayRep = window.Energy && window.Energy.report && window.Energy.report('day');
-    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh${dayRep ? ` · ${fmt(dayRep.kr, 2)} kr` : ''} i dag${mainMeters(devs).length || energyDay ? '' : ' (målte enheder)'}` : '');
-    if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', [outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '', src.label ? `inde: ${src.label}` : ''].filter(Boolean).join(' · '));
-    html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn' : 'ok');
-    if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '');
-    html += tile('🔋', 'Batterier', lowBat.length ? `${lowBat.length} lavt` : 'Alle OK', lowBat.length ? lowBat.map((d) => `${d.name} ${val(d, 'measure_battery') ?? ''}%`).slice(0, 3).join(', ') : '', lowBat.length ? 'warn' : 'ok');
+    html += tile('⚡', 'Strøm nu', `${fmt(power, 0)} W`, kwh != null ? `${fmt(kwh, 1)} kWh${dayRep ? ` · ${fmt(dayRep.kr, 2)} kr` : ''} i dag${mainMeters(devs).length || energyDay ? '' : ' (målte enheder)'}` : '', 'g-green');
+    if (avgIn != null || outside) html += tile('🌡️', 'Temperatur', avgIn != null ? `${fmt(avgIn)}° inde` : '–', [outside ? `${fmt(val(outside, 'measure_temperature'))}° ude` : '', src.label ? `inde: ${src.label}` : ''].filter(Boolean).join(' · '), 'g-warm');
+    html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn g-red' : 'ok');
+    if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '', motion.length ? 'g-violet' : '');
+    html += tile('🔋', 'Batterier', lowBat.length ? `${lowBat.length} lavt` : 'Alle OK', lowBat.length ? lowBat.map((d) => `${d.name} ${val(d, 'measure_battery') ?? ''}%`).slice(0, 3).join(', ') : '', lowBat.length ? 'warn g-red' : 'ok');
     $('#homeOverview').innerHTML = html;
+  }
+
+  // Farveglød i øverste venstre hjørne efter type (Runes ønske 21. dec). Slukkede ting har ingen glød.
+  function glowOf(d) {
+    if (d.available === false) return '';
+    if (val(d, 'alarm_contact') === true || val(d, 'alarm_smoke') || val(d, 'alarm_water')) return 'g-red';
+    if (val(d, 'alarm_motion') === true) return 'g-violet';
+    if (isToggle(d)) return val(d, 'onoff') === true ? (d.class === 'light' || isDimmable(d) ? 'g-light' : 'g-green') : '';
+    const t = val(d, 'measure_temperature'); const target = val(d, 'target_temperature');
+    if (target != null) return t != null && t < target ? 'g-warm' : '';
+    if (t != null) return t < 10 ? 'g-cold' : 'g-warm';
+    return val(d, 'speaker_playing') === true ? 'g-violet' : '';
   }
 
   function deviceHtml(d) {
@@ -378,6 +391,7 @@
     if (d.available === false) cls.push('offline');
     if (val(d, 'alarm_contact') === true || val(d, 'alarm_smoke') || val(d, 'alarm_water')) cls.push('alert');
     if (val(d, 'alarm_motion') === true) cls.push('motion');
+    const glow = glowOf(d); if (glow) cls.push(glow);
     const bat = val(d, 'measure_battery');
     const pick = iconMode ? `<span class="pick-mark" aria-hidden="true">${iconSel.has(d.id) ? '✓' : ''}</span>` : '';
     const batHtml = bat != null && bat <= LOW_BATTERY ? `<span class="bat-low">🪫 ${bat}%</span>` : '';
@@ -452,6 +466,7 @@
     // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
     if (window.Robot) window.Robot.update($('#robotSlot') || home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
     renderLightsQuick(devs);
+    document.dispatchEvent(new CustomEvent('dash:beskeder')); // åbne vinduer og lave batterier (beskeder.js)
 
     const status = $('#homeyStatus');
     const connected = homeyDevices && !homeyError;
@@ -1191,6 +1206,8 @@
   window.Dash.openDevice = (id) => openDevice(id);
   window.Dash.homeyCfg = () => homeyCfg;
   window.Dash.homeyDevices = () => homeyDevices;
+  window.Dash.shownDevices = () => (homeyDevices ? shownDevices() : null); // null = ikke forbundet
+  window.Dash.LOW_BATTERY = LOW_BATTERY;
   window.Dash.homeyZones = () => homeyZones;
   function openDevice(id) {
     openDevId = id;
@@ -1485,6 +1502,7 @@
       $('#nightDate').textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }));
       const t = window.HomeyState && window.HomeyState.insideTemp();
       $('#nightInfo').textContent = t != null ? `${fmt(t)}° inde` : '';
+      if (window.Beskeder) window.Beskeder.night(now); // vejr og kort (beskeder.js)
     }
   }
   // Første berøring på natteskærmen vækker kun skærmen og trykker ikke på noget bagved

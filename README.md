@@ -27,6 +27,7 @@ Ingen build: filerne i roden er siden.
 - `app.js` – ur, faner, ⚙️ og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
 - Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `protect.js` (kameraer), `assistant.js` (stemme).
 - `mobile.js` – mobilens layout (bundbjælke, I dag-kort). Gør ingenting på køkkenskærmen.
+- `beskeder.js` – beskedlinjen i toppen på store skærme, hvileskærmen om dagen og kortene på natteskærmen.
 - Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `emoji*.js`.
 - `sw.js` – offline-cache. Nye filer skal med i `ASSETS`, og `CACHE`-nummeret hæves ved ændringer (testene fanger glemte filer).
 - `mad-maal.js` er den samme fil som i madappen (`Bronimo25/mad`); ret begge steder.
