@@ -73,7 +73,18 @@
   // Info-ikon (Runes valg 8. dec): blød blå, tonet cirkel med i. Farve fra currentColor.
   const INFO_ICON = '<svg class="info-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor" fill-opacity=".16" stroke="none"/><path d="M12 11.5v5"/><circle cx="12" cy="7.8" r="1.3" fill="currentColor" stroke="none"/></svg>';
 
-  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON };
+  // Tegn en Rediger-liste om i baggrunden, men aldrig mens nogen skriver i den: så forsvandt teksten midt i et ord.
+  const idleTimers = new Map();
+  function renderWhenIdle(dlg, render) {
+    clearTimeout(idleTimers.get(dlg));
+    if (!dlg.open) return;
+    const a = document.activeElement;
+    if (a && dlg.contains(a) && a.matches('input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select')) {
+      idleTimers.set(dlg, setTimeout(() => renderWhenIdle(dlg, render), 400));
+    } else render();
+  }
+
+  window.Dash = { LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON, renderWhenIdle };
 
   /* ---------- Smart home (Homey Pro) ---------- */
   // Eksempeldata indtil Homey er sat op, så layoutet kan ses.
@@ -238,18 +249,6 @@
   function shownDevices() {
     const hidden = new Set(layout.hidden || []);
     return Object.values(devicesNow()).filter((d) => !hidden.has(d.id));
-  }
-
-  // Zoner i Homeys rækkefølge: forælder før børn, ellers alfabetisk.
-  function zoneOrder() {
-    const zs = zonesNow();
-    const out = [];
-    const walk = (parent, depth) => Object.entries(zs).filter(([, z]) => (z.parent || null) === parent)
-      .sort((a, b) => a[1].name.localeCompare(b[1].name, LOCALE))
-      .forEach(([id]) => { out.push(id); walk(id, depth + 1); });
-    walk(null, 0);
-    Object.keys(zs).forEach((id) => { if (!out.includes(id)) out.push(id); });
-    return out;
   }
 
   // Hovedmåler (fx P1/HAN-måler, som Homey markerer energy.cumulative). Findes den, bruges kun den,
@@ -1325,14 +1324,25 @@
 
   // Adresse og nøgle gemmes krypteret i Supabase Vault (kun for allowed_users),
   // så alle skærme husker forbindelsen efter login. localStorage er kun en lokal kopi.
+  // vaulted: nøglen på denne skærm har ligget i Vault. Er Vault så tom senere, er Homey glemt på en anden skærm.
+  function markVaulted() { if (!homeyCfg.vaulted) { homeyCfg.vaulted = true; Homey.save(homeyCfg); } }
+  function forgetLocal() {
+    Homey.clear();
+    Homey.resetRoute && Homey.resetRoute();
+    homeyCfg = { hidden: homeyCfg.hidden, insideTemp: homeyCfg.insideTemp };
+    homeyDevices = null;
+    homeyError = '';
+  }
   async function vaultSave(address, token, cloudId) {
-    if (!window.sb) return;
+    if (!window.sb) return false;
     // homey_set_config kræver en adresse; har man kun Homey-ID (ingen IP), gemmes en tom adresse.
     const { error } = await window.sb.rpc('homey_set_config', { p_address: token ? (address || '') : null, p_token: token });
     if (error) console.warn('Homey: kunne ikke gemme i Supabase', error.message);
     // Homey-ID gemmes for sig (kræver migrationen homey_cloud_id). Mangler den, huskes ID'et kun på denne skærm.
     const r = await window.sb.rpc('homey_set_cloud_id', { p_cloud_id: token && cloudId ? cloudId : null });
     if (r.error) console.warn('Homey: kunne ikke gemme Homey-ID i Supabase', r.error.message);
+    if (!error && token) markVaulted();
+    return !error;
   }
   async function vaultLoad() {
     const { data, error } = await window.sb.rpc('homey_get_config');
@@ -1342,6 +1352,7 @@
     const cloudOk = !cid.error;
     const cloudId = cloudOk ? (cid.data || '') : (homeyCfg.cloudId || '');
     if (row && row.token) {
+      markVaulted();
       const address = row.address || '';
       if (address !== (homeyCfg.address || '') || row.token !== homeyCfg.token || cloudId !== (homeyCfg.cloudId || '')) {
         homeyCfg = { ...homeyCfg, address, token: row.token, cloudId };
@@ -1352,23 +1363,21 @@
       }
       // Homey-ID der kun lå lokalt, flyttes op i Vault, når migrationen er kørt
       if (cloudOk && !cid.data && homeyCfg.cloudId) vaultSave(homeyCfg.address, homeyCfg.token, homeyCfg.cloudId);
+    } else if (homeyCfg.vaulted) {
+      forgetLocal(); refreshHomey();
     } else if (homeyConfigured(homeyCfg)) {
       vaultSave(homeyCfg.address, homeyCfg.token, homeyCfg.cloudId); // flyt en nøgle, der kun lå lokalt, op i Vault
     }
   }
   window.addEventListener('load', () => { if (window.Auth) window.Auth.onReady(vaultLoad); });
 
-  $('#homeyForget').addEventListener('click', () => {
-    Homey.clear();
-    vaultSave(null, null, null);
-    Homey.resetRoute && Homey.resetRoute();
-    homeyCfg = { hidden: homeyCfg.hidden, insideTemp: homeyCfg.insideTemp };
+  $('#homeyForget').addEventListener('click', async () => {
+    if (!(await vaultSave(null, null, null))) { msg('Kunne ikke glemme Homey lige nu. Prøv igen.', 'err'); return; }
+    forgetLocal();
     if ($('#homeyCloudId')) $('#homeyCloudId').value = '';
-    homeyDevices = null;
-    homeyError = '';
     $('#homeyAddress').value = '';
     $('#homeyToken').value = '';
-    msg('Homey er glemt på alle skærme.');
+    msg('Homey er glemt. De andre skærme glemmer den, næste gang de genindlæses (senest ved midnat).');
     renderPicker();
   });
 

@@ -76,7 +76,7 @@
       window.Dash.cardStatus('aarshjul', 'ok');
     }
     loaded = true; render();
-    if ($('#yearEdit').open) renderEditor();
+    softRender();
   }
   let reloadTimer = null;
   const reload = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 250); };
@@ -320,6 +320,7 @@
     setCols(c); render(); renderColors(); renderEditor();
   });
 
+  const softRender = () => window.Dash.renderWhenIdle($('#yearEdit'), renderEditor);
   function renderEditor() {
     renderColors();
     let html = '';
@@ -340,9 +341,9 @@
     html += `<button type="button" class="add-btn wide" data-act="add" ${demo ? 'disabled' : ''}>＋ Ny opgave i ${MONTHS[selMonth - 1].toLowerCase()}</button>`;
     $('#yearEditList').innerHTML = html;
   }
-  async function update(id, patch) {
+  async function update(id, patch, typed = false) {
     const t = tasks.find((x) => x.id === id); if (!t) return;
-    Object.assign(t, patch); render(); renderEditor();
+    Object.assign(t, patch); render(); if (typed) softRender(); else renderEditor();
     if (demo) return;
     const { error } = await sb().from('aarshjul_tasks').update(patch).eq('id', id);
     if (error) { $('#yearEditMsg').textContent = `Kunne ikke gemme: ${error.message}`; reload(); }
@@ -391,7 +392,7 @@
     const v = i.value.trim(); const field = i.dataset.field;
     if (!v && field === 'title') return;
     const t = tasks.find((x) => x.id === i.dataset.id);
-    if (t && (t[field] || '') !== v) update(t.id, { [field]: v || null });
+    if (t && (t[field] || '') !== v) update(t.id, { [field]: v || null }, true);
   });
   $('#wheelEdit').addEventListener('click', () => { $('#yearEditMsg').textContent = ''; renderEditor(); $('#yearEdit').showModal(); });
   $('#yearEditClose').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); $('#yearEdit').close(); });

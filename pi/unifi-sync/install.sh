@@ -23,7 +23,7 @@ case "$(uname -m)" in
 esac
 curl -fsSL "https://github.com/AlexxIT/go2rtc/releases/latest/download/go2rtc_linux_${ARCH}" -o "$APP/go2rtc.new"
 chmod +x "$APP/go2rtc.new" && mv "$APP/go2rtc.new" "$APP/go2rtc"
-[ -f "$CONF/go2rtc.yaml" ] || printf 'api:\n  listen: ":1984"\n  origin: "*"\nrtsp:\n  listen: ""\nstreams: {}\n' > "$CONF/go2rtc.yaml"
+[ -f "$CONF/go2rtc.yaml" ] || printf 'api:\n  listen: "127.0.0.1:1984"\n  origin: "*"\nrtsp:\n  listen: ""\nstreams: {}\n' > "$CONF/go2rtc.yaml"
 
 if [ ! -f "$CONF/env" ]; then
   curl -fsSL "$RAW/env.example" -o "$CONF/env"

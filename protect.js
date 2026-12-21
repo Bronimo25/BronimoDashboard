@@ -43,7 +43,7 @@
           try { sbuf.appendBuffer(queue.shift()); } catch (e) { fail(e); }
         };
         try {
-          ws = new WebSocket(`ws://${liveHost}:${PORT}/api/ws?src=${encodeURIComponent(src)}`);
+          ws = new WebSocket(`ws://${login(liveHost)}${liveHost}:${PORT}/api/ws?src=${encodeURIComponent(src)}`);
         } catch (e) { fail(e); return; }
         ws.binaryType = 'arraybuffer';
         ws.onopen = () => ws.send(JSON.stringify({ type: 'mse', value: CODECS.filter((c) => MS.isTypeSupported(`video/mp4; codecs="${c}"`)).join() }));
@@ -94,7 +94,9 @@
   const cams = () => (rows.protect && rows.protect.cameras) || [];
   const status = () => rows.status || {};
   const piHost = () => (status().go2rtc && (status().go2rtc.host || status().go2rtc.ip)) || 'bronimodashboard.local';
-  const pageLink = (id) => `http://${piHost()}:${PORT}/stream.html?src=${encodeURIComponent(id)}`;
+  // Andre enheder end køkkenskærmen skal logge ind på go2rtc. Koden kommer fra unifi_data (ældre Pi-tjeneste: ingen kode)
+  const login = (host) => { const g = status().go2rtc || {}; return g.pass && !/^(localhost|127\.)/.test(host) ? `${encodeURIComponent(g.user)}:${encodeURIComponent(g.pass)}@` : ''; };
+  const pageLink = (id) => `http://${login(piHost())}${piHost()}:${PORT}/stream.html?src=${encodeURIComponent(id)}`;
 
   function stopAll() {
     players.forEach((stop) => stop()); players.clear();

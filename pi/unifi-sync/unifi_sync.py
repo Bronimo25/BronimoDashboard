@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import logging
 import os
+import secrets
 import socket
 import ssl
 import subprocess
@@ -34,6 +35,8 @@ CONF = Path.home() / ".config" / "unifi-sync"
 GO2RTC_YAML = CONF / "go2rtc.yaml"
 INTERVAL = 60
 GO2RTC_PORT = 1984
+GO2RTC_USER = "bronimo"
+GO2RTC_PASS_FILE = CONF / "go2rtc-password"
 
 log = logging.getLogger("unifi-sync")
 
@@ -422,13 +425,33 @@ def handle_voucher_request(sb: "Supabase", u: Unifi, state: dict) -> None:
 
 
 # ---------- go2rtc ----------
+def go2rtc_password() -> str:
+    """Adgangskoden til live video fra andre enheder. Laves første gang og ligger kun på Pi'en
+    og i unifi_data (som kun familiens konti kan læse), så dashboardet selv kan bruge den."""
+    if GO2RTC_PASS_FILE.exists():
+        value = GO2RTC_PASS_FILE.read_text().strip()
+        if value:
+            return value
+    value = secrets.token_hex(12)
+    fd = os.open(GO2RTC_PASS_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(value + "\n")
+    return value
+
+
 def write_go2rtc(streams: dict) -> bool:
     """Skriv go2rtc.yaml. Genstart go2rtc kun hvis noget er ændret."""
     lines = [
         "# Laves automatisk af unifi-sync. Ret ikke i hånden.",
         "api:",
         f'  listen: ":{GO2RTC_PORT}"',
+        # dashboardet (home.bronimo.dk) er en anden adresse end Pi'en
         '  origin: "*"',
+        # Køkkenskærmen (localhost) slipper for login; alle andre på nettet skal bruge adgangskoden
+        f"  username: {json.dumps(GO2RTC_USER)}",
+        f"  password: {json.dumps(go2rtc_password())}",
+        # Kun afspilning: styringen (opsætning, nye streams, genstart, log) er lukket for alle
+        '  allow_paths: ["/", "/api", "/api/ws"]',
         "rtsp:",
         '  listen: ""',
         "log:",
@@ -441,8 +464,9 @@ def write_go2rtc(streams: dict) -> bool:
     old = GO2RTC_YAML.read_text() if GO2RTC_YAML.exists() else ""
     if text == old:
         return False
-    GO2RTC_YAML.write_text(text)
+    GO2RTC_YAML.touch(mode=0o600)
     GO2RTC_YAML.chmod(0o600)
+    GO2RTC_YAML.write_text(text)
     subprocess.run(["systemctl", "--user", "restart", "go2rtc.service"], check=False)
     log.info("go2rtc opdateret med %d streams", len(streams))
     return True
@@ -476,7 +500,8 @@ def run_once(sb: Supabase | None, u: Unifi) -> dict:
         "at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "errors": errors,
         "go2rtc": {"ok": go2rtc_ok(), "port": GO2RTC_PORT,
-                   "host": socket.gethostname().lower() + ".local", "ip": local_ip()},
+                   "host": socket.gethostname().lower() + ".local", "ip": local_ip(),
+                   **({"user": GO2RTC_USER, "pass": go2rtc_password()} if sb else {})},
     }
     if sb:
         sb.upsert([

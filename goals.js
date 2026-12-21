@@ -38,7 +38,12 @@
   const fmt = (n, d = 1) => (n == null || Number.isNaN(n) ? '–' : Number(n).toLocaleString('da-DK', { minimumFractionDigits: 0, maximumFractionDigits: d }));
   const fmtTime = (sec) => { if (sec == null) return '–'; sec = Math.round(sec); const h = Math.floor(sec / 3600); const m = Math.floor((sec % 3600) / 60); const s = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
   const parseTime = (s) => { s = String(s || '').trim(); if (!s) return null; if (/^\d+([.,]\d+)?$/.test(s)) return Math.round(parseFloat(s.replace(',', '.')) * 60); const p = s.split(':').map(Number); if (p.some(Number.isNaN)) return null; return p.reduce((a, v) => a * 60 + v, 0); };
-  const num = (s) => { const v = parseFloat(String(s ?? '').replace(',', '.')); return Number.isFinite(v) ? v : null; };
+  // "1.500" og "1.500,5" er tusindtal på dansk; "1.5" og "1,5" er halvanden
+  const num = (s) => {
+    let t = String(s ?? '').trim(); if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) t = t.replace(/\./g, '');
+    const v = parseFloat(t.replace(',', '.')); return Number.isFinite(v) ? v : null;
+  };
+  const inNum = (v) => String(Math.round(v * 100) / 100).replace('.', ','); // til felter: uden tusindtalsprik
   const val = (g, v) => (KINDS[g.kind] && KINDS[g.kind].time ? fmtTime(v) : fmt(v, KINDS[g.kind] ? KINDS[g.kind].dec : 1));
   const unit = (g) => (KINDS[g.kind] ? KINDS[g.kind].unit : '');
   const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
@@ -151,6 +156,15 @@
   const goalsOf = (pid) => goals.filter((g) => (g.person_id || null) === pid).sort((a, b) => (b.is_main - a.is_main) || a.position - b.position);
 
   /* ---------- Data ---------- */
+  // Højst 1.000 rækker pr. svar fra Supabase, så hent alle sider
+  async function choresSince(since) {
+    let all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb().from('chores_done').select('kid_id,task_id,day').gte('day', since).order('day').order('id').range(from, from + 999);
+      if (error) return { data: null, error };
+      all = all.concat(data); if (data.length < 1000) return { data: all, error: null };
+    }
+  }
   async function load() {
     const since = dstr(new Date(Date.now() - 400 * DAY));
     const [pp, gg, ww, kk, tt, dd] = await Promise.all([
@@ -159,7 +173,7 @@
       sb().rpc('goals_workout', { p_since: since }),
       sb().from('chores_kids').select('id,name,emoji,color,adult,position').order('position'),
       sb().from('chores_tasks').select('id,title,kid_id,weekdays,active'),
-      sb().from('chores_done').select('kid_id,task_id,day').gte('day', since),
+      choresSince(since),
     ]);
     const err = pp.error || gg.error;
     if (err) {
@@ -173,7 +187,7 @@
     kids = kk.data || []; ctasks = tt.data || []; cdone = dd.data || [];
     if (!person(sel)) sel = people[0] ? people[0].id : null;
     loaded = true; render();
-    if ($('#goalsEdit').open) renderEditor();
+    softRender();
   }
   let reloadTimer = null;
   const reload = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(load, 250); };
@@ -501,11 +515,11 @@
       <label>Hvem<div class="ed-chips">${people.map((q) => `<button type="button" class="chip${q.id === g.person_id ? ' active' : ''}" data-gp="${q.id}">${esc(q.name)}</button>`).join('')}<button type="button" class="chip${!g.person_id ? ' active' : ''}" data-gp="">👨‍👩‍👧‍👦 Familien</button></div></label>
       <label>Hvad vil du måle<div class="ed-chips g-kinds">${kinds.map(([key, v]) => `<button type="button" class="chip${g.kind === key ? ' active' : ''}" data-gk="${key}">${v.emoji} ${v.label}</button>`).join('')}</div></label>
       ${k.ex ? `<label>Øvelse<select class="g-sel" id="goalEx"><option value="">Vælg øvelse…</option>${exList.map((n) => `<option${n === g.exercise ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
-      ${k.dist ? `<label>Distance (km)<input type="text" inputmode="decimal" id="goalDist" value="${g.distance_km != null ? fmt(g.distance_km, 2) : '5'}"></label>` : ''}
+      ${k.dist ? `<label>Distance (km)<input type="text" inputmode="decimal" id="goalDist" value="${g.distance_km != null ? inNum(g.distance_km) : '5'}"></label>` : ''}
       ${k.agg ? `<label>Periode<div class="ed-chips">${PERIODS.map(([v, l]) => `<button type="button" class="chip${g.period === v ? ' active' : ''}" data-gper="${v}">${l}</button>`).join('')}</div></label>` : ''}
       <div class="g-form-row">
-        ${!k.agg ? `<label>Start${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalStart" value="${g.start_value != null ? (k.time ? fmtTime(g.start_value) : fmt(g.start_value, 2)) : ''}" placeholder="${cur != null ? val(g, cur) : 'ingen data'}"></label>` : ''}
-        <label>Mål${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalTarget" value="${g.target != null ? (k.time ? fmtTime(g.target) : fmt(g.target, 2)) : ''}"></label>
+        ${!k.agg ? `<label>Start${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalStart" value="${g.start_value != null ? (k.time ? fmtTime(g.start_value) : inNum(g.start_value)) : ''}" placeholder="${cur != null ? val(g, cur) : 'ingen data'}"></label>` : ''}
+        <label>Mål${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalTarget" value="${g.target != null ? (k.time ? fmtTime(g.target) : inNum(g.target)) : ''}"></label>
         ${!k.agg || g.period === 'goal' ? `<label>Startdato<input type="date" id="goalFrom" value="${esc(String(g.start_date || '').slice(0, 10))}"></label><label>Slutdato${k.agg ? '' : ' (valgfri)'}<input type="date" id="goalTo" value="${esc(String(g.deadline || '').slice(0, 10))}"></label>` : ''}
       </div>
       <p class="hint">Nu: <b>${cur != null ? `${val(g, cur)} ${unit(g)}` : 'ingen data endnu'}</b>${k.kid && p && !kidOf(p) ? ' · personen er ikke koblet til ⭐ Opgaver' : ''}${!k.kid && p && !p.user_id && g.kind !== 'sessions' ? ' · personen er ikke koblet til træningsappen' : ''}</p>
@@ -538,7 +552,15 @@
     if (b.dataset.gper) { edit.period = b.dataset.gper; if (edit.period === 'goal' && !edit.deadline) { const d = new Date(); d.setMonth(d.getMonth() + 6); edit.deadline = dstr(d); } }
     renderGoal();
   });
-  $('#goalBody').addEventListener('change', (e) => { if (e.target.id === 'goalEx' || e.target.id === 'goalDist') { readGoalForm(); renderGoal(); } });
+  $('#goalBody').addEventListener('change', (e) => { if (e.target.id === 'goalEx' || e.target.id === 'goalDist') {
+    // Vent, til næste felt har fået fokus, og giv det fokus igen bagefter, da felterne tegnes om
+    setTimeout(() => {
+      if (!$('#goalDialog').open) return;
+      const id = $('#goalBody').contains(document.activeElement) ? document.activeElement.id : '';
+      readGoalForm(); renderGoal();
+      const el = id && document.getElementById(id); if (el) el.focus();
+    }, 0);
+  } });
   $('#goalSave').addEventListener('click', async () => {
     readGoalForm();
     const g = edit; const k = KINDS[g.kind];
@@ -601,8 +623,9 @@
     $('#goalsEditMsg').textContent = '';
     renderEditor(); $('#goalsEdit').showModal();
     const { data } = await sb().rpc('goals_app_users');
-    if (data) { appUsers = data; renderEditor(); }
+    if (data) { appUsers = data; softRender(); }
   }
+  const softRender = () => window.Dash.renderWhenIdle($('#goalsEdit'), renderEditor);
   function renderEditor() {
     let html = '<h3>Personer</h3>';
     html += people.map((p, i) => `<div class="ed-row g-ed-person">
@@ -623,9 +646,9 @@
     }).join('');
     $('#goalsEditList').innerHTML = html;
   }
-  async function updatePerson(id, patch) {
+  async function updatePerson(id, patch, typed = false) {
     const p = person(id); if (!p) return;
-    Object.assign(p, patch); render(); renderEditor();
+    Object.assign(p, patch); render(); if (typed) softRender(); else renderEditor();
     const { error } = await sb().from('goals_people').update(patch).eq('id', id);
     if (error) { $('#goalsEditMsg').textContent = `Kunne ikke gemme: ${error.message}`; reload(); }
     else if ('user_id' in patch) reload(); // hent træningsdata for den nye kobling
@@ -656,7 +679,7 @@
   });
   $('#goalsEditList').addEventListener('change', (e) => {
     const i = e.target.closest('.ed-in'); const s = e.target.closest('.g-sel');
-    if (i) { const v = i.value.trim(); if (v && person(i.dataset.id) && person(i.dataset.id).name !== v) updatePerson(i.dataset.id, { name: v }); }
+    if (i) { const v = i.value.trim(); if (v && person(i.dataset.id) && person(i.dataset.id).name !== v) updatePerson(i.dataset.id, { name: v }, true); }
     if (s) updatePerson(s.dataset.id, { [s.dataset.field]: s.value || null });
   });
   $('#goalsEditClose').addEventListener('click', () => { if (document.activeElement) document.activeElement.blur(); $('#goalsEdit').close(); });

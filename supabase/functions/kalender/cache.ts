@@ -25,7 +25,8 @@ let shot: Snapshot | null = null;
 let inflight: { cfg: string; p: Promise<Snapshot> } | null = null;
 const ranges = new Map<string, { at: number; p: Promise<Snapshot> }>();
 
-export function resetCache() { shot = null; inflight = null; ranges.clear(); }
+let gen = 0; // hæves ved ændringer, så en hentning, der var i gang imens, ikke gemmer gamle data
+export function resetCache() { gen++; shot = null; inflight = null; ranges.clear(); }
 
 export function windowRange() {
   const from = new Date(); from.setUTCHours(0, 0, 0, 0); from.setUTCDate(from.getUTCDate() - BACK);
@@ -111,13 +112,15 @@ export function snapshot(cfg: string, fetcher: () => Promise<Raw>): Promise<Snap
   if (shot && shot.cfg === cfg && dirty(shot) && Date.now() - shot.at < 30 * 1000) return Promise.resolve(shot);
   if (inflight && inflight.cfg === cfg) return inflight.p;
   const prev = shot;
+  const g = gen;
   const p = fetcher().then((raw) => {
     const s = merge(cfg, raw, prev);
     // Alt fejlede, og der er intet at vise: kast fejlen, så klienten beholder sine egne data
     if (!s.events.length && s.errors.length && raw.events.length === 0 && (raw.icloudFailed || raw.failed.size)) {
       if (!prev || prev.cfg !== cfg) throw new Error(s.errors[0]);
     }
-    shot = s; return s;
+    if (g === gen) shot = s;
+    return s;
   }).finally(() => { if (inflight && inflight.p === p) inflight = null; });
   inflight = { cfg, p };
   return p;

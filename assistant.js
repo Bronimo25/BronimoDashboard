@@ -148,7 +148,14 @@
   const theCar = (d) => (d.vehicles || []).find((v) => /xpeng/i.test((v.information || {}).brand || '')) || (d.vehicles || [])[0];
 
   // Bekræftelse på skærmen. Svarer true/false; nej efter 30 sek.
+  // Beder Claude om flere ting på én gang, spørges der om én ad gangen
+  let confirmQueue = Promise.resolve();
   function confirmOnScreen(text) {
+    const answer = confirmQueue.then(() => askOnScreen(text));
+    confirmQueue = answer.catch(() => {});
+    return answer;
+  }
+  function askOnScreen(text) {
     return new Promise((resolve) => {
       const dlg = $('#asstConfirm');
       $('#asstConfirmText').textContent = text;
@@ -304,12 +311,9 @@
       const { data, error } = await sb().from('todo_items').select('*').eq('id', id).maybeSingle();
       if (error || !data) return { fejl: 'Fandt ikke opgaven.' };
       if (data.repeat) {
-        const d = data.due ? new Date(`${data.due}T12:00`) : new Date(); const n = data.repeat_every || 1;
-        if (data.repeat === 'daily') d.setDate(d.getDate() + n); else if (data.repeat === 'weekly') d.setDate(d.getDate() + 7 * n);
-        else d.setMonth(d.getMonth() + (data.repeat === 'yearly' ? 12 * n : n));
-        const next = d.toLocaleDateString('sv-SE');
-        await sb().from('todo_items').update({ due: next, done_by: (window.Auth.user || {}).displayName || null }).eq('id', id);
-        return { klaret: data.title, naeste_gang: next };
+        const next = window.Todo.nextDue(data); // samme regel som Todo-widgetten
+        const u = await sb().from('todo_items').update({ due: next, done_by: (window.Auth.user || {}).displayName || null }).eq('id', id);
+        return u.error ? { fejl: u.error.message } : { klaret: data.title, naeste_gang: next };
       }
       const r = await sb().from('todo_items').update({ done_at: new Date().toISOString(), done_by: (window.Auth.user || {}).displayName || null }).eq('id', id);
       return r.error ? { fejl: r.error.message } : { klaret: data.title };
