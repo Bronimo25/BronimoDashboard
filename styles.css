@@ -38,13 +38,13 @@
   --price-1: #2c7650; --price-2: #55701f; --price-3: #806209; --price-4: #a0531f; --price-5: #b0434c;
   /* Knapper */
   --btn-hi: linear-gradient(180deg, rgba(255,255,255,.3), rgba(255,255,255,0) 62%);
-  --btn-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 0 1px rgba(31,60,115,.10), 0 1px 2px rgba(40,60,120,.12), 0 4px 12px rgba(90,130,210,.24);
+  --btn-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 0 0 1px rgba(31,60,115,.24), 0 1px 2px rgba(40,60,120,.24), 0 2px 5px rgba(60,100,180,.20);
   --btn2: color-mix(in srgb, var(--accent-fill) 20%, var(--card));
   --btn2-text: color-mix(in srgb, var(--accent) 55%, var(--text));
   --btn2-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-fill) 48%, var(--line)), 0 1px 2px rgba(40,50,110,.06);
   /* Dybde, tre trin: fliser inde i et kort, selve kortene, og det der ligger ovenpå (popups, ark, beskeder).
      Brug altid disse i stedet for egne skygger. En ring eller stribe lægges til med komma: inset …, var(--shadow-tile) */
-  --shadow-tile: 0 1px 2px rgba(40,50,110,.09), 0 3px 8px rgba(40,50,110,.08);
+  --shadow-tile: 0 1px 2px rgba(40,50,110,.12), 0 1px 4px rgba(40,50,110,.09);
   --shadow-soft: inset 0 1px 0 rgba(255,255,255,.7), 0 1px 3px rgba(40,50,110,.09), 0 8px 20px rgba(40,50,110,.12), 0 22px 46px rgba(40,50,110,.10);
   --shadow-pop: 0 4px 12px rgba(30,40,90,.14), 0 24px 70px rgba(30,40,90,.32);
   /* --scale styrer størrelsen på det hele (sættes under ⚙️ → Størrelse) */
@@ -66,7 +66,7 @@
   --tint-blue: color-mix(in srgb, var(--accent-fill) 18%, var(--card));
   --tint-teal: color-mix(in srgb, #93d5da 20%, var(--card));
   --price-1: #98d6b1; --price-2: #bfdc93; --price-3: #f0d48a; --price-4: #f5bd93; --price-5: #f4b0b2;
-  --btn-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 2px rgba(0,0,0,.3), 0 4px 12px rgba(0,0,0,.22);
+  --btn-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 2px rgba(0,0,0,.4), 0 2px 5px rgba(0,0,0,.25);
   --btn2: color-mix(in srgb, var(--accent-fill) 13%, var(--card));
   --btn2-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-fill) 24%, var(--card)), 0 1px 2px rgba(0,0,0,.25);
   --shadow-tile: inset 0 1px 0 rgba(255,255,255,.05), 0 1px 2px rgba(0,0,0,.28), 0 3px 8px rgba(0,0,0,.2);
@@ -363,7 +363,8 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .login-msg { min-height: 1.4em; color: var(--red); }
 
 /* Indkøb */
-.chips { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; flex: none; }
+/* Luften rundt om (trukket tilbage med minus-margin) giver plads til knappernes skygge; ellers skæres den af som en firkant */
+.chips { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; flex: none; padding: 4px 6px 9px; margin: -4px -6px -9px; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { min-height: calc(36px * var(--scale)); padding: 0 16px; border-radius: 999px; background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); font-weight: 600; white-space: nowrap; }
 .chip.active { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); }
@@ -2398,7 +2399,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .card-todo { display: flex; flex-direction: column; min-height: 0; }
 .card-todo .card-head { min-height: 0; }
 .card-todo .card-head h2 { font-size: 1.2rem; white-space: nowrap; }
-.td-add { padding: 0 14px; font-size: 1.2rem; color: var(--on-accent); background: var(--accent-fill); }
+.td-add { padding: 0 14px; font-size: 1.45rem; line-height: 1; color: var(--on-accent); background: var(--btn-hi) var(--accent-fill); box-shadow: var(--btn-shadow); }
 .td-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .td-sec { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 8px 2px 2px; }
 .td-sec:first-child { margin-top: 0; }
