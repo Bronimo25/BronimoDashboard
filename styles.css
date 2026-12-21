@@ -1201,7 +1201,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .sh-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 2.2rem; }
 .sh-name { font-weight: 750; font-size: 1.2rem; white-space: nowrap; }
 .sh-info { color: var(--muted); font-size: .95rem; margin-left: auto; white-space: nowrap; }
-.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); grid-auto-rows: 3.9rem; grid-auto-flow: row dense; gap: 8px; }
+.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); grid-auto-rows: minmax(3.9rem, auto); grid-auto-flow: row dense; gap: 8px; }
 :is(#home, .sh-ghost) .device { min-height: 0; background: var(--card); border-radius: 14px; position: relative; overflow: hidden; }
 :is(#home, .sh-ghost) .device.on { background: var(--tint-amber); }
 /* Store kort: alt der kan dæmpes. Skyderen fylder sig orange efter lysstyrken. */
@@ -1260,7 +1260,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .lm .hint { margin: 0; color: var(--muted); }
 @media (max-width: 768px) {
   .sh-sec { flex-basis: 100%; padding: 8px; }
-  .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4.3rem; gap: 6px; }
+  .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(4.3rem, auto); gap: 6px; }
   :is(#home, .sh-ghost) .device.big { padding: 8px 10px; gap: 4px; }
   :is(#home, .sh-ghost) .device.big .device-icon { width: 2rem; height: 2rem; font-size: 1.2rem; }
   .dim-track { height: 1.6rem; }
@@ -2997,32 +2997,16 @@ dialog,
 .mg-list .mg-txt { white-space: normal; } .mg-list .mg-txt small { max-width: none; }
 
 /* ---------- Kalender: I dag som tidslinje ---------- */
-#calendar.cal-tl { display: flex; flex-direction: column; gap: .8rem; overflow: hidden; container-type: size; }
-/* Lav skærm: tidslinjen får hele pladsen */
-@container (max-height: 32em) { .tl-next { display: none; } }
-.tl { flex: 1; min-height: 0; display: grid; grid-template-columns: 3.4rem repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: auto; column-gap: .7rem; row-gap: .4rem; align-content: stretch; }
-.tl:has(.tl-all) { grid-template-rows: auto auto minmax(0, 1fr); } .tl:not(:has(.tl-all)) { grid-template-rows: auto minmax(0, 1fr); }
-.tl-name { font-weight: 650; font-size: 1.1rem; padding: 0 .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-all-lbl { font-size: .75rem; line-height: 1.1; color: var(--muted); text-align: right; align-self: center; }
-.tl-all { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tl-chip { width: 100%; text-align: left; padding: .3rem .7rem; border-radius: .7rem; font-weight: 600; font-size: 1rem; background: color-mix(in srgb, var(--c) 40%, var(--card)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-axis, .tl-col { position: relative; min-height: 0; }
-.tl-axis span { position: absolute; right: .2rem; transform: translateY(-50%); font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tl-axis .tl-clock { color: var(--red); font-weight: 700; background: var(--card); padding: .1rem 0 .1rem .2rem; z-index: 1; }
-.tl-col { border-radius: 1rem; background: repeating-linear-gradient(180deg, transparent 0, transparent calc(100% / var(--hours) - 1px), var(--line) calc(100% / var(--hours) - 1px), var(--line) calc(100% / var(--hours))) var(--card-2); }
-.tl-now { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--red); z-index: 2; pointer-events: none; }
-.tl-ev { position: absolute; min-height: 1.65rem; padding: 1px .35rem 2px; text-align: left; font-size: 1.05rem; line-height: 1.25; }
-.tl-ev > span { display: block; height: 100%; padding: .1rem .7rem; border-radius: .7rem; background: color-mix(in srgb, var(--c) 34%, var(--card)); box-shadow: inset .35rem 0 0 var(--c), var(--shadow-tile); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: .95rem; }
-.tl-ev b { font-weight: 650; } .tl-ev small { font-size: .9rem; color: var(--muted); }
-.tl-ev.long > span { padding-top: .35rem; } .tl-ev.long small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.tl-ev.past { opacity: .5; }
-.tl-next { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .7rem; padding-left: 4.1rem; }
-.tl-day { box-shadow: var(--shadow-tile); min-width: 0; padding: .5rem .7rem; border-radius: 1rem; background: var(--card-2); display: flex; flex-direction: column; }
-.tl-day > b { font-size: .95rem; color: var(--muted); font-weight: 650; }
-.tl-row { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; text-align: left; font-size: 1.02rem; min-width: 0; }
-.tl-row i { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex: none; }
-.tl-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-row.more { color: var(--muted); }
+/* "I dag": den almindelige kolonnevisning med én rød nu-streg tværs over. Kolonnerne deler rækker, så stregen er lige. */
+@media (min-width: 769px) {
+  #calendar.cal-today { grid-template-rows: auto minmax(0, max-content) 1.9rem minmax(0, 1fr); row-gap: 0; }
+  .cal-today .cal-col { grid-row: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; row-gap: 0; }
+  .cal-today .cal-col-head { margin-bottom: 6px; }
+  .cal-today .cal-begun { max-height: 30vh; }
+  .cal-today .event.past { opacity: .5; }
+  .cal-now { grid-column: 1 / -1; grid-row: 3; align-self: center; position: relative; height: 2px; background: var(--red); z-index: 1; pointer-events: none; }
+  .cal-now b { position: absolute; left: 0; top: 50%; transform: translateY(-50%); padding: .1rem .55rem; border-radius: 999px; background: var(--red); color: var(--card); font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+}
 
 /* ---------- Hvileskærm om dagen ---------- */
 @media (min-width: 769px) {
@@ -3096,3 +3080,48 @@ dialog,
   .night-cards small { font-size: 3.4vw; }
 }
 .rest .rs-card { box-shadow: var(--shadow-soft); }
+
+/* Hjem: strømpris og morgen-checkliste har hver sit kort (Runes ønske 21. dec) */
+.card.card-energy-home:has(#morning) { background: none; box-shadow: none; padding: 0; border: 0; }
+.card-energy-home > .energy:has(+ #morning), .card-energy-home > .morning { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow-soft); padding: calc(14px * var(--scale)) calc(16px * var(--scale)); }
+.card-energy-home > .energy:has(+ #morning) > .energy-col { background: none; padding: 0; }
+
+/* Mere luft på Smarthome og underfanerne (Runes ønske 21. dec). Kun store skærme; mobilen er uændret. */
+@media (min-width: 769px) {
+  .card-home { gap: calc(18px * var(--scale)); padding: calc(18px * var(--scale)) calc(20px * var(--scale)); }
+  .card-home .stats, .card-home .sh-top { gap: 16px; }
+  .card-home .sh-sections { gap: 20px; }
+  .card-home .sh-sec { flex-basis: calc(var(--cols) * 12.5rem + (var(--cols) - 1) * 14px + 36px); padding: 14px 18px 18px; }
+  .card-home .sh-sec.hidden-sec { flex-basis: 100%; }
+  .card-home .sh-head { margin-bottom: 12px; }
+  .card-home .sh-grid { gap: 14px; }
+  .card-home :is(.sh-pane, .ins-grid, .xp-grid) { gap: 18px; }
+}
+
+/* Smarthome: støvsugeren som smal kolonne til højre, sektionerne til venstre (Runes ønske 21. dec) */
+@media (min-width: 1100px) {
+  .grid[data-tab="smarthome"] > .card-home:not([data-sub="insight"], [data-sub="pool"], [data-sub="xpeng"], [data-sub="music"]):has(.robot-slot > .rb:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1fr) 27rem; grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 20px;
+    > * { grid-column: 1 / -1; }
+    > #home { grid-column: 1; grid-row: 3; min-height: 0; }
+    > .sh-top { grid-column: 2; grid-row: 3; min-height: 0; overflow-y: auto; scrollbar-width: none; display: block; }
+    > #homeNote { grid-row: 4; }
+    .robot-slot > .rb { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; min-width: 0; }
+    .rb-map { gap: 10px; }
+    .rb-svg { max-height: 17rem; }
+    .rb-maptools { justify-content: center; }
+    /* navnet øverst, så kortet, så valgene. Etiketten står over sine knapper, så teksten får plads */
+    .rb-side { display: contents; }
+    .rb-head { order: -2; flex-wrap: nowrap; }
+    .rb-head { gap: 6px; }
+    .rb-head .rb-title { flex: 0 0 auto; }
+    .rb-head .rb-state { flex: 0 1 auto; font-size: .88rem; padding: 3px 8px; }
+    .rb-head .rb-bat { margin-left: auto; width: 3.6rem; flex: none; }
+    .rb-room text { font-size: 36px; }
+    .rb-map { order: -1; }
+    .rb-row { flex-direction: column; align-items: stretch; gap: 4px; }
+    .rb-lbl { width: auto; }
+    .rb-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rb-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+}
