@@ -2764,6 +2764,13 @@ div.prod.offer { cursor: pointer; user-select: none; -webkit-user-select: none; 
 div.prod.offer.has::after { display: none; } /* kortet åbner detaljer; ✓-knappen fjerner */
 .prod.offer .tb-addcart { border: none; color: inherit; width: 2.6rem; height: 2.6rem; font-size: 1.1rem; box-shadow: 0 1px 4px rgba(20,30,50,.12); cursor: pointer; }
 .prod.offer .tb-addcart:active { transform: scale(.9); }
+/* Fejl 21. dec: når listen er længere end vinduet, gav gitteret tilbudskortene kun .prod's min-height (4.6rem),
+   og billede, navn og butik (overflow: hidden) krympede til 0, så kun prisen var tilbage.
+   min-height: auto = kortet er mindst så højt som indholdet, og delene må ikke krympe. */
+.prod.offer { min-height: auto; }
+.prod.offer > * { flex-shrink: 0; }
+.prod.offer .prod-name { min-height: 1.2em; }
+.prod.offer .prod-cat { min-height: 1.35em; }
 .tb-peek { display: flex; flex-direction: column; gap: 2px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line, rgba(0,0,0,.08)); }
 .tb-peek b { font-size: 1.05rem; overflow-wrap: anywhere; }
 .tb-peek span:last-child { display: flex; align-items: center; gap: 5px; font-size: .9rem; color: var(--muted); }
