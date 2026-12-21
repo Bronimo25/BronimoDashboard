@@ -3094,3 +3094,4 @@ dialog,
   .night-cards .rs-card i { width: 3vw; height: 3vw; margin-right: 2vw; }
   .night-cards small { font-size: 3.4vw; }
 }
+.rest .rs-card { box-shadow: var(--shadow-soft); }
