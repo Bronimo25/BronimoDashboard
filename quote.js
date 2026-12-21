@@ -39,7 +39,7 @@
     try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
     if (saved && saved.day === key) { if (!current || current.day !== key) show(saved); return; }
     if (!current || current.day !== key) show({ ...local(key), day: key });
-    if (busy || !window.sb || Date.now() - lastTry < 36e5) return; // højst ét forsøg i timen
+    if (busy || !window.Auth.user || Date.now() - lastTry < 36e5) return; // kun når man er logget ind, og højst ét forsøg i timen
     busy = true; lastTry = Date.now();
     try {
       const { data, error } = await window.sb.functions.invoke('citat', { method: 'GET' });
