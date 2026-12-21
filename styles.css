@@ -120,7 +120,7 @@ input { -webkit-user-select: text; user-select: text; }
 .topbar-right { display: flex; align-items: center; gap: 20px; }
 /* Stort ur og dagens citat mellem datoen og uret (Rune 21. dec) */
 .topbar > .clock .time { font-size: 5.2rem; }
-.quote { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 28px; padding: 2px 0 2px 18px; text-align: left; border-left: 3px solid var(--line); color: var(--on-bg, var(--text)); display: flex; flex-direction: column; gap: 3px; }
+.quote { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 38px; padding: 2px 0; text-align: center; align-items: center; color: var(--on-bg, var(--text)); display: flex; flex-direction: column; gap: 3px; }
 .quote[hidden] { display: none; }
 .q-text { font-family: "Fraunces", Georgia, "Times New Roman", serif; font-size: 1.35rem; font-style: italic; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .q-author { font-size: .9rem; color: var(--on-bg-muted, var(--muted)); }
@@ -1049,7 +1049,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   .topbar > .clock { position: static; transform: none; }
   .time { font-size: 2.2rem; }
   .topbar > .clock .time { font-size: 3rem; }
-  .quote { order: 2; flex: 1 1 100%; margin: 0; padding-left: 12px; }
+  .quote { order: 2; flex: 1 1 100%; margin: 0; }
   .q-text { font-size: 1.05rem; }
   .date { font-size: 1rem; }
   .topbar-right { gap: 8px; }
