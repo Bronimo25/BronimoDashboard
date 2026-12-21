@@ -107,6 +107,7 @@
   }
 
   function showItem(name, store) {
+    peekCtx = null;
     const list = match(name, store, 40);
     window.Dash.detail(`🏷️ Tilbud på ${esc(name)}`, list.length
       ? `<div class="tb-rows">${list.map(rowHtml).join('')}</div><p class="hint tb-credit">Data fra Prej (prej.dk) · hentet ${esc(fetchedLabel())}</p>`
@@ -170,6 +171,7 @@
   // Beskeden skal kunne trykkes på, også mens tilbudsvinduet er åbent: et åbent <dialog> ligger øverst
   // og dækker resten af siden, så beskeden flyttes ind i vinduet (og ud igen, når det lukkes).
   const placeToast = () => { const t = document.querySelector('.bsh-toast'), d = $('#detail'); if (t) (d && d.open ? d : document.body).appendChild(t); };
+  $('#detail').addEventListener('close', () => { if (!$('#detail').open) peekCtx = null; }); // antal og valg gælder kun, mens vinduet er åbent
   $('#detail').addEventListener('close', placeToast);
   const toast = (t, undo) => { if (!window.BronimoSheet) return; if (undo) window.BronimoSheet.saved(undo, t); else window.BronimoSheet.toast(t); placeToast(); };
   async function toggleWatch(btn) {

@@ -205,7 +205,7 @@
     cap = fromRow(data); localStorage.setItem(CAP_KEY, JSON.stringify(cap));
     // Hold prisvagtens tillægsformel i trit med Homeys (dashboardet kender den fra Homey Energi)
     const c = window.Energy && window.Energy.costs ? window.Energy.costs() : null;
-    if (c && c.expr && (c.expr !== data.cost_expr || c.area !== data.area)) window.sb.from('xpeng_cap').update({ cost_expr: c.expr, area: c.area }).eq('id', 1).then(() => {});
+    if (c && c.fromHomey && (c.expr !== data.cost_expr || c.area !== data.area)) window.sb.from('xpeng_cap').update({ cost_expr: c.expr, area: c.area }).eq('id', 1).then(() => {});
     render();
   }
   let capTimer = null;
@@ -214,7 +214,7 @@
     clearTimeout(capTimer);
     capTimer = setTimeout(async () => {
       const c = window.Energy && window.Energy.costs ? window.Energy.costs() : {};
-      const patch = { enabled: cap.enabled, limit_kr: cap.limit, override: cap.override, updated_at: new Date().toISOString(), ...(c.expr ? { cost_expr: c.expr, area: c.area } : {}) };
+      const patch = { enabled: cap.enabled, limit_kr: cap.limit, override: cap.override, updated_at: new Date().toISOString(), ...(c.fromHomey ? { cost_expr: c.expr, area: c.area } : {}) };
       const { error } = await window.sb.from('xpeng_cap').update(patch).eq('id', 1);
       if (error) { state.error = 'Kunne ikke gemme prisgrænsen'; render(); return; }
       // Kør prisvagten med det samme, så man ikke skal vente op til 5 min
@@ -224,6 +224,7 @@
   }
   if (window.sb.channel) window.sb.channel('xpeng_cap').on('postgres_changes', { event: '*', schema: 'public', table: 'xpeng_cap' }, (p) => { if (p.new && p.new.id === 1) { cap = fromRow(p.new); render(); } }).subscribe();
   if (window.Auth) window.Auth.onReady(() => loadCap());
+  window.addEventListener('energy-costs', () => { if (window.Auth && window.Auth.user) loadCap(); });
   const krf = (v) => fmt(v, 2);
   function capHtml(v) {
     const E = window.Energy;

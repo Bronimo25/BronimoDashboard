@@ -171,19 +171,19 @@
     const { data, error } = await sb().from('chores_family_goals').select('*').order('started_at', { ascending: false }).limit(1);
     if (error) { console.warn('Familiemål:', error.message); return; }
     fgoal = data && data[0] ? data[0] : null;
-    render(); if ($('#choresEdit').open) renderEditor();
+    render(); softRender();
   }
 
   async function loadBadges() {
     const { data, error } = await sb().from('chores_badges').select('*').order('position');
     if (error) { console.warn('Badges:', error.message); return; }
-    customBadges = data; render(); if ($('#choresEdit').open && editTab === 'badges') renderEditor();
+    customBadges = data; render(); if (editTab === 'badges') softRender();
   }
 
   async function loadHistory() {
     const day = todayStr(); let all = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb().from('chores_done').select('task_id,kid_id,day,stars,created_at').lt('day', day).order('day').range(from, from + 999);
+      const { data, error } = await sb().from('chores_done').select('task_id,kid_id,day,stars,created_at').lt('day', day).order('day').order('id').range(from, from + 999);
       if (error) { console.warn('Opgavehistorik:', error.message); return; }
       all = all.concat(data); if (data.length < 1000) break;
     }
@@ -211,7 +211,7 @@
     balance = Object.fromEntries(b.data.map((x) => [x.kid_id, Number(x.stars) || 0]));
     status = kids.length ? '' : 'Ingen børn endnu. Tryk på Rediger for at tilføje.';
     render();
-    if ($('#choresEdit').open) renderEditor();
+    softRender();
   }
   let reloadTimer = null;
   const reload = () => { clearTimeout(reloadTimer); reloadTimer = setTimeout(loadAll, 250); };
@@ -525,7 +525,7 @@
     mItems = i.data; mDone = d.data; if (c.data) mCfg = c.data;
     mReady = true; mStatus = '';
     renderMorning();
-    if ($('#choresEdit').open && editTab === 'morning') renderEditor();
+    if (editTab === 'morning') softRender();
   }
   let mTimer = null;
   const mReload = () => { clearTimeout(mTimer); mTimer = setTimeout(loadMorning, 250); };
@@ -676,6 +676,7 @@
   const textIn = (table, id, field, v, cls = '') => `<input type="text" class="ed-in ${cls}" data-table="${table}" data-id="${id}" data-field="${field}" value="${esc(v)}">`;
   const delBtn = (table, id, name) => `<button type="button" class="pill-btn ed-del" data-act="del" data-table="${table}" data-id="${id}" data-name="${esc(name)}">Slet</button>`;
 
+  const softRender = () => window.Dash.renderWhenIdle($('#choresEdit'), renderEditor);
   function renderEditor() {
     let snd = document.getElementById('choresSound');
     if (!snd) {
@@ -760,9 +761,9 @@
   }
 
   const listOf = (table) => ({ morning_items: mItems, morning_settings: [mCfg], chores_tasks: tasks, chores_rewards: rewards, chores_kids: kids, chores_family_goals: fgoal ? [fgoal] : [], chores_badges: customBadges })[table];
-  async function update(table, id, patch) {
+  async function update(table, id, patch, typed = false) {
     const row = listOf(table).find((x) => String(x.id) === String(id)); if (row) Object.assign(row, patch);
-    render(); renderEditor();
+    render(); if (typed) softRender(); else renderEditor();
     const { error } = await sb().from(table).update(patch).eq('id', id);
     if (error) { $('#editMsg').textContent = `Kunne ikke gemme: ${error.message}`; if (table.startsWith('morning')) mReload(); else reload(); }
   }
@@ -863,7 +864,7 @@
     const i = e.target.closest('.ed-in'); if (!i) return;
     const v = i.value.trim(); if (!v) return;
     const row = listOf(i.dataset.table).find((x) => x.id === i.dataset.id);
-    if (row && row[i.dataset.field] !== v) update(i.dataset.table, i.dataset.id, { [i.dataset.field]: v });
+    if (row && row[i.dataset.field] !== v) update(i.dataset.table, i.dataset.id, { [i.dataset.field]: v }, true);
   });
   $('#editTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-et]'); if (b) { editTab = b.dataset.et; $('#editMsg').textContent = ''; renderEditor(); } });
   // Redigér-tilstand: hold fingeren nede i ca. 1 sekund, så børn ikke ændrer noget ved et uheld

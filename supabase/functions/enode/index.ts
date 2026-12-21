@@ -177,7 +177,13 @@ async function guard() {
   const save = async (patch: Record<string, unknown>) => { await admin.from('xpeng_cap').update({ ...patch, last_tick: new Date().toISOString() }).eq('id', 1); return { ...cap, ...patch }; };
   // Laderen: Halo25 via Homey (sikker på "hjemme", da laderen står hjemme). Ellers bilen via Enode.
   let h: Halo | null = null;
-  try { h = await halo(); } catch (e) { console.warn('Homey:', (e as Error).message); }
+  let homeyDown = false;
+  try { h = await halo(); } catch (e) { homeyDown = true; console.warn('Homey:', (e as Error).message); }
+  // Svarer Homey ikke, kan Halo25 stadig være slukket af vagten. Så huskes pausen (og "uanset pris"),
+  // til Homey svarer igen og laderen kan tændes, også selv om bilen imens er forsøgt startet via Enode.
+  const hold = homeyDown && !!cap.paused_by_guard;
+  const done = { paused_by_guard: hold };
+  const reset = { paused_by_guard: hold, override: hold && !!cap.override };
   let v: Veh | undefined;
   if (!h) {
     const list = (await vehicles()) as Veh[];
@@ -185,7 +191,17 @@ async function guard() {
     if (!v) return save({ last_status: 'Fandt hverken Halo25 i Homey eller bilen i Enode' });
   }
   const act = async (start: boolean, price: number | null = null) => {
-    if (h) await haloSet(h, start);
+    if (h) {
+      await haloSet(h, start);
+      // Laderen var allerede tændt: så blev pausen lavet via Enode, mens Homey var nede, og bilen skal også startes dér
+      if (start && h.on && cap.paused_by_guard && !h.charging) {
+        try {
+          const list = (await vehicles()) as Veh[];
+          const car = list.find((x) => /xpeng/i.test((x.information && x.information.brand) || '')) || list[0];
+          if (car) await api(`/vehicles/${encodeURIComponent(car.id)}/charging`, { method: 'POST', body: JSON.stringify({ action: 'START' }) });
+        } catch (e) { console.warn('Enode:', (e as Error).message); }
+      }
+    }
     else await api(`/vehicles/${encodeURIComponent(v!.id)}/charging`, { method: 'POST', body: JSON.stringify({ action: start ? 'START' : 'STOP' }) });
     cache = null;
     await admin.from('xpeng_guard_log').insert({ action: start ? 'START' : 'STOP', price, limit_kr: cap.limit_kr });
@@ -195,13 +211,13 @@ async function guard() {
   const src = h ? 'Halo25' : 'Enode';
   // Slået fra: har vagten selv sat opladningen på pause, startes den igen
   if (!cap.enabled) {
-    if (cap.paused_by_guard) return save({ ...(await act(true)), paused_by_guard: false, override: false, last_status: 'Prisgrænsen er slået fra, laderen er tændt igen' });
-    return save({ paused_by_guard: false, override: false, last_status: 'Slået fra' });
+    if (cap.paused_by_guard) return save({ ...(await act(true)), ...reset, last_status: 'Prisgrænsen er slået fra, laderen er tændt igen' });
+    return save({ ...reset, last_status: 'Slået fra' });
   }
   if (!cs.isPluggedIn) {
     // Stikket er taget ud: tænd laderen igen, så den er klar næste gang
-    if (cap.paused_by_guard && h) return save({ ...(await act(true)), paused_by_guard: false, override: false, last_status: 'Bilen er ikke sat i (laderen er tændt igen)' });
-    return save({ paused_by_guard: false, override: false, last_status: `Bilen er ikke sat i (${src})` });
+    if (cap.paused_by_guard && h) return save({ ...(await act(true)), ...reset, last_status: 'Bilen er ikke sat i (laderen er tændt igen)' });
+    return save({ ...reset, last_status: `Bilen er ikke sat i (${src})` });
   }
   if (!h) {
     // Kun Enode: kun derhjemme, ladestedet "Hjem" inden for 300 m
@@ -219,8 +235,8 @@ async function guard() {
   const recent = cap.last_action_at && Date.now() - new Date(cap.last_action_at).getTime() < 10 * 60000;
   const smartOn = !h && !!(v!.smartChargingPolicy && v!.smartChargingPolicy.isEnabled);
   if (cap.override) {
-    if (cap.paused_by_guard) return save({ ...(await act(true, price)), paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris' });
-    return save({ paused_by_guard: false, last_price: price, last_status: 'Lader uanset pris, til stikket tages ud' });
+    if (cap.paused_by_guard) return save({ ...(await act(true, price)), ...done, last_price: price, last_status: 'Lader uanset pris' });
+    return save({ ...done, last_price: price, last_status: 'Lader uanset pris, til stikket tages ud' });
   }
   if (over) {
     if (cs.isCharging && !(recent && cap.last_action === 'STOP')) return save({ ...(await act(false, price)), paused_by_guard: true, last_price: price, last_status: `Over grænsen: opladningen er stoppet (${src})` });
@@ -228,10 +244,10 @@ async function guard() {
   }
   // Under grænsen: start igen, hvis det var os der stoppede (med smart opladning bestemmer Enode selv, hvornår der lades)
   if (cap.paused_by_guard && !cs.isCharging) {
-    if (smartOn) return save({ paused_by_guard: false, last_price: price, last_status: 'Under grænsen: smart opladning bestemmer' });
-    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(true, price)), paused_by_guard: false, last_price: price, last_status: `Under grænsen: opladningen er startet igen (${src})` });
+    if (smartOn) return save({ ...done, last_price: price, last_status: 'Under grænsen: smart opladning bestemmer' });
+    if (!(recent && cap.last_action === 'START')) return save({ ...(await act(true, price)), ...done, last_price: price, last_status: `Under grænsen: opladningen er startet igen (${src})` });
   }
-  return save({ last_price: price, last_status: cs.isCharging ? `Under grænsen: lader (${src})` : `Under grænsen (${src})` });
+  return save({ ...(cs.isCharging ? done : {}), last_price: price, last_status: cs.isCharging ? `Under grænsen: lader (${src})` : `Under grænsen (${src})` });
 }
 
 const okId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9-]{6,64}$/.test(s);

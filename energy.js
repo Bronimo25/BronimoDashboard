@@ -9,6 +9,7 @@
   let cfg = { res: 'quarter' }; // kun visning (kvarter/time); pris og tillæg styres i Homey
   try { cfg.res = JSON.parse(localStorage.getItem(CFG_KEY) || '{}').res || 'quarter'; } catch { /* ignorer */ }
   // Homeys tillægsformel, fx "{{([[price]]*1.25)+0.01+0.17}}", og prisområde. Huskes til når Homey ikke svarer.
+  let costsFromHomey = false; // først sand, når formel og område er læst fra Homey på denne enhed
   const COST_KEY = 'bronimo.homey.priceCosts';
   let costs = { expr: '{{([[price]]*1.25)+0.01+0.17}}', area: 'DK1' };
   try { costs = { ...costs, ...JSON.parse(localStorage.getItem(COST_KEY) || '{}') }; } catch { /* ignorer */ }
@@ -58,9 +59,10 @@
   async function fromHomey(today) {
     if (!homeyReady()) throw new Error('Homey er ikke forbundet');
     const c = homeyCfg();
+    let gotExpr = false;
     try {
       const uc = await window.Homey.getEnergy(c, 'price/electricity/dynamic/user-costs');
-      if (uc && uc.mathExpression && compileCosts(uc.mathExpression)) costs.expr = uc.mathExpression;
+      if (uc && uc.mathExpression && compileCosts(uc.mathExpression)) { costs.expr = uc.mathExpression; gotExpr = true; }
     } catch { /* behold sidst kendte formel */ }
     const day = (d) => window.Homey.getEnergy(c, `price/electricity/dynamic?date=${ymd(d)}`).catch(() => null);
     const days = [await day(today), await day(addDays(today, 1))].filter((d) => d && d.pricesPerInterval && d.pricesPerInterval.length);
@@ -69,6 +71,7 @@
     if (zone) costs.area = zone[0];
     costFn = compileCosts(costs.expr) || costFn;
     localStorage.setItem(COST_KEY, JSON.stringify(costs));
+    if (gotExpr && zone && !costsFromHomey) { costsFromHomey = true; window.dispatchEvent(new Event('energy-costs')); }
     return toPoints(days.flatMap((d) => d.pricesPerInterval.map((p) => [p.periodStart, Number(p.value) * 1000])));
   }
 
@@ -639,7 +642,7 @@
   // Prisen for kvarteret/timen der dækker t (kr/kWh), ud fra de indlæste priser
   const priceNow = (t = new Date()) => { const p = (raw || []).find((x) => x.t <= t && t < endOf(x)); return p ? priceOf(p.dkk) : null; };
 
-  window.Energy = { dayPrices: async (d) => { const h = await spotHours(d).catch(() => null); return h ? h.map((v) => (v == null ? null : costFn(v))) : null; }, costs: () => ({ ...costs }), upcomingHtml, upcoming, priceNow, recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
+  window.Energy = { dayPrices: async (d) => { const h = await spotHours(d).catch(() => null); return h ? h.map((v) => (v == null ? null : costFn(v))) : null; }, costs: () => ({ ...costs, fromHomey: costsFromHomey }), upcomingHtml, upcoming, priceNow, recordPower, setDayReport, render, loadPrices, loadReport, refreshReports, report, deviceUse, extraWatts, priceAt };
   // Tryk på prisgrafen: alle priser i en tabel
   // Popup: én dag ad gangen (I dag / I morgen) med graf, nøgletal og et overskueligt gitter med dagens 24 timer.
   let detailDay = 0;

@@ -35,6 +35,7 @@
     if (n <= today0()) n = addRepeat(today0(), it.repeat, it.repeat_every || 1);
     return iso(n);
   }
+  window.Todo = { nextDue }; // bruges også af stemmeassistenten
   function dueTxt(due) {
     const diff = Math.round((fromIso(due) - today0()) / 86400000); const d = fromIso(due);
     const text = diff === 0 ? 'i dag' : diff === 1 ? 'i morgen' : diff === -1 ? 'i går' : diff < 0 ? `${-diff} dage` : diff < 7 ? DAYS[d.getDay()] : `${d.getDate()}/${d.getMonth() + 1}`;

@@ -70,4 +70,7 @@ bruger Hotspot-portalen med voucher-login (UniFi Network → Hotspot / Insights 
 - **"go2rtc kører ikke"** på fanen: `unifi-sync status` og `unifi-sync log`.
 - **Sort billede på køkkenskærmen**: åbn `http://localhost:1984` i Chromium på Pi'en. Virker videoen dér,
   er det Chromium-politikken: tjek at filen findes og genstart Pi'en.
-- go2rtc lytter på port 1984 på hjemmenettet uden adgangskode. Den kan kun vise kameraerne, ikke styre noget.
+- go2rtc lytter på port 1984 på hjemmenettet. Køkkenskærmen (localhost) skal ikke logge ind; alle andre enheder
+  skal bruge brugeren `bronimo` og adgangskoden i `~/.config/unifi-sync/go2rtc-password`. `unifi-sync` laver
+  koden første gang og lægger den i `unifi_data`, så dashboardet selv bruger den. Ny kode: slet filen og kør
+  `unifi-sync restart`. Kun afspilning er åben; go2rtc's opsætning kan ikke ses eller ændres over nettet.

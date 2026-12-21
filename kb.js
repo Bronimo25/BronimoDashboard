@@ -65,6 +65,9 @@
     if (!(t instanceof HTMLInputElement) || !TYPES.has(t.type) || t.dataset.nokb !== undefined || native()) return;
     const host = t.closest('dialog') || t.closest('.login-card') || document.body;
     if (el.parentElement !== host) host.appendChild(el);
+    // Værdien er sat fra kode, så browseren sender selv ingen change, når man går direkte til næste felt
+    const prev = target;
+    if (prev && prev !== t) prev.dispatchEvent(new Event('change', { bubbles: true }));
     target = t;
     el.hidden = false;
     setTimeout(() => t.scrollIntoView({ block: 'nearest' }), 0);

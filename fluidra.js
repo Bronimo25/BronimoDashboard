@@ -146,13 +146,6 @@
   let rules = null; // null = ikke hentet
   const hhmm = (t) => String(t || '').slice(0, 5);
   const toMin = (t) => { const [a, b] = hhmm(t).split(':').map(Number); return a * 60 + b; };
-  function daysTxt(days) {
-    const d = [...days].sort();
-    if (d.length === 7) return 'Hver dag';
-    if (d.join() === '1,2,3,4,5') return 'Hverdage';
-    if (d.join() === '6,7') return 'Weekend';
-    return d.map((x) => DAY_NAMES[x - 1].slice(0, 3)).join(', ');
-  }
   // Næste skifte inden for en uge
   function nextEvent() {
     const on = (rules || []).filter((r) => r.enabled && r.days && r.days.length);
@@ -222,19 +215,26 @@
     render();
   }
 
+  // Én kommando ad gangen til pumpen. Det nyeste ønske af hver slags venter i kø, så intet tryk går tabt.
+  const queued = new Map();
   async function set(what, value) {
-    const d = hp(); if (!d || busy) return;
-    busy = true;
+    const d = hp(); if (!d || value == null) return;
     // Vis ændringen med det samme; pumpen bekræfter den ved næste hentning
     if (what === 'on') d.heatpump.desiredOn = !!value;
     if (what === 'preset') d.heatpump.desiredPresetValue = value;
     if (what === 'target') d.heatpump.desiredTarget = value;
     render();
+    if (busy) { queued.set(what, value); return; }
+    busy = true;
     try {
       await call({ body: { action: 'set', device: d.id, what, value } });
       state.error = '';
     } catch (e) { state.error = e.message; }
-    busy = false; pendingTarget = null; render();
+    busy = false;
+    if (what === 'target' && pendingTarget === value) pendingTarget = null; // et nyere tryk bliver stående
+    render();
+    const [next] = queued;
+    if (next) { queued.delete(next[0]); set(next[0], next[1]); return; }
     [4000, 15000, 45000].forEach((ms) => setTimeout(() => load(true), ms));
   }
 

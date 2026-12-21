@@ -75,14 +75,17 @@ export async function createEvent(dav: CalDav, cal: DavCalendar, e: NewEvent) {
   return { uid };
 }
 
-// Ret: læser den eksisterende aftale og skriver en ny version med samme UID (titel/tid/sted).
+const shiftDay = (s: string, n: number) => { const d = new Date(`${s}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+// Ret: ændrer kun titel/tid/sted i den eksisterende aftale. Noter, alarmer, deltagere, link m.m. bliver stående.
 export async function updateEvent(ICAL: any, dav: CalDav, cal: DavCalendar, uid: string, patch: Partial<NewEvent>) {
   const found = await dav.find(cal, uid);
   if (!found) throw new Error('Fandt ikke aftalen');
   const root = new ICAL.Component(ICAL.parse(found.ics));
   const evs = root.getAllSubcomponents('vevent');
   if (evs.length !== 1 || evs[0].getFirstPropertyValue('rrule') || evs[0].getFirstPropertyValue('recurrence-id')) throw new Error('Gentagne aftaler kan ikke rettes herfra');
-  const ev = new ICAL.Event(evs[0]);
+  const ve = evs[0];
+  const ev = new ICAL.Event(ve);
   const cur: NewEvent = {
     title: ev.summary || '', allDay: ev.startDate.isDate, location: ev.location || undefined,
     start: '', end: '',
@@ -95,13 +98,32 @@ export async function updateEvent(ICAL: any, dav: CalDav, cal: DavCalendar, uid:
   else { cur.start = toLocal(ev.startDate); cur.end = toLocal(ev.endDate || ev.startDate); }
   const next: NewEvent = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined && v !== null && v !== '')) } as NewEvent;
   // Flyttes starttiden uden ny sluttid, så bevar varigheden
-  if (patch.start && !patch.end && !next.allDay && cur.start && cur.end) {
+  if (patch.start && !patch.end && !next.allDay && !cur.allDay && cur.start && cur.end) {
     const dur = fromLocal(cur.end).getTime() - fromLocal(cur.start).getTime();
     next.end = new Date(fromLocal(next.start).getTime() + dur).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16).replace(' ', 'T');
   }
+  if (patch.start && !patch.end && next.allDay && cur.allDay && cur.start && cur.end) {
+    const days = Math.round((Date.parse(cur.end) - Date.parse(cur.start)) / 86400000);
+    if (DATE.test(next.start)) next.end = shiftDay(next.start, days);
+  }
   if (patch.allDay !== undefined && patch.allDay !== cur.allDay && !patch.end) next.end = undefined;
   const err = validate(next); if (err) throw new Error(err);
-  await dav.put(found.href, buildIcs(uid, next), found.etag || undefined);
+  if (next.title !== cur.title) ve.updatePropertyWithValue('summary', next.title.trim());
+  if (next.location && next.location !== cur.location) {
+    ve.updatePropertyWithValue('location', next.location);
+    ve.removeAllProperties('x-apple-structured-location'); // Apples kortpunkt hører til det gamle sted
+  }
+  if (next.start !== cur.start || next.end !== cur.end || !!next.allDay !== !!cur.allDay) {
+    // Tiderne tages fra buildIcs, så nye og rettede aftaler skrives ens
+    const fresh = new ICAL.Component(ICAL.parse(buildIcs(uid, next))).getFirstSubcomponent('vevent');
+    for (const p of ['dtstart', 'dtend', 'duration']) ve.removeAllProperties(p);
+    for (const p of ['dtstart', 'dtend']) ve.addProperty(ICAL.Property.fromString(fresh.getFirstProperty(p).toICALString()));
+  }
+  const now = ICAL.Time.fromJSDate(new Date(), true);
+  ve.updatePropertyWithValue('dtstamp', now);
+  ve.updatePropertyWithValue('last-modified', now);
+  ve.updatePropertyWithValue('sequence', (Number(ve.getFirstPropertyValue('sequence')) || 0) + 1);
+  await dav.put(found.href, root.toString(), found.etag || undefined);
   return { uid };
 }
 
