@@ -10,7 +10,9 @@
   // Skjul begivenheder, hvis sluttidspunkt er passeret (heldagsbegivenheder vises altid). Standard: til.
   let hidePast = localStorage.getItem(PAST_KEY) !== '0';
   const VIEW_DAYS = { today: 1, three: 3, week: 7 };
-  const defaultView = () => (VIEW_DAYS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : 'week');
+  const small = () => window.matchMedia('(max-width: 768px)').matches;
+  // Uden et valg under ⚙️: tidslinjen "I dag" på store skærme, ugen som liste på mobil
+  const defaultView = () => (VIEW_DAYS[localStorage.getItem(VIEW_KEY)] ? localStorage.getItem(VIEW_KEY) : small() ? 'week' : 'today');
   let view = defaultView();
   let events = [];
   let calendars = [];
@@ -50,15 +52,17 @@
     const cols = calendars.filter((c) => !special(c.name) && !hidden.has(c.name));
     if (status || !cols.length) {
       $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Tryk på ⚙️.')}</div>`;
-      $('#calendar').classList.remove('cal-cols');
+      $('#calendar').classList.remove('cal-cols', 'cal-tl');
       renderMeals(today);
       renderWaste(today);
       document.dispatchEvent(new CustomEvent('dash:update'));
       return;
     }
-    $('#calendar').classList.add('cal-cols');
+    const timeline = view === 'today' && !small();
+    $('#calendar').classList.toggle('cal-cols', !timeline);
+    $('#calendar').classList.toggle('cal-tl', timeline);
     $('#calendar').style.setProperty('--cols', cols.length);
-    $('#calendar').innerHTML = cols.map((cal) => {
+    $('#calendar').innerHTML = timeline ? timelineHtml(cols, today) : cols.map((cal) => {
       let body = '';
       for (let i = 0; i < days; i++) {
         const d = addDays(today, i);
@@ -82,6 +86,79 @@
     renderMeals(today);
     renderWaste(today);
     document.dispatchEvent(new CustomEvent('dash:update')); // mobilens I dag-kort (mobile.js)
+  }
+
+  /* ---------- I dag som tidslinje (kun store skærme): én kolonne pr. kalender, rød streg ved nu ---------- */
+  const MIN_BLOCK = 60; // minutter: så meget plads får en kort aftale mindst
+  const clock = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  // Placerer en dags aftaler: { from, to } er de viste timer (mindst 7-22), og hver aftale får minutter fra midnat
+  // samt en bane, så aftaler på samme tid i samme kalender står ved siden af hinanden.
+  function layoutDay(lists, day, now) {
+    const next = addDays(day, 1);
+    // Klokkeslæt i stedet for forløbne minutter, så dage med sommertidsskift også passer
+    const mins = (d) => (d <= day ? 0 : d >= next ? 1440 : d.getHours() * 60 + d.getMinutes());
+    const cols = lists.map((list) => {
+      const out = list.map((e) => { const s = Math.min(mins(e.s), 1440 - MIN_BLOCK); return { e, s, end: Math.max(mins(e.e), s + MIN_BLOCK) }; }).sort((a, b) => a.s - b.s || b.end - a.end);
+      let group = []; let until = -1;
+      const close = () => { const n = Math.max(0, ...group.map((x) => x.lane + 1)); group.forEach((x) => { x.lanes = n; }); group = []; };
+      out.forEach((x) => {
+        if (x.s >= until) close();
+        const taken = new Set(group.filter((g) => g.end > x.s).map((g) => g.lane));
+        x.lane = 0; while (taken.has(x.lane)) x.lane += 1;
+        group.push(x); until = Math.max(until, x.end);
+      });
+      close();
+      return out;
+    });
+    const all = cols.flat(); const n = mins(now);
+    return {
+      cols,
+      from: Math.floor(Math.min(7 * 60, n, ...all.map((x) => x.s)) / 60),
+      to: Math.ceil(Math.max(22 * 60, n, ...all.map((x) => x.end)) / 60),
+    };
+  }
+  const dayEvents = (d, cal) => events.filter((ev) => ev.calendar === cal.name && (ev.allDay
+    ? ev.s <= d && (ev.e > d || sameDay(ev.s, d))
+    : ev.s < addDays(d, 1) && (ev.e > d || sameDay(ev.s, d))));
+  const evAttr = (e) => `data-ev="${events.indexOf(e)}" style="--c:${esc(colorOf(e.calendar))}`;
+  let tlRange = null; // { from, to } for den tegnede tidslinje
+  const nowPct = (now) => ((now.getHours() * 60 + now.getMinutes()) / 60 - tlRange.from) / (tlRange.to - tlRange.from) * 100;
+  function timelineHtml(cols, today) {
+    const now = new Date();
+    const lists = cols.map((c) => dayEvents(today, c));
+    const lay = layoutDay(lists.map((l) => l.filter((e) => !e.allDay)), today, now);
+    tlRange = { from: lay.from, to: lay.to };
+    const span = (lay.to - lay.from) * 60;
+    const pct = (m) => (m / span * 100).toFixed(3);
+    const hours = []; for (let h = lay.from + 1; h < lay.to; h++) if (h % 2 === 0 && Math.abs(h * 60 - now.getHours() * 60 - now.getMinutes()) >= 45) hours.push(h);
+    const top = nowPct(now).toFixed(3);
+    const block = (x) => {
+      const time = `${sameDay(x.e.s, today) ? clock(x.e.s) : '…'}–${sameDay(x.e.e, today) ? clock(x.e.e) : '…'}`;
+      const long = x.end - x.s >= 80;
+      return `<button type="button" class="tl-ev${long ? ' long' : ''}${isOver(x.e, now) ? ' past' : ''}" ${evAttr(x.e)};top:${pct(x.s - lay.from * 60)}%;height:${pct(x.end - x.s)}%;left:${(x.lane / x.lanes * 100).toFixed(2)}%;width:${(100 / x.lanes).toFixed(2)}%">
+        <span><b>${esc(x.e.title)}</b> <small>${esc(time)}${long && x.e.location ? ` · ${esc(x.e.location)}` : ''}</small></span></button>`;
+    };
+    const allDay = lists.map((l) => l.filter((e) => e.allDay));
+    // De næste dage med aftaler, så man ikke mister overblikket over ugen
+    const coming = [];
+    for (let i = 1; i < DAYS && coming.length < 4; i++) {
+      const d = addDays(today, i);
+      const list = cols.flatMap((c) => dayEvents(d, c)).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s));
+      if (list.length) coming.push({ name: i === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long' })), list, d });
+    }
+    return `<div class="tl" style="--hours:${lay.to - lay.from}">
+      <span></span>${cols.map((c) => `<div class="tl-name"><span class="cal-dot" style="background:${esc(colorOf(c.name))}"></span>${esc(c.name)}</div>`).join('')}
+      ${allDay.some((l) => l.length) ? `<span class="tl-all-lbl">Hele dagen</span>${allDay.map((l) => `<div class="tl-all">${l.map((e) => `<button type="button" class="tl-chip" ${evAttr(e)}">${esc(e.title)}</button>`).join('')}</div>`).join('')}` : ''}
+      <div class="tl-axis">${hours.map((h) => `<span style="top:${pct((h - lay.from) * 60)}%">${h}</span>`).join('')}<span class="tl-clock" style="top:${top}%">${esc(clock(now))}</span></div>
+      ${lay.cols.map((l) => `<div class="tl-col"><i class="tl-now" style="top:${top}%"></i>${l.map(block).join('')}</div>`).join('')}</div>
+      ${coming.length ? `<div class="tl-next">${coming.map(({ name, list, d }) => `<div class="tl-day"><b>${esc(name)}</b>${list.slice(0, 3).map((e) => `<button type="button" class="tl-row" ${evAttr(e)}"><i></i><span>${!e.allDay && sameDay(e.s, d) ? `${esc(clock(e.s))} ` : ''}${esc(e.title)}</span></button>`).join('')}${list.length > 3 ? `<button type="button" class="tl-row more" data-more="calendar">+${list.length - 3} mere</button>` : ''}</div>`).join('')}</div>` : ''}`;
+  }
+  // Flytter kun stregen, så kortet ikke tegnes om hvert minut
+  function moveNow() {
+    const el = $('#calendar'); if (!el.classList.contains('cal-tl') || !tlRange) return;
+    const now = new Date(); const top = `${nowPct(now).toFixed(3)}%`;
+    el.querySelectorAll('.tl-now').forEach((n) => { n.style.top = top; });
+    const c = el.querySelector('.tl-clock'); if (c) { c.style.top = top; c.textContent = clock(now); }
   }
 
   // Affald: næste tømning (og den efter) fra tømningskalenderen.
@@ -201,6 +278,7 @@
   }
 
   // Madplan: én heldagsbegivenhed pr. dag i kalenderen "Madplan"; titlen er dagens ret.
+  let mealsHtml = '';
   function renderMeals(today) {
     const hasMealCal = calendars.some((c) => c.name.trim().toLowerCase() === MEAL_CAL);
     let html = '';
@@ -212,13 +290,35 @@
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const info = dish && window.Mad ? window.Mad.info(key) : null;
       const m = info && info.name.trim().toLowerCase() === dish.trim().toLowerCase() ? info : null;
-      html += `<div class="meal${i === 0 ? ' today' : ''}" data-more="meals">
-        <div class="meal-day">${esc(day)} <span>${esc(d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))}${m && m.kcal ? ` · ${esc(Number(m.kcal).toLocaleString(LOCALE))} kcal` : ''}</span></div>
-        <div class="meal-dish${dish ? '' : ' empty'}">${m ? `${esc(m.emoji)} ` : ''}${esc(dish || 'Ikke planlagt')}</div></div>`;
+      const kcal = m && m.kcal ? ` · ${esc(Number(m.kcal).toLocaleString(LOCALE))} kcal` : '';
+      const cook = i === 0 && m ? cookInfo(m.minutes) : null;
+      html += `<div class="meal${i === 0 ? ' today' : ''}" data-more="meals">${m && m.emoji ? `<span class="meal-emo">${esc(m.emoji)}</span>` : ''}
+        <div class="meal-txt"><div class="meal-day">${i === 0 ? `I aften <span>${kcal}</span>` : `${esc(day)} <span>${esc(d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))}</span>`}</div>
+        <div class="meal-dish${dish ? '' : ' empty'}">${esc(dish || 'Ikke planlagt')}</div></div>
+        ${cook ? `<div class="meal-cook"><b>${esc(cook.main)}</b><span>${esc(cook.sub)}</span></div>` : ''}</div>`;
     }
-    $('#meals').innerHTML = html;
+    if (html !== mealsHtml) { mealsHtml = html; $('#meals').innerHTML = html; }
     $('#mealNote').textContent = calendars.length && !hasMealCal ? 'Fandt ingen kalender ved navn "Madplan"' : 'Fra kalenderen "Madplan"';
   }
+
+  // "Start kl. 17.10" ud fra opskriftens tid og spisetiden (⚙️ → Aftensmad). Efter spisetid vises intet.
+  const DINNER_KEY = 'bronimo.dinner';
+  const dinnerMins = () => { const v = Number(localStorage.getItem(DINNER_KEY)); return v >= 12 * 60 && v <= 22 * 60 ? v : 18 * 60; };
+  const minsText = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}.${String(m % 60).padStart(2, '0')}`;
+  function cookInfo(minutes, now = new Date()) {
+    const n = now.getHours() * 60 + now.getMinutes(); const eat = dinnerMins(); const len = Number(minutes) || 0;
+    if (n >= eat) return null;
+    const at = `kl. ${minsText(eat)}`;
+    if (!len) return { main: `Spises ${at}`, sub: '' };
+    const start = Math.floor((eat - len) / 5) * 5;
+    return n < start ? { main: `Start kl. ${minsText(start)}`, sub: `${len} min · spises ${at}` } : { main: `Spises ${at}`, sub: `${len} min i køkkenet` };
+  }
+  function renderDinner() { const el = $('#dinnerVal'); if (el) el.textContent = minsText(dinnerMins()); }
+  [['#dinnerMinus', -15], ['#dinnerPlus', 15]].forEach(([id, step]) => {
+    const b = $(id); if (!b) return; // ældre index.html i cachen
+    b.addEventListener('click', () => { localStorage.setItem(DINNER_KEY, Math.min(22 * 60, Math.max(12 * 60, dinnerMins() + step))); renderDinner(); window.Calendar.rerender(); });
+  });
+  renderDinner();
 
   /* ---------- Detaljer (popup) ---------- */
   const { detail } = window.Dash;
@@ -379,7 +479,7 @@
       if ($('#detail').open && e.target.closest('#detail')) wasteDetail();
       return;
     }
-    const ev = e.target.closest('.event[data-ev]');
+    const ev = e.target.closest('[data-ev]');
     if (ev && events[Number(ev.dataset.ev)]) { eventDetail(events[Number(ev.dataset.ev)]); return; }
     if (e.target.closest('[data-more="calendar"]')) agendaDetail();
     else if (e.target.closest('[data-more="meals"], .card-meals .card-head')) mealsDetail();
@@ -419,6 +519,15 @@
       }
       return out.slice(0, max);
     },
+    // Næste aftale med klokkeslæt i dag eller i morgen: { e, idx, day, color, mins } (minutter til den starter)
+    next() {
+      const now = new Date(); const today = new Date(now); today.setHours(0, 0, 0, 0); const end = addDays(today, 2);
+      const e = events.filter((x) => !x.allDay && !isMeal(x) && !isWaste(x) && !hidden.has(x.calendar) && x.s > now && x.s < end).sort((a, b) => a.s - b.s)[0];
+      return e ? { e, idx: events.indexOf(e), day: sameDay(e.s, now) ? 0 : 1, color: colorOf(e.calendar), mins: Math.ceil((e.s - now) / 60000) } : null;
+    },
+    layoutDay, cook: cookInfo,
+    waste: () => { const a = wasteAlert(); return a && !a.done ? { ...a, text: typesText(a.types) } : null; },
+    showWaste: () => wasteDetail(),
     count: () => { const t = new Date(); t.setHours(0, 0, 0, 0); return eventsOn(t).length; },
     meal(offset = 0) { const t = addDays(new Date(new Date().setHours(0, 0, 0, 0)), offset); return eventsOn(t, true).map((e) => e.title).join(', '); },
     open(i) { if (events[i]) eventDetail(events[i]); },
@@ -637,6 +746,7 @@
     markDefault(); setView(b.dataset.view);
   });
   markDefault(); setView(view);
+  window.matchMedia('(max-width: 768px)').addEventListener('change', () => { markDefault(); setView(defaultView()); });
 
   // Til/fra under ⚙️ (index.html kan være en ældre cachet version uden feltet).
   const pastBox = $('#calHidePast');
@@ -650,11 +760,11 @@
   }
 
   // Tegn kalenderen igen, når en begivenhed slutter eller dagen skifter, uden at genindlæse.
-  const liveKey = () => { const a = wasteAlert(); return `${new Date().toDateString()}|${hidePast ? events.filter((ev) => isOver(ev)).length : ''}|${a ? a.key : ''}`; };
+  const liveKey = () => { const a = wasteAlert(); return `${new Date().toDateString()}|${hidePast ? events.filter((ev) => isOver(ev)).length : ''}|${view === 'today' ? `${events.filter((ev) => isOver(ev)).length}|${new Date().getHours()}` : ''}|${a ? a.key : ''}`; };
   let lastLive = liveKey();
   setInterval(() => {
     const k = liveKey();
-    if (k !== lastLive) { lastLive = k; render(); }
+    if (k !== lastLive) { lastLive = k; render(); } else { moveNow(); window.Calendar.rerender(); }
   }, 30 * 1000);
 
   render();

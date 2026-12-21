@@ -82,14 +82,16 @@
   window.Mad = {
     info(day) {
       const r = recipeOn(day); if (!r) return null;
-      return { name: r.name, emoji: r.emoji, kcal: r.kcal, protein: r.protein, status: plan.get(day).status };
+      return { name: r.name, emoji: r.emoji, kcal: r.kcal, protein: r.protein, minutes: r.minutes, status: plan.get(day).status };
     },
   };
   function renderHome() {
     const pending = [...plan.values()].filter((p) => p.status === 'forslag' && p.day >= todayIso()).length;
     const b = $('#mealPending');
     if (b) { b.hidden = !pending; b.textContent = `✨ ${pending === 1 ? '1 forslag venter' : `${pending} forslag venter`}`; }
+    window.Mad.pending = pending; // vises blandt beskederne i toppen (beskeder.js)
     if (window.Calendar && window.Calendar.rerender) window.Calendar.rerender();
+    document.dispatchEvent(new CustomEvent('dash:beskeder'));
   }
 
   /* ---------- Fanen ---------- */

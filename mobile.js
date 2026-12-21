@@ -43,7 +43,10 @@
     // "I dag"-kort øverst på Hjem
     const today = document.createElement('section');
     today.className = 'card card-mtoday'; today.id = 'mToday'; today.setAttribute('aria-label', 'I dag');
+    today.innerHTML = `<div class="mt-head"><h2>☀️ I dag</h2><button type="button" class="mt-all" data-mt="agenda">Kalender ›</button></div>
+      <div id="mtNext"></div><div class="mt-quick" id="mtQuick"></div><div id="mtRobot" hidden></div><div class="mt-rest" id="mtRest"></div>`;
     grid().insertBefore(today, grid().firstElementChild);
+    placeRobot();
 
     // Fold-knapper på kortene på Hjem
     FOLDABLE.forEach((cls) => {
@@ -75,6 +78,10 @@
       const a = t.dataset.mt;
       if (a === 'wx' && window.Weather && window.Weather.showDetail) window.Weather.showDetail();
       else if (a === 'ev' && window.Calendar && window.Calendar.open) window.Calendar.open(Number(t.dataset.idx));
+      else if (a === 'q-add') $('#addOpen').click();
+      else if (a === 'q-todo') $('#todoAdd').click();
+      else if (a === 'q-light') { const b = $('#lightsQuick .rq-btn'); if (b) b.click(); }
+      else if (a === 'q-robot') { robotOpen = !robotOpen; renderQuick(); }
       else if (a === 'agenda' && window.Calendar && window.Calendar.agenda) window.Calendar.agenda();
     }, true);
 
@@ -82,8 +89,10 @@
     document.addEventListener('dash:tab', markActive);
     const shop = $('#shopping');
     if (shop) new MutationObserver(shopBadge).observe(shop, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    // Genvejene følger knapperne fra app.js (lys) og robot.js (støvsuger)
+    ['#lightsQuick', '#robotQuick'].forEach((s) => { const el = $(s); if (el) new MutationObserver(renderQuick).observe(el, { childList: true, attributes: true, attributeFilter: ['hidden'] }); });
     setInterval(renderToday, 60 * 1000);
-    renderToday(); shopBadge(); markActive();
+    renderQuick(); renderToday(); shopBadge(); markActive();
   }
 
   function go(tab) {
@@ -122,6 +131,25 @@
     el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n);
   }
 
+  // Genveje i I dag-kortet. Støvsug folder støvsugerens egne knapper ud, så man stadig skal bekræfte.
+  let robotOpen = false;
+  function placeRobot() {
+    const q = $('#robotQuick'); if (!q) return;
+    if (mq.matches) $('#mtRobot').appendChild(q); else $('#homeQuick').prepend(q);
+  }
+  function renderQuick() {
+    const el = $('#mtQuick'); if (!el) return;
+    const b = (act, icon, text, off = false) => `<button type="button" data-mt="${act}"${off ? ' disabled' : ''}><span>${icon}</span>${esc(text)}</button>`;
+    const light = $('#lightsQuick .rq-btn'); const robot = $('#robotQuick');
+    const n = light && (light.textContent.match(/\d+/) || [])[0];
+    const running = !!(robot && robot.querySelector('[data-q="dock"]'));
+    const html = b('q-add', '🛒', 'Tilføj vare') + b('q-todo', '📋', 'Ny todo')
+      + (light ? b('q-light', '💡', light.dataset.lq === 'undo' ? 'Fortryd' : light.disabled ? 'Lys slukket' : `Sluk ${n} lys`, light.disabled) : '')
+      + (robot && !robot.hidden ? b('q-robot', '🧹', running ? 'Støvsuger' : 'Støvsug') : '');
+    if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; }
+    $('#mtRobot').hidden = !robot || robot.hidden || !(robotOpen || running);
+  }
+
   const time = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   function renderToday() {
     const el = $('#mToday'); if (!el) return;
@@ -153,7 +181,9 @@
     const meal = `<button type="button" class="mt-meal" data-more="meals"><span class="mt-k">🍽️ Aftensmad</span>
       <span class="mt-dish${m0 ? '' : ' empty'}">${esc(m0 || 'Ikke planlagt')}</span>${m1 ? `<span class="mt-next">I morgen: ${esc(m1)}</span>` : ''}<span class="mt-go">›</span></button>`;
     // Kommende aftaler
-    const list = C && C.upcoming ? C.upcoming(4) : [];
+    const next = C && C.next ? C.next() : null;
+    const soon = next && next.day === 0 ? next : null;
+    const list = (C && C.upcoming ? C.upcoming(5) : []).filter((x) => !soon || x.e !== soon.e).slice(0, 4);
     let evs;
     if (list.length) {
       let lastDay = 0;
@@ -167,11 +197,13 @@
     } else {
       evs = `<div class="mt-none">${C && C.status ? esc(C.status) : 'Ingen flere aftaler i dag eller i morgen'}</div>`;
     }
-    el.innerHTML = `<div class="mt-head"><h2>☀️ I dag</h2><button type="button" class="mt-all" data-mt="agenda">Kalender ›</button></div>
-      ${wx}${meal}<div class="mt-evs">${evs}</div>`;
+    if (soon && !list.length) evs = '';
+    $('#mtNext').innerHTML = soon ? `<button type="button" class="mt-soon" data-mt="ev" data-idx="${soon.idx}" style="--c:${esc(soon.color)}">
+      <span><b>${esc(soon.e.title)}</b><small>${esc(`${time(soon.e.s)}–${time(soon.e.e)}`)} · ${esc(soon.e.calendar)}</small></span><em>${esc(window.Dash.inText(soon.mins))}</em></button>` : '';
+    $('#mtRest').innerHTML = `${wx}${meal}${evs ? `<div class="mt-evs">${evs}</div>` : ''}`;
   }
 
   // Byg kun på smalle skærme. Bliver skærmen smal senere (fx en telefon drejes), bygges det da.
   if (mq.matches) build();
-  mq.addEventListener('change', (e) => { if (e.matches) build(); });
+  mq.addEventListener('change', (e) => { if (e.matches) build(); if (built) placeRobot(); });
 })();

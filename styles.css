@@ -2914,3 +2914,166 @@ dialog,
   #tbChains, #tbCats { gap: 6px; row-gap: 6px; }
   #tbChains .chip, #tbCats .chip { min-height: 36px; padding: 0 12px; font-size: .88rem; }
 }
+
+/* ---------- Farveglød på Smarthome (21. dec) ----------
+   Blød farve fra øverste venstre hjørne efter type (glowOf i app.js). Slukkede ting har ingen glød. */
+.g-light { --glow: var(--amber-fill); } .g-green { --glow: var(--green-fill); } .g-warm { --glow: var(--offer-fill); }
+.g-cold { --glow: var(--accent-fill); } .g-violet { --glow: #cdb8f5; } .g-red { --glow: var(--red-fill); }
+:is(#home, .sh-ghost, #homeOverview) :is(.device, .stat):is(.g-light, .g-green, .g-warm, .g-cold, .g-violet, .g-red) {
+  background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--glow) var(--glow-1, 88%), transparent) 0, color-mix(in srgb, var(--glow) var(--glow-2, 40%), transparent) 6.5rem, transparent 15rem) var(--card);
+}
+:root.theme-dark { --glow-1: 52%; --glow-2: 22%; }
+#homeOverview .stat { background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+#homeOverview .stat.alert { background: var(--red-fill); }
+#home:not(.sh-edit) .device:is(.alert, .motion) { outline: 0; }
+
+/* ---------- Store skærme: menu i bunden, beskeder i toppen (21. dec) ---------- */
+.msgs, .rest { display: none; }
+@media (min-width: 769px) {
+  body { --dock: calc(5.2rem + 1.1rem); padding-bottom: calc(var(--gap) * 2 + var(--dock)); }
+  .tabs {
+    position: fixed; z-index: 20; left: 50%; bottom: var(--gap); transform: translateX(-50%); margin: 0;
+    width: max-content; max-width: calc(100vw - 2 * var(--gap)); height: var(--dock); gap: .4rem; padding: .55rem; border-radius: 1.9rem;
+    box-shadow: 0 1px 2px rgba(40,50,110,.06), 0 8px 28px rgba(40,50,110,.16);
+  }
+  .tab { flex: 0 1 8.6rem; width: 8.6rem; min-width: 0; min-height: 0; padding: 0 .2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; border-radius: 1.4rem; font-size: 1rem; }
+  .tab .emo { width: 2.1rem; height: 2.1rem; margin: 0; }
+  .sh-trash, .sh-undo { bottom: calc(var(--dock) + var(--gap) + 20px); }
+
+  .msgs:not([hidden]) { display: flex; align-items: center; gap: .6rem; margin: 0 16px 0 auto; }
+  .msgs + .waste { margin-left: 0; }
+  .home-quick:not([hidden]) + .msgs { margin-left: 0; }
+  /* Skraldespanden står i beskederne, når den skal ud, så hverken banner eller orange kort */
+  .waste-banner, .waste.alert, .card-meals .meal-pending { display: none; }
+
+  /* Aftensmad i fokus */
+  .card-meals .card-body { grid-template-columns: minmax(0, 2.4fr) repeat(6, minmax(0, 1fr)); gap: .6rem; }
+  .meal { flex-direction: row; align-items: center; justify-content: flex-start; gap: .7rem; min-height: 4.9rem; padding: .4rem .8rem; border-radius: 1.1rem; }
+  .meal-txt { min-width: 0; flex: 1; }
+  .meal-emo { font-size: 2.3rem; line-height: 1; flex: none; }
+  .meal-emo .emo { display: block; margin: 0; }
+  .meal-dish { font-size: 1.1rem; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .meal.today { outline: 0; box-shadow: inset 0 0 0 2px var(--amber-fill); background: linear-gradient(120deg, var(--tint-amber-2), var(--tint-amber) 60%); padding: .4rem 1.1rem; }
+  .meal.today .meal-day { font-size: .95rem; color: var(--amber); }
+  .meal.today .meal-day span { opacity: 1; }
+  .meal.today .meal-emo { font-size: 3.5rem; }
+  .meal.today .meal-dish { font-size: 1.65rem; font-weight: 700; -webkit-line-clamp: 1; }
+  .meal-cook { flex: none; text-align: right; display: flex; flex-direction: column; font-size: .95rem; color: var(--muted); }
+  .meal-cook b { font-size: 1.2rem; color: var(--text); }
+}
+.mg { display: flex; align-items: center; gap: .6rem; min-height: 3.7rem; padding: .35rem .45rem .35rem 0; border-radius: 999px; background: var(--card); color: var(--text); box-shadow: var(--shadow-soft); white-space: nowrap; }
+.mg.hot { background: var(--tint-amber); box-shadow: inset 0 0 0 2px var(--amber-fill); }
+.mg-main { display: flex; align-items: center; gap: .7rem; min-height: 2.9rem; padding: 0 .4rem 0 1rem; text-align: left; border-radius: 999px; min-width: 0; }
+.mg-main:last-child { padding-right: 1rem; }
+.mg-ico { font-size: 1.6rem; line-height: 1; }
+.mg-txt { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.mg-txt b { font-size: 1.05rem; font-weight: 650; }
+.mg-txt small { font-size: .9rem; color: var(--muted); max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
+.mg-btn { min-height: 2.9rem; padding: 0 1.1rem; border-radius: 999px; background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); font-weight: 650; }
+.mg.hot .mg-btn { background: var(--card); color: var(--text); }
+.mg-more { padding: 0 1.2rem; font-weight: 650; color: var(--muted); }
+.mg-list { display: flex; flex-direction: column; gap: 10px; }
+.mg-list .mg { border-radius: 18px; box-shadow: none; background: var(--card-2); }
+.mg-list .mg.hot { background: var(--tint-amber); }
+.mg-list .mg-main { flex: 1; }
+.mg-list .mg-txt { white-space: normal; } .mg-list .mg-txt small { max-width: none; }
+
+/* ---------- Kalender: I dag som tidslinje ---------- */
+#calendar.cal-tl { display: flex; flex-direction: column; gap: .8rem; overflow: hidden; container-type: size; }
+/* Lav skærm: tidslinjen får hele pladsen */
+@container (max-height: 32em) { .tl-next { display: none; } }
+.tl { flex: 1; min-height: 0; display: grid; grid-template-columns: 3.4rem repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: auto; column-gap: .7rem; row-gap: .4rem; align-content: stretch; }
+.tl:has(.tl-all) { grid-template-rows: auto auto minmax(0, 1fr); } .tl:not(:has(.tl-all)) { grid-template-rows: auto minmax(0, 1fr); }
+.tl-name { font-weight: 650; font-size: 1.1rem; padding: 0 .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-all-lbl { font-size: .75rem; line-height: 1.1; color: var(--muted); text-align: right; align-self: center; }
+.tl-all { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tl-chip { width: 100%; text-align: left; padding: .3rem .7rem; border-radius: .7rem; font-weight: 600; font-size: 1rem; background: color-mix(in srgb, var(--c) 40%, var(--card)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-axis, .tl-col { position: relative; min-height: 0; }
+.tl-axis span { position: absolute; right: .2rem; transform: translateY(-50%); font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-axis .tl-clock { color: var(--red); font-weight: 700; background: var(--card); padding: .1rem 0 .1rem .2rem; z-index: 1; }
+.tl-col { border-radius: 1rem; background: repeating-linear-gradient(180deg, transparent 0, transparent calc(100% / var(--hours) - 1px), var(--line) calc(100% / var(--hours) - 1px), var(--line) calc(100% / var(--hours))) var(--card-2); }
+.tl-now { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--red); z-index: 2; pointer-events: none; }
+.tl-ev { position: absolute; min-height: 1.65rem; padding: 1px .35rem 2px; text-align: left; font-size: 1.05rem; line-height: 1.25; }
+.tl-ev > span { display: block; height: 100%; padding: .1rem .7rem; border-radius: .7rem; background: color-mix(in srgb, var(--c) 34%, var(--card)); box-shadow: inset .35rem 0 0 var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: .95rem; }
+.tl-ev b { font-weight: 650; } .tl-ev small { font-size: .9rem; color: var(--muted); }
+.tl-ev.long > span { padding-top: .35rem; } .tl-ev.long small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.tl-ev.past { opacity: .5; }
+.tl-next { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .7rem; padding-left: 4.1rem; }
+.tl-day { min-width: 0; padding: .5rem .7rem; border-radius: 1rem; background: var(--card-2); display: flex; flex-direction: column; }
+.tl-day > b { font-size: .95rem; color: var(--muted); font-weight: 650; }
+.tl-row { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; text-align: left; font-size: 1.02rem; min-width: 0; }
+.tl-row i { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex: none; }
+.tl-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-row.more { color: var(--muted); }
+
+/* ---------- Hvileskærm om dagen ---------- */
+@media (min-width: 769px) {
+  .rest:not([hidden]) { display: flex; }
+  .rest {
+    position: fixed; inset: 0; z-index: 45; flex-direction: column; justify-content: space-between; padding: 4vw 5vw; cursor: none; animation: fadein .6s var(--ease);
+    background: radial-gradient(90% 90% at 12% 0, color-mix(in srgb, #b9c2ff 48%, transparent), transparent 65%), radial-gradient(80% 90% at 100% 100%, color-mix(in srgb, #ffcfae 50%, transparent), transparent 65%) var(--bg);
+    color: var(--on-bg, var(--text));
+  }
+  :root.theme-dark .rest { background: radial-gradient(90% 90% at 12% 0, rgba(120,130,230,.22), transparent 65%), radial-gradient(80% 90% at 100% 100%, rgba(230,150,100,.16), transparent 65%) var(--bg); }
+  .rs-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .rs-time { font-size: min(12vw, 24vh); font-weight: 700; letter-spacing: -.04em; line-height: .9; font-variant-numeric: tabular-nums; }
+  .rs-date { font-family: "Fraunces", Georgia, serif; font-size: min(2.9vw, 6vh); font-weight: 650; margin-top: 1.4vw; }
+  .rs-wx { display: flex; align-items: center; gap: 1.4vw; }
+  .rs-wx .wxi { width: 8.5vw; height: 8.5vw; display: block; }
+  .rs-wx b { display: block; font-size: min(5.8vw, 12vh); line-height: 1; font-weight: 700; }
+  .rs-wx small { font-size: 1.7vw; color: var(--on-bg-muted, var(--muted)); }
+  .rs-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.3vw; }
+  .rs-card { display: flex; flex-direction: column; gap: .5vw; padding: 1.6vw 1.9vw; border-radius: 1.7vw; background: color-mix(in srgb, var(--card) 76%, transparent); color: var(--text); min-width: 0; }
+  .rs-card > div { font-size: 2vw; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+  .rs-card > div .emo { margin: 0 .4vw 0 0; }
+  .rs-card > div i { display: inline-block; width: 1.2vw; height: 1.2vw; border-radius: 50%; margin-right: .8vw; }
+  .rs-card small { font-size: 1.2vw; color: var(--muted); font-weight: 600; line-height: 1.3; }
+  .rs-card.hot { background: var(--tint-amber); }
+}
+
+/* ---------- Mobil: næste aftale og genveje i I dag-kortet ---------- */
+@media (max-width: 768px) {
+  .m-layout .home-quick { display: none; }
+  .m-layout .meal-emo { display: none; }
+  .mt-rest { display: flex; flex-direction: column; gap: 8px; }
+  #mtNext:empty { display: none; }
+  .mt-soon { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 12px 11px 16px; border-radius: 16px; text-align: left; color: var(--text);
+    background: linear-gradient(120deg, color-mix(in srgb, var(--c) 46%, var(--card)), color-mix(in srgb, var(--c) 18%, var(--card))); box-shadow: inset 5px 0 0 var(--c); }
+  .mt-soon > span { flex: 1; min-width: 0; }
+  .mt-soon b { display: block; font-size: 1.1rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mt-soon small { font-size: .85rem; font-weight: 500; }
+  .mt-soon em { flex: none; font-style: normal; font-weight: 650; font-size: .9rem; padding: 6px 11px; border-radius: 999px; background: var(--card); white-space: nowrap; }
+  .mt-quick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+  .mt-quick button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 11px 2px 9px; border-radius: 16px; background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); font-weight: 650; font-size: .82rem; }
+  .mt-quick button:active { transform: scale(.95); }
+  .mt-quick button:disabled { opacity: .55; }
+  .mt-quick span { font-size: 1.6rem; line-height: 1.1; }
+  #mtRobot[hidden] { display: none; }
+  #mtRobot .robot-quick { flex-wrap: wrap; }
+  #mtRobot .rq-btn { background: var(--card-2); }
+}
+
+/* Natteskærm: samme opbygning som hvileskærmen (stort ur, dato, kort), men på sort og dæmpet */
+.night { gap: 0; padding: 4vh 4vw; background: radial-gradient(120% 90% at 0% 0%, #0f1322 0%, #000 60%); }
+.night-time { font-size: min(17vw, 34vh); font-weight: 700; letter-spacing: -.04em; line-height: .9; color: #8b91a3; }
+.night-date { font-family: "Fraunces", Georgia, serif; font-size: min(3vw, 6vh); font-weight: 650; color: #737a8c; margin-top: 1.4vw; }
+.night-info { font-size: min(2vw, 4vh); color: #5a6070; margin-top: .6vw; }
+.night-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.3vw; width: 100%; max-width: 88vw; margin-top: 7vh; }
+.night-cards:empty { display: none; }
+.night-cards .rs-card { display: flex; flex-direction: column; gap: .5vw; padding: 1.5vw 1.8vw; border-radius: 1.7vw; min-width: 0; background: #0d0f16; border: 1px solid #1a1d28; color: #8b91a3; text-align: left; }
+.night-cards .rs-card > div { font-size: 1.8vw; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+.night-cards .rs-card i { display: inline-block; width: 1.1vw; height: 1.1vw; border-radius: 50%; margin-right: .8vw; opacity: .6; }
+.night-cards small { font-size: 1.15vw; font-weight: 600; color: #596071; line-height: 1.3; }
+.night-cards .emo, .night-cards img, .night-cards svg { opacity: .55; }
+.night-cards .wxi { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.3em; margin-right: .3em; }
+@media (max-width: 768px) {
+  .night { justify-content: flex-start; overflow-y: auto; padding: 12vh 6vw 4vh; }
+  .night-time { font-size: 24vw; }
+  .night-date { font-size: 6vw; }
+  .night-info { font-size: 4.5vw; }
+  .night-cards { grid-auto-flow: row; max-width: none; gap: 3vw; margin-top: 5vh; }
+  .night-cards .rs-card { padding: 3.5vw 4vw; border-radius: 4vw; gap: 1vw; }
+  .night-cards .rs-card > div { font-size: 5vw; }
+  .night-cards .rs-card i { width: 3vw; height: 3vw; margin-right: 2vw; }
+  .night-cards small { font-size: 3.4vw; }
+}
