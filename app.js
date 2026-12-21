@@ -29,13 +29,20 @@
     const clock = $('#clock');
     if (!clock || !clock.closest('.topbar')) return;
     clock.classList.remove('inline');
+    const quote = $('#quote'); // står efter datoen og må kun fylde det, der er fri plads til
+    if (quote) { quote.style.maxWidth = ''; quote.style.display = ''; }
     if (window.matchMedia('(max-width: 768px)').matches) return;
+    if (quote) quote.style.display = 'none'; // uret og knapperne placeres først, som om citatet ikke var der
     const c = clock.getBoundingClientRect();
     // Fanerne ligger i bunden på store skærme, så til venstre er det datoen, uret skal holde afstand til
     const day = $('.dayhead').getBoundingClientRect();
     const right = [...document.querySelectorAll('.topbar > .msgs, .topbar > .home-quick, .topbar > .waste, .topbar > .topbar-right')]
       .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).reduce((m, r) => Math.min(m, r.left), Infinity);
     if (day.right + 16 > c.left || c.right + 16 > right) clock.classList.add('inline');
+    if (!quote || quote.hidden || clock.classList.contains('inline')) return;
+    const free = c.left - day.right - 76; // 76 px = luft på begge sider af citatet
+    // Under 220 px bliver citatet ulæseligt: så udelades det
+    if (free >= 220) { quote.style.display = ''; quote.style.maxWidth = `${free}px`; }
   }
   window.addEventListener('resize', placeClock);
   tick();
