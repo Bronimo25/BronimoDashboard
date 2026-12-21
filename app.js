@@ -158,14 +158,14 @@
   const DEF_SECTIONS = [
     { id: 'lys', name: 'Lys', icon: '💡' }, { id: 'stik', name: 'Stik og kontakter', icon: '🔌' },
     { id: 'klima', name: 'Klima', icon: '🌡️' }, { id: 'medier', name: 'Medier', icon: '📺' },
-    { id: 'gardiner', name: 'Gardiner', icon: '🪟' }, { id: 'apparater', name: 'Apparater', icon: '🧺' },
+    { id: 'gardiner', name: 'Gardiner', icon: '🪟' },
     { id: 'sikkerhed', name: 'Sikkerhed', icon: '🔒' }, { id: 'sensorer', name: 'Sensorer', icon: '📟' },
     { id: 'andet', name: 'Andet', icon: '⚙️' },
   ];
   const isDefSection = (id) => DEF_SECTIONS.some((s) => s.id === id);
   function normLayout(l) {
     l = l && typeof l === 'object' ? l : {};
-    const secs = (Array.isArray(l.sections) ? l.sections : []).filter((s) => s && s.id && s.name).map((s) => ({ id: String(s.id), name: String(s.name), icon: s.icon || '' }));
+    const secs = (Array.isArray(l.sections) ? l.sections : []).filter((s) => s && s.id && s.name && s.id !== 'apparater').map((s) => ({ id: String(s.id), name: String(s.name), icon: s.icon || '' }));
     DEF_SECTIONS.forEach((s) => { if (!secs.some((x) => x.id === s.id)) secs.push({ ...s }); });
     return { sections: secs, dev: { ...(l.dev || {}) }, order: { ...(l.order || {}) }, hidden: Array.isArray(l.hidden) ? [...l.hidden] : [...(homeyCfg.hidden || [])] };
   }
@@ -173,12 +173,14 @@
   let layout = normLayout(layoutLocal);
 
   const MEDIA_RE = /^(tv|speaker|amplifier|mediaplayer|settopbox|receiver|soundbar)$/;
-  const APPLIANCE_RE = /^(washer|dryer|dishwasher|kettle|coffeemachine|vacuumcleaner|evcharger|oven|fridge|freezer|cooktop|microwave)$/;
+  const APPLIANCE_RE = /^(washer|dryer|dishwasher|kettle|coffeemachine|vacuumcleaner|oven|fridge|freezer|cooktop|microwave)$/;
   function typeOf(d) {
     const c = d.class || '';
     if (c === 'light') return 'lys';
     if (MEDIA_RE.test(c)) return 'medier';
     if (/^(windowcoverings|blinds|curtain|sunshade|awning)$/.test(c)) return 'gardiner';
+    if (c === 'evcharger') return 'stik';
+    // Apparater (støvsugere m.fl.) har ingen sektion (Runes ønske 21. dec). Robotten har sit eget kort.
     if (APPLIANCE_RE.test(c)) return 'apparater';
     if (/^(lock|homealarm|camera|doorbell)$/.test(c) || ['alarm_smoke', 'alarm_water', 'alarm_co', 'locked'].some((k) => val(d, k) != null)) return 'sikkerhed';
     if (/^(thermostat|heater|fan|airconditioning|heatpump|boiler)$/.test(c)) return 'klima';
