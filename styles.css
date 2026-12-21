@@ -1200,7 +1200,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .sh-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 2.2rem; }
 .sh-name { font-weight: 750; font-size: 1.2rem; white-space: nowrap; }
 .sh-info { color: var(--muted); font-size: .95rem; margin-left: auto; white-space: nowrap; }
-.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); grid-auto-rows: 3.9rem; grid-auto-flow: row dense; gap: 8px; }
+.sh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); grid-auto-rows: minmax(3.9rem, auto); grid-auto-flow: row dense; gap: 8px; }
 :is(#home, .sh-ghost) .device { min-height: 0; background: var(--card); border-radius: 14px; position: relative; overflow: hidden; }
 :is(#home, .sh-ghost) .device.on { background: var(--tint-amber); }
 /* Store kort: alt der kan dæmpes. Skyderen fylder sig orange efter lysstyrken. */
@@ -1259,7 +1259,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .lm .hint { margin: 0; color: var(--muted); }
 @media (max-width: 768px) {
   .sh-sec { flex-basis: 100%; padding: 8px; }
-  .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 4.3rem; gap: 6px; }
+  .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(4.3rem, auto); gap: 6px; }
   :is(#home, .sh-ghost) .device.big { padding: 8px 10px; gap: 4px; }
   :is(#home, .sh-ghost) .device.big .device-icon { width: 2rem; height: 2rem; font-size: 1.2rem; }
   .dim-track { height: 1.6rem; }
