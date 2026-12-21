@@ -6,7 +6,6 @@
   'use strict';
   const { $, esc, LOCALE, sameDay, addDays, cap } = window.Dash;
   const sb = () => window.sb;
-  const COLORS = ['#e0559b', '#2f6fe4', '#22a55a', '#c27c00'];
 
   let rows = {}; let kidColors = {}; let loaded = false;
   const card = () => $('#schoolCard');
@@ -51,7 +50,7 @@
     const pos = (c) => { const i = kidOrder.indexOf(first(c.name).toLowerCase()); return i < 0 ? 99 : i; };
     return list.sort((a, b) => pos(a) - pos(b));
   };
-  const kidColor = (c, i) => kidColors[first(c.name).toLowerCase()] || COLORS[i % COLORS.length];
+  const kidColor = (c) => window.People.color(first(c.name), kidColors[first(c.name).toLowerCase()]);
   const belongs = (c, r) => r.child_id === c.id || (c.user_id && r.unilogin === c.user_id)
     || (!r.child_id && !r.unilogin && first(r.student_name || r.name).toLowerCase() === first(c.name).toLowerCase())
     || (r.unilogin && !c.user_id && first(r.student_name || r.name).toLowerCase() === first(c.name).toLowerCase());
@@ -192,7 +191,7 @@
         ...hw.map((h) => `<span class="sk-item">📘 ${h.subject ? `<b>${esc(h.subject)}:</b> ` : ''}${esc(h.title)}</span>`),
       ];
       const kidMsgs = msgs.filter((m) => (m.regarding_children || []).some((k) => k.profile_id === c.profile_id || first(k.display_name).toLowerCase() === first(c.name).toLowerCase()));
-      return `<div class="sk-kid" data-kid="${i}" role="button" tabindex="0" style="--c:${esc(kidColor(c, i))}">
+      return `<div class="sk-kid" data-kid="${i}" role="button" tabindex="0" style="--c:${esc(kidColor(c))}">
         <span class="sk-name">${esc(first(c.name))}</span>
         <span class="sk-day">${esc(dayName(day))}${span ? ` <b>${esc(span)}</b>` : ''}${subs}</span>
         <span class="sk-items">${items.length ? items.join('') : `<span class="sk-none"></span>`}</span>

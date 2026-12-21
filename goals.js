@@ -7,7 +7,8 @@
   const sb = () => window.sb;
   const DAY = 864e5;
   const TRAIN_RE = /træn|løb|gym|motion|yoga|cykl|svøm|fitness|crossfit|styrke|gå ?tur|padel|pilates|spinning|sport|fodbold|håndbold|gymnastik|dans|ridning|tennis|badminton|svømning|karate|judo|spejder/i;
-  const COLORS = ['#2f6fe4', '#d0558a', '#8a5cd6', '#e07a2f', '#22a55a', '#0f9fb5', '#c43d3d', '#6b7385'];
+  const COLORS = ['#7fd0cf', '#f3b48f', '#b9d27a', '#e6a4c8', '#a9b4e8', '#d3b899', '#e8a9a9', '#b4bbc8']; // til personer uden for familien (familiens farver: People i theme.js)
+  const colorOf = (p) => window.People.color(p.name, p.color);
   const MUSCLES = ['Skuldre', 'Bryst', 'Arme', 'Core', 'Ben', 'Ryg'];
 
   // Måltyper. agg = tælles sammen i en periode; ex = kræver øvelse; body = felt i kropsmålinger
@@ -139,7 +140,7 @@
     return { cur, start, pct, pace, status, need, done: pct >= 1 };
   }
   const tagHtml = (st) => ({ done: '<span class="g-tag done">nået 🎉</span>', ahead: '<span class="g-tag ok">foran</span>', behind: '<span class="g-tag warn">bagud</span>' }[st] || '');
-  const barColor = (st) => (st === 'behind' ? 'var(--amber)' : st === 'done' ? 'linear-gradient(90deg,#2f6fe4,#22a55a)' : 'var(--green)');
+  const barColor = (st) => (st === 'behind' ? 'var(--amber-fill)' : st === 'done' ? 'linear-gradient(90deg,var(--accent-fill),var(--green-fill))' : 'var(--green-fill)');
   const goalTitle = (g) => {
     const k = KINDS[g.kind] || { label: g.kind };
     if (g.kind === 'fastest') return `${esc(g.exercise || 'Løb')} ${fmt(g.distance_km || 5, 2)} km`;
@@ -214,9 +215,9 @@
       $('#gPeople').innerHTML = people.map((p) => {
         const w = weeks(p); const k = kidOf(p);
         const src = p.user_id ? `${w.now}/${w.goal} træninger` : k ? `${w.now}/${w.goal} fra ⭐ Opgaver` : 'Ikke koblet';
-        const col = w.now >= w.goal ? 'var(--green)' : w.now ? 'var(--amber)' : 'var(--line)';
+        const col = w.now >= w.goal ? 'var(--green-fill)' : w.now ? 'var(--amber-fill)' : 'var(--line)';
         return `<button type="button" class="g-person${p.id === sel ? ' active' : ''}" data-person="${p.id}">
-          <span class="g-av" style="background:${esc(p.color)}">${initials(p)}</span>
+          <span class="g-av" style="background:${esc(colorOf(p))}">${initials(p)}</span>
           <span class="g-pt"><b>${esc(p.name)}</b><small>${src}${w.streak ? ` · 🔥 ${w.streak} ${w.streak === 1 ? 'uge' : 'uger'}` : ''}</small>
             <span class="g-dots">${w.counts.map((c) => `<i class="${c >= w.goal ? 'on' : c ? 'half' : ''}"></i>`).join('')}</span></span>
           ${ring(w.goal ? w.now / w.goal : 0, col)}</button>`;
@@ -277,10 +278,10 @@
     const k = KINDS[g.kind] || {};
     const left = k.agg ? val(g, 0) : val(g, pr.start); const right = val(g, g.target);
     const sub = k.agg ? `${val(g, pr.cur)} af ${val(g, g.target)} ${unit(g)}` : pr.cur == null ? 'ingen målinger endnu' : `${k.time ? '' : (pr.cur - pr.start >= 0 ? '+' : '−')}${k.time ? fmtTime(Math.abs(pr.cur - pr.start)) : fmt(Math.abs(pr.cur - pr.start), k.dec)} ${k.time ? 'hurtigere' : unit(g)} siden start`;
-    return `<svg class="g-gauge" viewBox="0 0 330 196"><defs><linearGradient id="gGauge" x1="0" x2="1"><stop offset="0" stop-color="#2f6fe4"/><stop offset="1" stop-color="#22a55a"/></linearGradient></defs>
+    return `<svg class="g-gauge" viewBox="0 0 330 196"><defs><linearGradient id="gGauge" x1="0" x2="1"><stop offset="0" stop-color="var(--accent-fill)"/><stop offset="1" stop-color="var(--green-fill)"/></linearGradient></defs>
       <path d="M30 170 A135 135 0 0 1 300 170" fill="none" stroke="var(--line)" stroke-width="22" stroke-linecap="round"/>
       ${f > 0.004 ? `<path d="M30 170 A135 135 0 0 1 300 170" fill="none" stroke="url(#gGauge)" stroke-width="22" stroke-linecap="round" pathLength="100" stroke-dasharray="${(f * 100).toFixed(2)} 200"/>` : ''}
-      ${mk}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="#fff" stroke="${pr.status === 'behind' ? '#c27c00' : '#22a55a'}" stroke-width="5"/>
+      ${mk}<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="#fff" stroke="${pr.status === 'behind' ? 'var(--amber-fill)' : 'var(--green-fill)'}" stroke-width="5"/>
       <text x="165" y="130" text-anchor="middle" font-size="44" font-weight="750" fill="var(--text)">${Math.round(pr.pct * 100)}<tspan font-size="20">%</tspan></text>
       <text x="165" y="156" text-anchor="middle" font-size="10.5" fill="var(--muted)">${esc(sub)}</text>
       <text x="30" y="192" text-anchor="middle" font-size="8.5" fill="var(--muted)">${esc(left)}</text><text x="300" y="192" text-anchor="middle" font-size="8.5" fill="var(--muted)">${esc(right)}</text></svg>`;
@@ -359,11 +360,11 @@
       <path fill="${F.Ben}" d="M75 306 C80 318 82 332 80 346 C78 351 75 349 75 342 C74 330 73 318 75 306 Z"/></g>`;
     const label = (x, y, name, v, light) => `<g transform="translate(${x},${y})"><rect width="80" height="24" rx="7" fill="${light ? '#fff' : '#1c2333'}" ${light ? 'stroke="#e2e6ed"' : 'opacity=".88"'}/><text x="9" y="16" fill="${light ? '#6b7385' : '#fff'}">${name}</text><text x="72" y="16" fill="${light ? (v >= 8 ? '#1f9a52' : v >= 4 ? '#3aa86a' : v > 0 ? '#c27c00' : '#9aa3b5') : mText(v)}" text-anchor="end">${fmt(v, v < 10 ? 1 : 0)}</text></g>`;
     return `<svg class="g-fig" viewBox="0 0 380 390"><defs>
-      <radialGradient id="glow" cx="50%" cy="45%" r="50%"><stop offset="0" stop-color="#2f6fe4" stop-opacity=".10"/><stop offset="1" stop-color="#2f6fe4" stop-opacity="0"/></radialGradient>
+      <radialGradient id="glow" cx="50%" cy="45%" r="50%"><stop offset="0" stop-color="#7fa6ea" stop-opacity=".10"/><stop offset="1" stop-color="#7fa6ea" stop-opacity="0"/></radialGradient>
       <linearGradient id="skin" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e9edf3"/><stop offset="1" stop-color="#dde2ea"/></linearGradient>
-      <linearGradient id="mG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#34c174"/><stop offset="1" stop-color="#1f9a52"/></linearGradient>
-      <linearGradient id="mL" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#a8e3c1"/><stop offset="1" stop-color="#7fd0a3"/></linearGradient>
-      <linearGradient id="mA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f6bd57"/><stop offset="1" stop-color="#e59a22"/></linearGradient>
+      <linearGradient id="mG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#8fd3ab"/><stop offset="1" stop-color="#69bd8d"/></linearGradient>
+      <linearGradient id="mL" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#cdeeda"/><stop offset="1" stop-color="#b3e2c7"/></linearGradient>
+      <linearGradient id="mA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f8d79b"/><stop offset="1" stop-color="#efbd6c"/></linearGradient>
       <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1c2333" flood-opacity=".12"/></filter></defs>
       <ellipse cx="190" cy="190" rx="150" ry="185" fill="url(#glow)"/><ellipse cx="190" cy="378" rx="58" ry="6" fill="#1c2333" opacity=".08"/>
       <g transform="translate(90,0)" filter="url(#soft)"><g>${half}</g><g transform="translate(200,0) scale(-1,1)">${half}</g></g>
@@ -377,7 +378,7 @@
     if (!p || !p.user_id) { $('#gBody').innerHTML = `<p class="g-empty">${p ? `Muskelbalancen kommer fra træningsappen. ${esc(p.name)} er ikke koblet til et login (✏️ Rediger).` : ''}</p>`; return; }
     const ms = muscleSets(p, muscleDays); const prev = muscleSets(p, muscleDays, muscleDays);
     const sc = score(ms); const d = sc - score(prev); const any = MUSCLES.some((m) => ms[m] > 0);
-    $('#gBody').innerHTML = `${figure(ms)}<div class="g-legend"><span><i style="background:#22a55a"></i>8+ sæt</span><span><i style="background:#a8e3c1"></i>4–8</span><span><i style="background:#f0a63a"></i>under 4</span>
+    $('#gBody').innerHTML = `${figure(ms)}<div class="g-legend"><span><i style="background:#7cc79c"></i>8+ sæt</span><span><i style="background:#c0e8d0"></i>4–8</span><span><i style="background:#f4ca84"></i>under 4</span>
       <span class="g-status ${any ? 'ok' : 'none'}">${any ? `Balance ${sc}/100${d ? ` · ${d > 0 ? '↗ +' : '↘ '}${d}` : ''}` : 'Ingen styrketræning endnu'}</span></div>`;
   }
 
@@ -399,20 +400,20 @@
     while (+d <= x1) { months.push(new Date(d)); d.setMonth(d.getMonth() + 1); }
     const step = Math.ceil(months.length / 6) || 1;
     months.forEach((m, i) => { if (i % step === 0) s += `<text x="${X(+m)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${m.toLocaleDateString('da-DK', { month: 'short' })}</text>`; });
-    if (o.goal != null) s += `<line x1="${L}" x2="${Wd - R}" y1="${Y(o.goal)}" y2="${Y(o.goal)}" stroke="#22a55a" stroke-width="2" stroke-dasharray="6 5"/><text x="${Wd - R - 2}" y="${Y(o.goal) - 6}" text-anchor="end" font-size="11" font-weight="700" fill="#16804a">Mål ${fmt(o.goal, o.dec ?? 1)}</text>`;
+    if (o.goal != null) s += `<line x1="${L}" x2="${Wd - R}" y1="${Y(o.goal)}" y2="${Y(o.goal)}" stroke="var(--green-fill)" stroke-width="2" stroke-dasharray="6 5"/><text x="${Wd - R - 2}" y="${Y(o.goal) - 6}" text-anchor="end" font-size="11" font-weight="700" fill="var(--green)">Mål ${fmt(o.goal, o.dec ?? 1)}</text>`;
     if (o.planStart && o.planEnd) s += `<line x1="${X(+o.planStart.x)}" y1="${Y(o.planStart.y)}" x2="${X(+o.planEnd.x)}" y2="${Y(o.planEnd.y)}" stroke="#8a93a6" stroke-width="1.5" stroke-dasharray="3 4"/>`;
     if (o.bars) {
       const bw = Math.max(6, ((Wd - L - R) / pts.length) * 0.6);
-      pts.forEach((p, i) => { s += `<rect x="${X(+p.x) - bw / 2}" y="${Y(p.y)}" width="${bw}" height="${Math.max(0, Y(0) - Y(p.y))}" rx="4" fill="${i === pts.length - 1 ? 'var(--accent)' : '#b9cdf5'}"/>`; });
+      pts.forEach((p, i) => { s += `<rect x="${X(+p.x) - bw / 2}" y="${Y(p.y)}" width="${bw}" height="${Math.max(0, Y(0) - Y(p.y))}" rx="4" fill="${i === pts.length - 1 ? 'var(--accent-fill)' : 'color-mix(in srgb, var(--accent-fill) 50%, var(--card))'}"/>`; });
     } else {
       const line = pts.map((p) => `${X(+p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ');
       const last = pts[pts.length - 1];
-      s += `<defs><linearGradient id="gTf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6fe4" stop-opacity=".22"/><stop offset="1" stop-color="#2f6fe4" stop-opacity="0"/></linearGradient></defs>`;
+      s += `<defs><linearGradient id="gTf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa6ea" stop-opacity=".22"/><stop offset="1" stop-color="#7fa6ea" stop-opacity="0"/></linearGradient></defs>`;
       if (pts.length > 1) s += `<path d="M${X(+pts[0].x)} ${Y(pts[0].y)} L${line.split(' ').join(' L')} L${X(+last.x)} ${H - B} L${X(+pts[0].x)} ${H - B}Z" fill="url(#gTf)"/>`;
-      s += `<polyline points="${line}" fill="none" stroke="#2f6fe4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s += `<polyline points="${line}" fill="none" stroke="#7fa6ea" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
       const lx = X(+last.x); const ly = Y(last.y); const txt = `${fmt(last.y, o.dec ?? 1)}${o.unit ? ` ${o.unit}` : ''}`; const tw = txt.length * 7 + 14;
       const bx = Math.min(Math.max(lx - tw / 2, L), Wd - R - tw);
-      s += `<circle cx="${lx}" cy="${ly}" r="5.5" fill="#fff" stroke="#2f6fe4" stroke-width="3"/><rect x="${bx}" y="${ly - 32}" width="${tw}" height="20" rx="6" fill="#2f6fe4"/><text x="${bx + tw / 2}" y="${ly - 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#fff">${txt}</text>`;
+      s += `<circle cx="${lx}" cy="${ly}" r="5.5" fill="var(--card)" stroke="#7fa6ea" stroke-width="3"/><rect x="${bx}" y="${ly - 32}" width="${tw}" height="20" rx="6" fill="var(--accent-fill)"/><text x="${bx + tw / 2}" y="${ly - 18}" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--on-accent)">${txt}</text>`;
     }
     return `${s}</svg>`;
   }
@@ -629,9 +630,9 @@
   function renderEditor() {
     let html = '<h3>Personer</h3>';
     html += people.map((p, i) => `<div class="ed-row g-ed-person">
-        <button type="button" class="ed-emoji" data-act="emoji" data-id="${p.id}" style="background:${esc(p.color)};color:#fff">${initials(p)}</button>
+        <button type="button" class="ed-emoji" data-act="emoji" data-id="${p.id}" style="background:${esc(colorOf(p))};color:var(--on-person)">${initials(p)}</button>
         <input type="text" class="ed-in" data-id="${p.id}" data-field="name" value="${esc(p.name)}">
-        <span class="g-colors">${COLORS.map((c) => `<button type="button" class="g-col${c === p.color ? ' on' : ''}" style="background:${c}" data-act="color" data-id="${p.id}" data-c="${c}" aria-label="Farve"></button>`).join('')}</span>
+        ${window.People.is(p.name) ? '' : `<span class="g-colors">${COLORS.map((c) => `<button type="button" class="g-col${c === p.color ? ' on' : ''}" style="background:${c}" data-act="color" data-id="${p.id}" data-c="${c}" aria-label="Farve"></button>`).join('')}</span>`}
         <label class="g-link">🏋️ Træningsapp<select class="g-sel" data-id="${p.id}" data-field="user_id"><option value="">Ikke koblet</option>${appUsers.map((u) => `<option value="${u.user_id}"${u.user_id === p.user_id ? ' selected' : ''}>${esc(u.display_name)}</option>`).join('')}${p.user_id && !appUsers.some((u) => u.user_id === p.user_id) ? `<option value="${p.user_id}" selected>Koblet</option>` : ''}</select></label>
         <label class="g-link">⭐ Opgaver<select class="g-sel" data-id="${p.id}" data-field="kid_id"><option value="">Ikke koblet</option>${kids.map((k) => `<option value="${k.id}"${k.id === p.kid_id ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></label>
         <span class="ed-move"><button type="button" class="pill-btn" data-act="up" data-id="${p.id}" ${i ? '' : 'disabled'}>↑</button><button type="button" class="pill-btn" data-act="down" data-id="${p.id}" ${i < people.length - 1 ? '' : 'disabled'}>↓</button></span>

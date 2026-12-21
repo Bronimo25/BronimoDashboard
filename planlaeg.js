@@ -10,8 +10,8 @@
   const sb = () => window.sb;
   const card = $('#planCard'); if (!card) return;
 
-  const DEF_PEOPLE = [{ name: 'Rune', color: '#2f6fe4' }, { name: 'Lærke', color: '#d6457a' }];
-  const KIDS = { name: 'Børn', color: '#8a5cf6' };
+  const DEF_PEOPLE = [{ name: 'Rune' }, { name: 'Lærke' }];
+  const KIDS = { name: 'Børn' };
   const NONE = 'none';
   const H0 = 6; const H1 = 22; // tidsstriben viser 06–22
   const WORK0 = 8; const WORK1 = 16; // "optaget" = aftale i tidsrummet 08–16
@@ -135,7 +135,7 @@
     return calendars.filter((c) => c.name.toLowerCase().includes(n)).map((c) => c.name);
   }
   const ownerOf = (cal) => people.find((p) => calsOf(p.name).includes(cal));
-  const colorOf = (name) => (name === KIDS.name ? KIDS.color : (people.find((p) => p.name === name) || {}).color || 'var(--accent)');
+  const colorOf = (name) => window.People.color(name);
 
   const isFreeEv = (e) => FREE_RE.test(e.title || '') && (e.allDay || (e.e - e.s) >= 6 * 3600 * 1000);
   const onDay = (e, d) => { const n = addDays(d, 1); return e.s < n && (e.e > d || (e.allDay && iso(e.s) === iso(d))); };
@@ -327,7 +327,7 @@
       ]);
       if (!k.error && k.data) {
         const adults = k.data.filter((x) => x.adult);
-        const pick = DEF_PEOPLE.map((p) => { const r = adults.find((a) => a.name === p.name); return r ? { name: r.name, color: r.color || p.color } : p; });
+        const pick = DEF_PEOPLE.map((p) => { const r = adults.find((a) => a.name === p.name); return r ? { name: r.name } : p; });
         people = pick;
       }
       const err = [c, w, f, s].find((r) => r.error);
@@ -366,8 +366,8 @@
       : `${cap(MONTHS[anchor.getMonth()])} ${anchor.getFullYear()}`;
     $('#planLabel').textContent = label;
     card.querySelectorAll('[data-pview]').forEach((b) => b.classList.toggle('active', b.dataset.pview === view));
-    $('#planLegend').innerHTML = people.map((p) => `<span><i style="background:${esc(p.color)}"></i>${esc(p.name)}</span>`).join('')
-      + '<span><i style="background:#c9ecd7"></i>Fri</span><span><i style="background:#f9e0b1"></i>Ferie</span>';
+    $('#planLegend').innerHTML = people.map((p) => `<span><i style="background:${esc(colorOf(p.name))}"></i>${esc(p.name)}</span>`).join('')
+      + '<span><i style="background:var(--green-fill)"></i>Fri</span><span><i style="background:var(--amber-fill)"></i>Ferie</span>';
   }
 
   const dot = (name, cls = '') => `<span class="pl-av ${cls}" style="background:${esc(colorOf(name))}">${esc(name[0])}</span>`;
@@ -428,7 +428,7 @@
       let h = '<div class="pl-wk"><div></div>';
       days.forEach((d, i) => {
         const tag = tagOf(d, periods, confs[i]);
-        const ad = people.flatMap((p) => allDayOf(p.name, d).map((e) => `<div class="pl-ad" style="--c:${esc(p.color)}">${esc(e.title)}</div>`)).join('');
+        const ad = people.flatMap((p) => allDayOf(p.name, d).map((e) => `<div class="pl-ad" style="--c:${esc(colorOf(p.name))}">${esc(e.title)}</div>`)).join('');
         h += `<div class="pl-dh${iso(d) === iso(t) ? ' today' : ''}"><span class="dn">${WD[wd(d)]} <span class="dd">${dshort(d)}</span></span>${tag ? `<span class="pl-tag ${tag[0]}">${tag[2] ? ico(tag[2]) : ''}${esc(tag[1])}</span>` : ''}${ad}</div>`;
       });
       h += '<div></div>' + days.map((d) => `<div class="pl-lh">${people.map((p) => { const pl = placeOn(p.name, d); return `<button type="button" class="${pl.v ? 'set' : ''}" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}${esc(p.name)}${pl.v ? ` <span class="pl-pl">${PLACES[pl.v].em}</span>` : ''}</button>`; }).join('')}</div>`).join('');

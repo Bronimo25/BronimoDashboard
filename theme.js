@@ -175,5 +175,32 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
+  /* ---------- Personfarver ----------
+     Samme farve til samme person overalt. Farverne står ét sted: --p-… øverst i styles.css.
+     People.color('Rune') / 'Lærkes kalender' / 'Rune arbejde' -> personens farve. Andre navne får deres egen
+     farve (fallback), gjort pastel, så fx nye iCloud-kalendere passer ind. */
+  const PEOPLE = [['Rune', 'rune'], ['Lærke', 'laerke'], ['Filippa', 'filippa'], ['William', 'william'], ['Fælles', 'faelles'], ['Børn', 'boern']];
+  const personIn = (text) => {
+    const words = String(text || '').normalize('NFC').toLowerCase().split(/[^\p{L}]+/u);
+    const hits = PEOPLE.filter(([n]) => words.some((w) => w === n.toLowerCase() || w === `${n.toLowerCase()}s`));
+    return hits.length === 1 ? hits[0] : null; // "Rune og Lærke" er ikke én persons
+  };
+  // Samme kulør, men lys og dæmpet; mørk tekst (--on-person) kan altid læses på den
+  function pastel(h) {
+    if (!hexOk(String(h).slice(0, 7))) return h || 'var(--accent-fill)'; // iCloud kan sende #rrggbbaa
+    const c = rgb(h.slice(0, 7)); const max = Math.max(...c), min = Math.min(...c);
+    const l = (max + min) / 510, d = (max - min) / 255;
+    const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+    const L = Math.max(l, 0.75), S2 = Math.min(sat, 0.8), chroma = (1 - Math.abs(2 * L - 1)) * S2;
+    return hex(c.map((v) => ((d ? (v - min) / (max - min) - 0.5 : 0) * chroma + L) * 255));
+  }
+  window.People = {
+    is: (name) => !!personIn(name),
+    color: (name, fallback) => { const p = personIn(name); return p ? `var(--p-${p[1]})` : pastel(fallback); },
+    // Til canvas o.l., der ikke forstår var(--…)
+    resolve: (c) => { const m = /^var\((--[\w-]+)\)$/.exec(c || ''); return m ? getComputedStyle(document.documentElement).getPropertyValue(m[1]).trim() : c; },
+    pastel,
+  };
+
   window.Theme = { get: () => ({ ...current }), set: save, reset: () => save(defFor(darkMode())), contrast };
 })();

@@ -5,7 +5,8 @@
   const sb = () => window.sb;
   const DAYS = ['M', 'T', 'O', 'T', 'F', 'L', 'S']; // 1=man … 7=søn
   const DAY_NAMES = ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn'];
-  const COLORS = ['#d94f8f', '#2f6fe4', '#22a55a', '#c27c00', '#7c4dd9', '#e0662f'];
+  const COLORS = ['#7fd0cf', '#f3b48f', '#b9d27a', '#e6a4c8', '#a9b4e8', '#d3b899']; // til personer uden for familien (familiens farver: People i theme.js)
+  const colorOf = (k) => window.People.color(k.name, k.color);
 
   let kids = []; let tasks = []; let rewards = []; let done = []; let balance = {};
   let history = [];
@@ -164,7 +165,7 @@
     return `<div class="${cls}">${kids.map((k) => {
       const v = fp.per[k.id] || 0; if (!v || acc >= fp.target) return '';
       const w = Math.min(v, fp.target - acc); acc += w;
-      return `<i style="width:${(w / fp.target * 100).toFixed(2)}%;background:${esc(k.color)}" title="${esc(k.name)}: ${v} ⭐"></i>`;
+      return `<i style="width:${(w / fp.target * 100).toFixed(2)}%;background:${esc(colorOf(k))}" title="${esc(k.name)}: ${v} ⭐"></i>`;
     }).join('')}</div>`;
   }
   async function loadFamilyGoal() {
@@ -234,7 +235,7 @@
       const n = ts.filter((t) => isDone(t, kid)).length;
       const st = statsOf(kid); const g = goalOf(kid); const s = starsOf(kid);
       const pct = g ? Math.min(100, Math.round((s / g.cost) * 100)) : 0;
-      return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(kid.color)}">
+      return `<div class="cm-kid" data-kid="${esc(kid.id)}" style="--c:${esc(colorOf(kid))}">
         <div class="cm-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${flame(st.streak, 'cm-flame')}<span class="cm-stars">⭐ <b>${s}</b></span>${g ? `<div class="cm-goal${s >= g.cost ? ' ready' : ''}"><div class="cm-bar"><i style="width:${pct}%"></i></div><span>${esc(g.emoji)} ${Math.min(s, g.cost)}/${g.cost}</span></div>` : '<span class="cm-goal"></span>'}<span class="cm-count">${n}/${ts.length}</span></div>
         <div class="cm-tasks">${ts.map((t) => `<button class="cm-task${isDone(t, kid) ? ' done' : ''}" data-task="${esc(t.id)}" data-kid="${esc(kid.id)}" title="${esc(t.title)}"><span class="cm-emoji">${esc(t.emoji)}</span><span>${esc(t.title)}</span></button>`).join('') || '<span class="cal-empty">Fri i dag 🎉</span>'}</div>
       </div>`;
@@ -275,7 +276,7 @@
           <span class="chf-num"><b>${Math.min(fp.total, fp.target)} af ${fp.target} ⭐</b>${fp.ready ? '' : ` · ${fp.target - fp.total} mangler`}</span>
           ${fp.ready ? '<button type="button" class="add-btn chf-go" data-family-done>🎉 Vi klarede det!</button>' : ''}</div>
         ${familyBar(fp, 'fam-bar')}
-        <div class="chf-legend">${kids.map((k) => `<span><i style="background:${esc(k.color)}"></i>${esc(k.name)} ${fp.per[k.id] || 0}</span>`).join('')}</div>
+        <div class="chf-legend">${kids.map((k) => `<span><i style="background:${esc(colorOf(k))}"></i>${esc(k.name)} ${fp.per[k.id] || 0}</span>`).join('')}</div>
       </section>`;
     } else if (fgoal && fgoal.done_at) {
       fam = `<section class="ch-family done"><div class="chf-head"><span class="chf-title">👨‍👩‍👧‍👦 ${esc(fgoal.emoji)} ${esc(fgoal.title)} er klaret! Vælg et nyt familiemål under ✏️ Rediger.</span></div></section>`;
@@ -294,7 +295,7 @@
       const badges = badgesOf(kid, st);
       const got = badges.filter((b) => b.got);
       const next = badges.filter((b) => !b.got).sort((a, b) => b.have / b.need - a.have / a.need).slice(0, 3);
-      return `<section class="ch-kid" style="--c:${esc(kid.color)}">
+      return `<section class="ch-kid" style="--c:${esc(colorOf(kid))}">
         <header class="ch-head">
           <div class="ch-name">${esc(kid.emoji)} ${esc(kid.name)}</div>
           <div class="ch-stars${(glowUntil[kid.id] || 0) > Date.now() ? ' bump' : ''}" data-kid="${esc(kid.id)}">⭐ <b>${s}</b></div>
@@ -353,7 +354,7 @@
             if (n > 0 && n % STREAK_EVERY === 0 && await addStreakBonus(kid)) msgs.push(`🔥 ${n} dage i træk: +${STREAK_BONUS} ⭐ bonus!`);
           }
           badgesOf(kid).filter((b) => b.got && !before.has(b.key)).forEach((b) => msgs.push(`🏅 Ny badge: ${b.emoji} ${b.title}`));
-          if (msgs.length) { confetti(kid.color); toast(kid, msgs); } else if (party) confetti(kid.color);
+          if (msgs.length) { confetti(colorOf(kid)); toast(kid, msgs); } else if (party) confetti(colorOf(kid));
         }
         const { data, error } = await sb().from('chores_done').insert(row).select('id').single();
         if (error) throw error;
@@ -415,7 +416,7 @@
     c.width = innerWidth * dpr; c.height = innerHeight * dpr;
     document.body.appendChild(c);
     const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-    const cols = [color || '#2f6fe4', '#ffc83c', '#22a55a', '#d94f8f', '#2f6fe4', '#ff8a3d', '#7c4dd9'];
+    const cols = [window.People.resolve(color) || '#86b9f6', '#ffd97a', '#90d083', '#f48fae', '#86b9f6', '#f8b487', '#c79df0'];
     const N = reduce ? 60 : 220; const W = innerWidth; const H = innerHeight;
     const ps = Array.from({ length: N }, (_, i) => {
       const left = i % 2 === 0;
@@ -455,7 +456,7 @@
   function toast(kid, lines) {
     let el = document.getElementById('choresToast');
     if (!el) { el = document.createElement('div'); el.id = 'choresToast'; el.className = 'chores-toast'; document.body.appendChild(el); }
-    el.style.setProperty('--c', kid.color);
+    el.style.setProperty('--c', colorOf(kid));
     el.innerHTML = `<div class="ct-name">${esc(kid.emoji)} ${esc(kid.name)}</div>${lines.map((l) => `<div>${esc(l)}</div>`).join('')}`;
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
@@ -501,7 +502,7 @@
         const tag = n === is.length
           ? `<span class="mo-tag ok">✓ ${bonus ? `+${bonus.stars} ⭐` : 'Klaret'}</span>`
           : `<span class="mo-count">${n}/${is.length}</span>${mCfg.stars > 0 && (!dl || new Date() <= dl) ? `<span class="mo-tag">+${mCfg.stars} ⭐</span>` : ''}`;
-        return `<div class="mo-kid${n === is.length ? ' all' : ''}" style="--c:${esc(kid.color)}">
+        return `<div class="mo-kid${n === is.length ? ' all' : ''}" style="--c:${esc(colorOf(kid))}">
           <div class="mo-name"><span>${esc(kid.emoji)} ${esc(kid.name)}</span>${tag}</div>
           <div class="mo-items">${is.map((i) => `<button type="button" class="mo-item${mIsDone(i, kid) ? ' done' : ''}" data-mitem="${esc(i.id)}" data-kid="${esc(kid.id)}"><span class="mo-check"></span><span class="mo-emoji">${esc(i.emoji)}</span><span class="mo-text">${esc(i.title)}</span></button>`).join('')}</div>
         </div>`;
@@ -558,7 +559,7 @@
   async function morningComplete(kid) {
     const dl = mDeadline(); const inTime = !dl || new Date() <= dl;
     const got = inTime && mCfg.stars > 0 && await addMorningStars(kid);
-    confetti(kid.color);
+    confetti(colorOf(kid));
     toast(kid, [got ? `🌅 Morgenen er klaret! +${mCfg.stars} ⭐` : '🌅 Morgenen er klaret!']
       .concat(dl && !inTime && mCfg.stars > 0 ? [`Det blev efter ${hhmm(mCfg.deadline)}, så ingen stjerner i dag.`] : []));
   }
@@ -604,9 +605,9 @@
     const d = goalDialog(); d.dataset.kid = kid.id;
     const s = starsOf(kid);
     d.querySelector('#choresGoalTitle').textContent = `🎯 Hvad sparer ${kid.name} op til?`;
-    d.querySelector('#choresGoalList').innerHTML = kidRewards(kid).map((r) => `<button type="button" class="goal-opt${kid.goal_reward_id === r.id ? ' on' : ''}" data-pick="${esc(r.id)}" style="--c:${esc(kid.color)}">
+    d.querySelector('#choresGoalList').innerHTML = kidRewards(kid).map((r) => `<button type="button" class="goal-opt${kid.goal_reward_id === r.id ? ' on' : ''}" data-pick="${esc(r.id)}" style="--c:${esc(colorOf(kid))}">
         <span class="ch-emoji">${esc(r.emoji)}</span><span class="ch-title">${esc(r.title)}</span><span class="ch-pts">${Math.min(s, r.cost)} af ${r.cost} ⭐</span></button>`).join('')
-      + `<button type="button" class="goal-opt auto${kid.goal_reward_id ? '' : ' on'}" data-pick="" style="--c:${esc(kid.color)}"><span class="ch-emoji">⏭️</span><span class="ch-title">Intet fast mål: vis næste belønning</span></button>`;
+      + `<button type="button" class="goal-opt auto${kid.goal_reward_id ? '' : ' on'}" data-pick="" style="--c:${esc(colorOf(kid))}"><span class="ch-emoji">⏭️</span><span class="ch-title">Intet fast mål: vis næste belønning</span></button>`;
     d.showModal();
   }
 
@@ -628,7 +629,7 @@
     const ok = await ask(`Fejr ${fgoal.emoji} ${fgoal.title} sammen? Målet bliver markeret som klaret. En voksen trykker Ja.`, 'Ja, vi fejrer det');
     if (!ok) return;
     fgoal.done_at = new Date().toISOString(); render();
-    confetti('#ffc83c'); toast({ emoji: '👨‍👩‍👧‍👦', name: 'Hele familien', color: '#ffc83c' }, [`🎉 ${fgoal.emoji} ${fgoal.title}!`, 'Godt klaret alle sammen!']);
+    confetti('#ffd97a'); toast({ emoji: '👨‍👩‍👧‍👦', name: 'Hele familien', color: '#ffd97a' }, [`🎉 ${fgoal.emoji} ${fgoal.title}!`, 'Godt klaret alle sammen!']);
     const { error } = await sb().from('chores_family_goals').update({ done_at: fgoal.done_at }).eq('id', fgoal.id);
     if (error) { console.warn('Familiemål:', error.message); loadFamilyGoal(); }
   }
@@ -641,7 +642,7 @@
     if (!ok) return;
     balance[kidId] = starsOf(kid) - r.cost;
     const wasGoal = kid.goal_reward_id === r.id; if (wasGoal) kid.goal_reward_id = null;
-    render(); confetti(kid.color);
+    render(); confetti(colorOf(kid));
     if (wasGoal) sb().from('chores_kids').update({ goal_reward_id: null }).eq('id', kid.id).then(({ error }) => { if (error) console.warn('Sparemål:', error.message); });
     const { error } = await sb().from('chores_redemptions').insert({ kid_id: kidId, reward_id: r.id, title: `${r.emoji} ${r.title}`, stars: r.cost, created_by: me && me.displayName });
     if (error) { console.warn('Indløs:', error.message); reload(); }
@@ -749,7 +750,7 @@
         <div class="ed-move"><button type="button" class="pill-btn" data-act="move" data-id="${k.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Flyt op">↑</button><button type="button" class="pill-btn" data-act="move" data-id="${k.id}" data-d="1" ${i < kids.length - 1 ? '' : 'disabled'} aria-label="Flyt ned">↓</button></div>
         ${emojiBtn('chores_kids', k.id, k.emoji)}${textIn('chores_kids', k.id, 'name', k.name)}
         <div class="ed-chips"><button type="button" class="chip${k.adult ? '' : ' active'}" data-act="adult" data-id="${k.id}" data-v="0">Barn</button><button type="button" class="chip${k.adult ? ' active' : ''}" data-act="adult" data-id="${k.id}" data-v="1">Voksen</button></div>
-        <div class="ed-colors">${COLORS.map((c) => `<button type="button" class="swatch${k.color === c ? ' on' : ''}" style="--c:${c}" data-act="color" data-id="${k.id}" data-color="${c}" aria-label="Farve"></button>`).join('')}</div>
+        ${window.People.is(k.name) ? '<span class="ed-colors"><span class="swatch" style="--c:' + colorOf(k) + '" title="Fast familiefarve"></span></span>' : `<div class="ed-colors">${COLORS.map((c) => `<button type="button" class="swatch${k.color === c ? ' on' : ''}" style="--c:${c}" data-act="color" data-id="${k.id}" data-color="${c}" aria-label="Farve"></button>`).join('')}</div>`}
         <span class="hint">⭐ ${starsOf(k)}</span>
         <button type="button" class="pill-btn" data-act="adjust" data-id="${k.id}" data-d="1">+1 ⭐</button>
         <button type="button" class="pill-btn" data-act="adjust" data-id="${k.id}" data-d="-1">−1 ⭐</button>

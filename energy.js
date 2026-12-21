@@ -193,13 +193,13 @@
   }
 
   // Farve efter pris: grøn (billig) -> gul -> orange -> rød (dyr), ud fra dagens fordeling
-  const PRICE_COLORS = ['#2f9e6b', '#8cbf3f', '#e0b22e', '#ef8a2f', '#d9483b'];
+  const PRICE_COLORS = ['#7cc9a1', '#b4d483', '#efcf77', '#f3b07f', '#ea9290'];
   const colorAt = (v, lo, hi) => {
     const f = hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : 0;
     return PRICE_COLORS[Math.round(f * (PRICE_COLORS.length - 1))];
   };
   // Mørkere udgave til tekst, så den kan læses på lys baggrund
-  const TEXT_COLORS = ['#1f7a50', '#557f16', '#9a7200', '#b8581a', '#b3332a'];
+  const TEXT_COLORS = [1, 2, 3, 4, 5].map((n) => `var(--price-${n})`);
   const textColorAt = (v, lo, hi) => TEXT_COLORS[PRICE_COLORS.indexOf(colorAt(v, lo, hi))];
   const niceStep = (span) => { const raw = span / 4; const m = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map((k) => k * m).find((k) => k >= raw); };
 
