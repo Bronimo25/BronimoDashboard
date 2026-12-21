@@ -59,7 +59,7 @@
   // Batteriring med ladegrænsen som et lille hak
   function ring(pct, limit, charging) {
     const r = 54, c = 2 * Math.PI * r, p = Math.max(0, Math.min(100, pct || 0));
-    const col = p < 20 ? '#e5484d' : p < 40 ? '#f0a020' : '#34c77b';
+    const col = p < 20 ? '#ec9094' : p < 40 ? '#f3c27a' : '#7fcfa2';
     const tick = limit != null ? (() => { const a = (limit / 100) * 2 * Math.PI - Math.PI / 2; return `<line x1="${70 + 46 * Math.cos(a)}" y1="${70 + 46 * Math.sin(a)}" x2="${70 + 64 * Math.cos(a)}" y2="${70 + 64 * Math.sin(a)}" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>`; })() : '';
     return `<svg class="xp-ring${charging ? ' charging' : ''}" viewBox="0 0 140 140" aria-hidden="true">
       <circle cx="70" cy="70" r="${r}" fill="none" stroke="var(--line)" stroke-width="12"/>
@@ -411,7 +411,7 @@
     });
     return s + '</svg>';
   }
-  const priceCol = (v, lo, hi) => { const C = ['#2f9e6b', '#8cbf3f', '#e0b22e', '#ef8a2f', '#d9483b']; if (v == null) return '#9dbdf2'; const f = hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : 0; return C[Math.round(f * 4)]; };
+  const priceCol = (v, lo, hi) => { const C = ['#7cc9a1', '#b4d483', '#efcf77', '#f3b07f', '#ea9290']; if (v == null) return '#a9c5f5'; const f = hi > lo ? Math.min(1, Math.max(0, (v - lo) / (hi - lo))) : 0; return C[Math.round(f * 4)]; };
   async function guardLog(days) {
     const since = new Date(Date.now() - days * 86400000).toISOString();
     const { data } = await window.sb.from('xpeng_guard_log').select('at, action, price').gte('at', since).order('at');
@@ -435,8 +435,8 @@
       ? Array.from({ length: 12 }, (_, m) => { const e = d.per.find((x) => x.t.getMonth() === m); const p = e && e.pk ? e.kr / e.pk : null; return { v: e ? e.kwh : 0, c: priceCol(p, lo, hi), l: new Date(2026, m, 1).toLocaleDateString(LOCALE, { month: 'short' }).replace('.', ''), tip: `${fmt(e ? e.kwh : 0)} kWh${p != null ? ` · ${fmt(p, 2)} kr/kWh` : ''}` }; })
       : (() => { const n = tab === 'd7' ? 7 : 31; const t0 = new Date(); t0.setHours(0, 0, 0, 0); return Array.from({ length: n }, (_, i) => { const t = new Date(t0.getTime() - (n - 1 - i) * 86400000); const e = d.per.find((x) => x.t.toDateString() === t.toDateString()); const p = e && e.pk ? e.kr / e.pk : null; return { v: e ? e.kwh : 0, c: priceCol(p, lo, hi), l: n === 7 || t.getDay() === 1 ? t.toLocaleDateString(LOCALE, n === 7 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }) : '', tip: `${t.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' })}: ${fmt(e ? e.kwh : 0, 1)} kWh${p != null ? ` · ${fmt(p, 2)} kr/kWh` : ''}` }; }); })();
     const hodItems = d.step <= 1
-      ? Array.from({ length: 24 }, (_, h) => { const v = (d.hod.find((x) => x[0] === h) || [0, 0])[1]; return { v, c: h < 6 ? '#2f9e6b' : h < 17 ? '#e0b22e' : '#ef8a2f', l: h % 3 === 0 ? String(h).padStart(2, '0') : '', tip: `kl. ${String(h).padStart(2, '0')}: ${fmt(v, 1)} kWh` }; })
-      : (() => { const s0 = d.hod.length ? d.hod[0][0] % d.step : 0; return Array.from({ length: Math.round(24 / d.step) }, (_, i) => { const h = s0 + i * d.step; return [h, (d.hod.find((x) => x[0] === h) || [0, 0])[1]]; }); })().map(([h, v]) => ({ v, c: h < 6 ? '#2f9e6b' : h < 17 ? '#e0b22e' : '#ef8a2f', l: `${String(h).padStart(2, '0')}–${String((h + d.step) % 24).padStart(2, '0')}`, tip: `kl. ${String(h).padStart(2, '0')}–${String((h + d.step) % 24).padStart(2, '0')}: ${fmt(v)} kWh` }));
+      ? Array.from({ length: 24 }, (_, h) => { const v = (d.hod.find((x) => x[0] === h) || [0, 0])[1]; return { v, c: h < 6 ? '#7cc9a1' : h < 17 ? '#efcf77' : '#f3b07f', l: h % 3 === 0 ? String(h).padStart(2, '0') : '', tip: `kl. ${String(h).padStart(2, '0')}: ${fmt(v, 1)} kWh` }; })
+      : (() => { const s0 = d.hod.length ? d.hod[0][0] % d.step : 0; return Array.from({ length: Math.round(24 / d.step) }, (_, i) => { const h = s0 + i * d.step; return [h, (d.hod.find((x) => x[0] === h) || [0, 0])[1]]; }); })().map(([h, v]) => ({ v, c: h < 6 ? '#7cc9a1' : h < 17 ? '#efcf77' : '#f3b07f', l: `${String(h).padStart(2, '0')}–${String((h + d.step) % 24).padStart(2, '0')}`, tip: `kl. ${String(h).padStart(2, '0')}–${String((h + d.step) % 24).padStart(2, '0')}: ${fmt(v)} kWh` }));
     const sess = (hist.sessions || []).slice(0, 6);
     const sessRows = [];
     for (const x of sess) {
@@ -450,8 +450,8 @@
     const body = `${tabs}<div class="pd-cards">
         ${card('Ladet', `${fmt(d.kwh)} kWh`, `ca. ${fmt(d.kwh * EFF / 0.2)} km kørsel`)}
         ${card('Betalt ca.', d.kr != null ? `${fmt(d.kr)} kr` : '–', d.partial ? 'nogle timer mangler pris' : 'Halo25-måler × timepris')}
-        ${card('Gns. pris', d.avg != null ? `${fmt(d.avg, 2)} kr` : '–', 'pr. kWh, inkl. tillæg', '#1f7a50')}
-        ${card(d.saved != null && d.saved < 0 ? 'Dyrere ca.' : 'Sparet ca.', d.saved != null ? `${fmt(Math.abs(d.saved))} kr` : '–', 'ift. døgnets gennemsnitspris', d.saved > 0 ? '#1f7a50' : d.saved < 0 ? '#b3332a' : '')}
+        ${card('Gns. pris', d.avg != null ? `${fmt(d.avg, 2)} kr` : '–', 'pr. kWh, inkl. tillæg', 'var(--green)')}
+        ${card(d.saved != null && d.saved < 0 ? 'Dyrere ca.' : 'Sparet ca.', d.saved != null ? `${fmt(Math.abs(d.saved))} kr` : '–', 'ift. døgnets gennemsnitspris', d.saved > 0 ? 'var(--green)' : d.saved < 0 ? 'var(--red)' : '')}
         ${card('Opladninger', fmt(d.sessions), `${d.sessions ? `ca. ${fmt(d.kwh / d.sessions)} kWh pr. gang · ` : ''}typisk ${fmt(rate.kw, 1)} kW`)}
       </div>
       <div class="st-two">
@@ -472,7 +472,7 @@
     const E = window.Energy;
     const body = E && E.upcomingHtml ? E.upcomingHtml({ limit: cap.enabled ? cap.limit : null, plan: pl ? pl.plan : [] }) : '<div class="cal-empty">Strømprisen er ikke klar.</div>';
     return `<section class="ins-tile xp-price" data-more="prices">
-      <div class="ins-head"><h3>⚡ Strømpris de kommende timer</h3><span class="ins-r">${pl && pl.plan.length ? '<b style="color:#2f7de1">▬</b> forventet opladning · ' : ''}${cap.enabled ? 'grå = over grænsen · ' : ''}tryk for alle priser ›</span></div>
+      <div class="ins-head"><h3>⚡ Strømpris de kommende timer</h3><span class="ins-r">${pl && pl.plan.length ? '<b style="color:var(--accent-fill)">▬</b> forventet opladning · ' : ''}${cap.enabled ? 'grå = over grænsen · ' : ''}tryk for alle priser ›</span></div>
       ${body}
     </section>`;
   }

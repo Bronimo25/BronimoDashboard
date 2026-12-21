@@ -70,13 +70,13 @@
         body += list.length ? list.map((e) => {
           const time = e.allDay ? 'Hele dagen'
             : sameDay(e.s, d) ? e.s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) : 'Fortsat';
-          return `<div class="event" data-ev="${events.indexOf(e)}" style="--c:${esc(cal.color)}">
+          return `<div class="event" data-ev="${events.indexOf(e)}" style="--c:${esc(colorOf(cal.name))}">
             <span class="event-time">${esc(time)}</span>
             <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}</span></div>`;
         }).join('') : `<div class="cal-empty">${i === 0 && hidePast && events.some((e) => e.calendar === cal.name && isOver(e) && sameDay(e.e, d)) ? 'Ingen flere aftaler i dag' : 'Ingen aftaler'}</div>`;
         body += '</div>';
       }
-      return `<div class="cal-col"><div class="cal-col-head"><span class="cal-dot" style="background:${esc(cal.color)}"></span>${esc(cal.name)}</div>
+      return `<div class="cal-col"><div class="cal-col-head"><span class="cal-dot" style="background:${esc(colorOf(cal.name))}"></span>${esc(cal.name)}</div>
         <div class="cal-col-body">${body}</div></div>`;
     }).join('');
     renderMeals(today);
@@ -228,7 +228,7 @@
     const diff = Math.round((d - today) / 86400000);
     return diff === 0 ? 'I dag' : diff === 1 ? 'I morgen' : fmtDay(d);
   };
-  const colorOf = (name) => (calendars.find((c) => c.name === name) || {}).color || 'var(--accent)';
+  const colorOf = (name) => window.People.color(name, (calendars.find((c) => c.name === name) || {}).color);
 
   function eventDetail(e) {
     let when;
@@ -502,7 +502,7 @@
     $('#calPickerWrap').hidden = !calendars.length;
     $('#calPicker').innerHTML = calendars.filter((c) => !special(c.name)).map((c) => `<label class="pick">
       <input type="checkbox" value="${esc(c.name)}"${hidden.has(c.name) ? '' : ' checked'}>
-      <span><span class="cal-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</span></label>`).join('');
+      <span><span class="cal-dot" style="background:${esc(colorOf(c.name))}"></span>${esc(c.name)}</span></label>`).join('');
   }
 
   async function openSettings() {
@@ -568,7 +568,7 @@
   function renderFeeds(feeds) {
     const el = $('#feedList'); if (!el) return;
     el.innerHTML = feeds.map((f) => `<div class="feed-row${f.on ? '' : ' off'}" data-feed="${esc(f.id)}">
-      <span class="cal-dot" style="background:${esc(f.color)}"></span>
+      <span class="cal-dot" style="background:${esc(window.People.color(f.name, f.color))}"></span>
       <span class="feed-name">${esc(f.name)}<span class="feed-host">${esc(f.host)}</span></span>
       <label class="pick"><input type="checkbox" data-feed-on${f.on ? ' checked' : ''}><span>Vis</span></label>
       <button type="button" class="pill-btn ed-del" data-feed-del data-name="${esc(f.name)}">Fjern</button></div>`).join('');

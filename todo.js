@@ -45,7 +45,7 @@
   /* ---------- Personer ---------- */
   const person = (n) => people.find((p) => p.name === n);
   const avatar = (n) => (n
-    ? `<span class="td-av" style="background:${esc((person(n) || {}).color || '#8a93a3')}" title="${esc(n)}">${esc(n.slice(0, 1))}</span>`
+    ? `<span class="td-av" style="background:${esc(window.People.color(n, (person(n) || {}).color || '#b4bbc8'))}" title="${esc(n)}">${esc(n.slice(0, 1))}</span>`
     : '<span class="td-av all" title="Fælles">👪</span>');
 
   /* ---------- Årshjulet ---------- */
@@ -183,7 +183,7 @@
     return opts.map(([v, label]) => `<button type="button" class="chip${(edit[key] ?? '') === (v ?? '') ? ' active' : ''}" data-k="${key}" data-v="${esc(v ?? '')}">${label}</button>`).join('');
   }
   function drawEditor() {
-    const who = chips('assignee', [[null, '👪 Fælles'], ...people.map((p) => [p.name, `<span class="td-dot" style="background:${esc(p.color)}"></span>${esc(p.name)}`])]);
+    const who = chips('assignee', [[null, '👪 Fælles'], ...people.map((p) => [p.name, `<span class="td-dot" style="background:${esc(window.People.color(p.name, p.color))}"></span>${esc(p.name)}`])]);
     let html = `<div class="td-lbl">Ansvarlig</div><div class="chips">${who}</div>`;
     if (!edit.aar) {
       const sat = (() => { const d = today0(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); return iso(d); })();

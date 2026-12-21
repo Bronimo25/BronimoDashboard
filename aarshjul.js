@@ -7,22 +7,24 @@
   const sb = () => window.sb;
   const MONTHS = ['Januar', 'Februar', 'Marts', 'April', 'Maj', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'December'];
   const MON_SHORT = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-  // Farver pr. kvartal. Standard som i Excel-årshjulet: lyseblå, grøn, orange, mørkeblå.
+  // Farver pr. kvartal. Standard er pastel: lyseblå, grøn, orange, lilla.
   // Kan ændres under ✏️ Rediger → Farver. Gemmes i aarshjul_settings (fælles for alle skærme)
   // og i localStorage, så de også virker før tabellen findes.
-  const DEFAULT_COLS = ['#1593d0', '#23843f', '#e5702c', '#1d5b84'];
+  const DEFAULT_COLS = ['#7fb8e6', '#8cc98f', '#f2b279', '#a99ad9'];
   const COL_PRESETS = [
     ['Standard', DEFAULT_COLS],
-    ['Årstider', ['#5b8fd6', '#3f9e4d', '#e0a526', '#c4572c']],
-    ['Pastel', ['#7fb8e6', '#8cc98f', '#f2b279', '#a99ad9']],
+    ['Årstider', ['#9fc0ee', '#9bd0a2', '#f0cf83', '#eba98a']],
     ['Dæmpet', ['#4f7a94', '#6b8f5e', '#b5835a', '#6c6a8c']],
     ['Klar', ['#0a84ff', '#30b04f', '#ff9f0a', '#bf5af2']],
     ['Mørk', ['#1d4f7a', '#1f5e3a', '#9a4a1e', '#3d2f6b']],
   ];
-  const COL_SWATCHES = ['#1593d0', '#0a84ff', '#5b8fd6', '#7fb8e6', '#1d5b84', '#1d4f7a', '#23843f', '#30b04f', '#3f9e4d', '#8cc98f', '#0f8b8d', '#e5702c', '#ff9f0a', '#e0a526', '#f2b279', '#c4572c', '#d9445a', '#e86fa0', '#bf5af2', '#a99ad9', '#6c6a8c', '#5f6b7a'];
+  const COL_SWATCHES = ['#9fc0ee', '#9bd0a2', '#f0cf83', '#eba98a', '#1593d0', '#0a84ff', '#5b8fd6', '#7fb8e6', '#1d5b84', '#1d4f7a', '#23843f', '#30b04f', '#3f9e4d', '#8cc98f', '#0f8b8d', '#e5702c', '#ff9f0a', '#e0a526', '#f2b279', '#c4572c', '#d9445a', '#e86fa0', '#bf5af2', '#a99ad9', '#6c6a8c', '#5f6b7a'];
   const COL_KEY = 'bronimo.aarshjul.colors';
   const validCols = (c) => Array.isArray(c) && c.length === 4 && c.every((x) => /^#[0-9a-f]{6}$/i.test(x));
-  let QCOL = (() => { try { const c = JSON.parse(localStorage.getItem(COL_KEY)); return validCols(c) ? c : [...DEFAULT_COLS]; } catch (_) { return [...DEFAULT_COLS]; } })();
+  // Årstider blev pastel 21. dec: skærme og database, der har de gamle farver gemt, får de nye vist
+  const OLD_SEASONS = '#5b8fd6,#3f9e4d,#e0a526,#c4572c';
+  const upgrade = (c) => (c.join() === OLD_SEASONS ? [...COL_PRESETS.find(([n]) => n === 'Årstider')[1]] : c);
+  let QCOL = (() => { try { const c = JSON.parse(localStorage.getItem(COL_KEY)); return validCols(c) ? upgrade(c) : [...DEFAULT_COLS]; } catch (_) { return [...DEFAULT_COLS]; } })();
   let colsShared = false; // aarshjul_settings findes
   const EMOJIS = ['🔧', '🛠️', '🪛', '🔨', '🧰', '☕', '💧', '🚿', '🌬️', '🛢️', '🚲', '☀️', '🤖', '✂️', '🪟', '🚪', '🐀', '🧽', '🧱', '❄️', '🔥', '🌡️', '🏠', '🏡', '🌳', '🌱', '🍂', '🌷', '🪴', '🧹', '🗑️', '🚗', '🛞', '🔋', '💡', '🔌', '🧯', '🚨', '🪜', '🎨', '🧼', '🧺', '📋', '💰', '🧾', '🎄', '🐾', '🏊'];
   // Bruges kun indtil tabellerne findes, så hjulet kan ses med det samme
@@ -38,7 +40,7 @@
   let tasks = []; let done = [];
   let people = []; // familien fra chores_kids (navn + farve) til "ansvarlig"
   const ORDER = ['Rune', 'Lærke', 'Filippa', 'William'];
-  const whoChip = (n) => { if (!n) return ''; const p = people.find((x) => x.name === n); return `<span class="yt-who" style="--w:${esc(p ? p.color : '#8a93a3')}">${esc(n)}</span>`; };
+  const whoChip = (n) => { if (!n) return ''; const p = people.find((x) => x.name === n); return `<span class="yt-who" style="--w:${esc(window.People.color(n, p ? p.color : '#b4bbc8'))}">${esc(n)}</span>`; };
   let demo = false; let loaded = false; let status = 'Henter årshjulet…';
   let me = null;
   const now = () => new Date();
@@ -65,7 +67,7 @@
     ]);
     people = (k.data || []).sort((a, b) => ((ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99)) || a.position - b.position);
     colsShared = !st.error;
-    if (!st.error && st.data && validCols(st.data.colors)) setCols(st.data.colors, false);
+    if (!st.error && st.data && validCols(st.data.colors)) setCols(upgrade(st.data.colors), false);
     const err = t.error || d.error;
     if (err) {
       if (/aarshjul|relation|schema cache/i.test(err.message || '')) { demo = true; tasks = SEED; done = []; status = ''; }

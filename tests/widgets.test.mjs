@@ -1,7 +1,7 @@
 // Rene regler i widgetterne: vejr, todo, tilbud, strømpris, kalender og affald, farver.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load } from './browser.mjs';
+import { load, read } from './browser.mjs';
 
 const at = (t, time) => t.mock.timers.enable({ apis: ['Date'], now: new Date(time) }); // dansk tid
 
@@ -62,7 +62,7 @@ test('strøm: en formel med andet end tal og regnetegn køres ikke', async (t) =
 });
 
 const ev = (title, start, end, calendar = 'Familie') => ({ title, start, end, allDay: start.length === 10, calendar });
-const calendar = (events) => load(['calendar.js'], { storage: { 'bronimo.calendar.cache': { at: Date.now(), data: { events, calendars: [{ name: 'Familie', color: '#123456' }] } } } });
+const calendar = (events) => load(['theme.js', 'calendar.js'], { storage: { 'bronimo.calendar.cache': { at: Date.now(), data: { events, calendars: [{ name: 'Familie', color: '#123456' }] } } } });
 test('kalender: I dag-kortet viser kommende aftaler, ikke overståede, madplan eller affald', (t) => {
   at(t, '2026-12-21T12:00');
   const { Calendar: C } = calendar([
@@ -71,7 +71,7 @@ test('kalender: I dag-kortet viser kommende aftaler, ikke overståede, madplan e
     ev('Lasagne', '2026-12-21', '2026-12-22', 'Madplan'), ev('Papir', '2026-12-22', '2026-12-23', 'Tømning'),
   ]).window;
   assert.deepEqual(C.upcoming().map((x) => [x.e.title, x.day]), [['Ferie', 0], ['Svømning', 0], ['Tandlæge', 1]]);
-  assert.equal(C.upcoming()[1].color, '#123456');
+  assert.match(C.upcoming()[1].color, /^#[0-9a-f]{6}$/);
   assert.equal(C.meal(0), 'Lasagne'); assert.equal(C.meal(1), '', 'heldag slutter dagen før slutdatoen');
 });
 for (const [time, want] of [['2026-12-21T14:59', false], ['2026-12-21T15:00', true], ['2026-12-22T08:59', true], ['2026-12-22T09:00', false]]) {
@@ -85,4 +85,26 @@ for (const [time, want] of [['2026-12-21T14:59', false], ['2026-12-21T15:00', tr
 test('farver: kontrasten regnes efter WCAG', () => {
   const { contrast } = load(['theme.js']).window.Theme;
   assert.equal(Math.round(contrast('#000000', '#ffffff')), 21); assert.equal(contrast('#123456', '#123456'), 1);
+});
+
+test('personfarver: samme person har samme farve, uanset hvor navnet kommer fra', () => {
+  const { People } = load(['theme.js']).window;
+  for (const n of ['Rune', "Rune's Kalender", 'Runes kalender', 'Rune arbejde']) assert.equal(People.color(n, '#ff0000'), 'var(--p-rune)', n);
+  assert.equal(People.color('Lærkes kalender', '#ff2968'), 'var(--p-laerke)'); assert.equal(People.color('Filippa'), 'var(--p-filippa)');
+  assert.equal(People.is('Rune og Lærke'), false, 'to navne er ikke én person'); assert.equal(People.is('Prunella'), false);
+});
+test('personfarver: andre farver gøres lyse nok til mørk tekst, og kuløren bevares', () => {
+  const { window: { People, Theme } } = load(['theme.js']);
+  for (const c of ['#ff0000', '#123456', '#000000', '#1068bfff', '#7c4dd9']) assert.ok(Theme.contrast('#1c2333', People.pastel(c)) >= 4.5, c);
+  const [r, g, b] = People.pastel('#1068bf').match(/\w\w/g).map((x) => parseInt(x, 16)); assert.ok(b > g && g > r);
+});
+// Kontrast på farverne i styles.css (lyst tema): tekst mindst 4,5:1 på kort og på dens egen flade
+test('farver: tekst kan læses på kort, toner og pastelflader', () => {
+  const { contrast } = load(['theme.js']).window.Theme;
+  const v = Object.fromEntries([...read('styles.css').split('}')[0].matchAll(/(--[\w-]+): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+  const ok = (a, b) => assert.ok(contrast(v[a], v[b]) >= 4.5, `${a} på ${b}: ${contrast(v[a], v[b]).toFixed(2)}`);
+  for (const c of ['accent', 'green', 'amber', 'red']) { ok(`--${c}`, '--card'); ok(`--${c}`, '--card-2'); ok(`--${c}`, `--tint-${c === 'accent' ? 'blue' : c}`); ok(`--on-${c}`, `--${c}-fill`); }
+  ok('--amber', '--tint-amber-2'); ok('--teal', '--tint-teal'); ok('--muted', '--card-2'); ok('--offer', '--card');
+  for (const p of ['rune', 'laerke', 'filippa', 'william', 'faelles', 'boern']) ok('--on-person', `--p-${p}`);
+  for (const n of [1, 2, 3, 4, 5]) ok(`--price-${n}`, '--card-2');
 });

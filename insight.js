@@ -181,15 +181,15 @@
   }
 
   /* ---------- Fælles byggeklodser ---------- */
-  const COLORS = ['#e07b39', '#8a5cd6', '#14a3b8', '#22a55a', '#d4498b', '#7a8699'];
-  const OUT_COLOR = '#2f6fe4';
+  const COLORS = ['#eda67a', '#b197e6', '#6fc3cf', '#7cc79c', '#e890b8', '#a3adbd'];
+  const OUT_COLOR = '#7fa6ea';
   const pill = (cls, txt) => `<span class="ins-pill ${cls}">${txt}</span>`;
   const legend = (items) => `<div class="ins-leg">${items.map(([c, l, dash]) => `<span><i style="background:${c}"${dash ? ' class="dash"' : ''}></i>${esc(l)}</span>`).join('')}</div>`;
   const tile = (cls, head, body, devId) => `<section class="ins-tile ${cls}"${devId ? ` data-dev="${esc(devId)}"` : ''}><div class="ins-head">${head}</div>${body}</section>`;
   const RANGES = [['last24Hours', '24 t'], ['last7Days', '7 d'], ['last31Days', '30 d'], ['thisYear', 'I år']];
   const rangeOf = (k, def) => localStorage.getItem(`bronimo.ins.${k}`) || def;
   const rangeSeg = (k, cur, list = RANGES) => `<div class="seg ins-seg">${list.map(([id, l]) => `<button type="button" class="seg-btn${id === cur ? ' active' : ''}" data-ins-range="${k}:${id}">${l}</button>`).join('')}</div>`;
-  const fact = (label, value, sub = '', color = '') => `<div class="ins-fact"><span class="stat-label">${label}</span><b${color ? ` style="color:${color}"` : ''}>${value}</b>${sub ? `<span class="stat-sub">${sub}</span>` : ''}</div>`;
+  const fact = (label, value, sub = '', color = '') => `<div class="ins-fact"><span class="stat-label">${label}</span><b${color ? ` style="color:color-mix(in srgb, ${color} 45%, var(--text))"` : ''}>${value}</b>${sub ? `<span class="stat-sub">${sub}</span>` : ''}</div>`;
   const facts = (...f) => `<div class="ins-facts">${f.join('')}</div>`;
   const energyUse = (id) => (window.Energy && window.Energy.deviceUse ? window.Energy.deviceUse(id) : null);
   const yearDev = (id) => { const r = window.Energy && window.Energy.report && window.Energy.report('year'); return r ? r.devices.find((x) => x.id === id) : null; };
@@ -249,7 +249,7 @@
       const u = energyUse(d.id); const w = powerOf(d);
       let lastRun = null;
       for (let i = days.length - 1; i >= 0; i--) { if (days[i].v > 0.5) { let j = i, k = 0; while (j >= 0 && days[j].v > 0.5) { k += days[j].v; j--; } lastRun = { t: days[j + 1].t, kwh: k }; break; } }
-      const groups = days.map((x) => { const dd = new Date(x.t); return { tick: dd.getDate() % 5 === 1 && dd.getDate() < 30 ? `${dd.getDate()}/${dd.getMonth() + 1}` : '', vals: [{ v: x.v, color: '#22a55a' }] }; });
+      const groups = days.map((x) => { const dd = new Date(x.t); return { tick: dd.getDate() % 5 === 1 && dd.getDate() < 30 ? `${dd.getDate()}/${dd.getMonth() + 1}` : '', vals: [{ v: x.v, color: '#7cc79c' }] }; });
       const body = facts(
         fact('Sidste 30 dage', `${fmt1(sum)} kWh`, `opladning ${nights} af 30 dage`),
         u && u.month ? fact('Denne måned', krTxt(u.month.kr), `${fmt1(u.month.kwh)} kWh · Homeys timepriser`) : '',
@@ -263,7 +263,7 @@
   function poolEnergyTile(big) {
     const meters = devs().filter((d) => isPool(d) && has(d, 'meter_power'));
     if (!meters.length) return '';
-    const s = meters.map((d, i) => ({ d, color: ['#14a3b8', '#e07b39', '#8a5cd6', '#22a55a'][i % 4], m: deltas(devLog(d, 'meter_power', 'thisYear') || [], monthKey) }));
+    const s = meters.map((d, i) => ({ d, color: ['#6fc3cf', '#eda67a', '#b197e6', '#7cc79c'][i % 4], m: deltas(devLog(d, 'meter_power', 'thisYear') || [], monthKey) }));
     const keys = [...new Set(s.flatMap((x) => Object.keys(x.m)))].sort();
     const used = keys.filter((k) => s.some((x) => (x.m[k] || 0) > 0.5));
     const now = new Date(); const yr = now.getFullYear();
@@ -286,7 +286,7 @@
       let last = null;
       for (let j = yearPts.length - 1; j > 0; j--) if (yearPts[j].v - yearPts[j - 1].v > min) { last = yearPts[j - 1].t; break; }
       const days = daily(devLog(d, 'meter_water', 'last31Days'), 30, min);
-      return { d, color: ['#2f6fe4', '#14a3b8', '#22a55a', '#8a5cd6'][i % 4], k, days, last, sum: days.reduce((a, b) => a + b.v, 0) * k, year: (deltas(yearPts, () => 'y', min).y || 0) * k };
+      return { d, color: ['#7fa6ea', '#6fc3cf', '#7cc79c', '#b197e6'][i % 4], k, days, last, sum: days.reduce((a, b) => a + b.v, 0) * k, year: (deltas(yearPts, () => 'y', min).y || 0) * k };
     });
     const flowTxt = (d) => {
       const f = Number(val(d, 'measure_water'));
@@ -345,7 +345,7 @@
       fact('Afstand ned til saltet', `${fmt(c.value)} ${esc(unit)}`, 'større afstand = mindre salt'),
       fact('Status', empty ? 'Tom – fyld salt på' : 'OK', '', empty ? 'var(--red)' : 'var(--green)'),
       refill ? fact('Sidst fyldt op', dateTxt(refill), ago(refill)) : '',
-    ) + chart({ type: 'line', series: [{ pts, color: '#7a8699', area: true }] }, 'mid');
+    ) + chart({ type: 'line', series: [{ pts, color: '#a3adbd', area: true }] }, 'mid');
     return tile('t-salt', `<h3>🧂 Blødgøringsanlæg · salt</h3>${rangeSeg('salt', res, [['last31Days', '30 d'], ['thisYear', 'I år']])}`, body, d.id);
   }
 
@@ -367,7 +367,7 @@
     const now = pts && pts.length ? pts[pts.length - 1].v : null; const mx = pts && pts.length ? Math.max(...pts.map((p) => p.v)) : null;
     const body = facts(fact('CPU nu', now != null ? `${fmt(now, 1)}°` : '–'), fact('Højeste', mx != null ? `${fmt(mx, 1)}°` : '–', UNITS[res]))
       + `<div class="ins-status">${now == null ? '' : now > 75 ? pill('bad', 'Varm – tjek ventilation') : pill('ok', 'Normal temperatur')}</div>`
-      + chart({ type: 'line', series: [{ pts, color: '#d4498b', area: true }], minSpan: 4 }, 'mid');
+      + chart({ type: 'line', series: [{ pts, color: '#e890b8', area: true }], minSpan: 4 }, 'mid');
     return tile('t-homey', `<h3>🖥️ Homey Pro · CPU-temperatur</h3>${fanChip()}${rangeSeg('cpu', res, [['last24Hours', '24 t'], ['last7Days', '7 d'], ['last31Days', '30 d']])}`, body);
   }
 
@@ -379,11 +379,11 @@
 
   /* ---------- Pool ---------- */
   const POOL = [
-    { cap: 'measure_ph', name: 'pH', unit: '', dec: 2, ideal: [7.0, 7.4], scale: [6, 8.4], ok: [5.5, 9], color: '#8a5cd6' },
-    { cap: 'measure_orp', name: 'Redox', unit: 'mV', dec: 0, ideal: [650, 750], scale: [300, 900], ok: [50, 1200], color: '#14a3b8' },
-    { cap: 'measure_salt', name: 'Salt', unit: 'mg/L', dec: 0, ideal: [3000, 4500], scale: [1000, 6000], ok: [500, 10000], color: '#2f6fe4' },
-    { cap: 'measure_temperature', name: 'Vandtemperatur', unit: '°C', dec: 1, ideal: [26, 30], scale: [5, 35], ok: [0, 45], color: '#e07b39' },
-    { cap: 'measure_tds', name: 'TDS', unit: 'ppm', dec: 0, ideal: null, scale: [0, 5000], ok: [1, 20000], color: '#7a8699' },
+    { cap: 'measure_ph', name: 'pH', unit: '', dec: 2, ideal: [7.0, 7.4], scale: [6, 8.4], ok: [5.5, 9], color: '#b197e6' },
+    { cap: 'measure_orp', name: 'Redox', unit: 'mV', dec: 0, ideal: [650, 750], scale: [300, 900], ok: [50, 1200], color: '#6fc3cf' },
+    { cap: 'measure_salt', name: 'Salt', unit: 'mg/L', dec: 0, ideal: [3000, 4500], scale: [1000, 6000], ok: [500, 10000], color: '#7fa6ea' },
+    { cap: 'measure_temperature', name: 'Vandtemperatur', unit: '°C', dec: 1, ideal: [26, 30], scale: [5, 35], ok: [0, 45], color: '#eda67a' },
+    { cap: 'measure_tds', name: 'TDS', unit: 'ppm', dec: 0, ideal: null, scale: [0, 5000], ok: [1, 20000], color: '#a3adbd' },
   ];
   const numTxt = (v, dec) => fmt(v, dec);
   function scaleBg(m) {
@@ -491,7 +491,7 @@
         let note = '';
         if (pts && pts.length > 30) { const a = pts[0], b = pts[pts.length - 1]; const perM = ((a.v - b.v) / ((b.t - a.t) / DAY)) * 30; if (perM > 0.2) note = `Falder ca. ${fmt(perM, 1)} % pr. måned i brug.`; }
         html += tile('t-pbatt', `<h3>🔋 ${esc(meter.name)} · batteri</h3><span class="ins-r">${fmt(val(meter, 'measure_battery'))} %</span>`,
-          chart({ type: 'line', series: [{ pts, color: '#22a55a', area: true }], min: 0 }, 'mid') + `<div class="ins-foot">${note}</div>`, meter.id);
+          chart({ type: 'line', series: [{ pts, color: '#7cc79c', area: true }], min: 0 }, 'mid') + `<div class="ins-foot">${note}</div>`, meter.id);
       }
     }
     html += poolEnergyTile(true);
