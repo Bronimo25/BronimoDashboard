@@ -3096,3 +3096,31 @@ dialog,
   .card-home .sh-grid { gap: 14px; }
   .card-home :is(.sh-pane, .ins-grid, .xp-grid) { gap: 18px; }
 }
+
+/* Smarthome: støvsugeren som smal kolonne til højre, sektionerne til venstre (Runes ønske 21. dec) */
+@media (min-width: 1100px) {
+  .grid[data-tab="smarthome"] > .card-home:not([data-sub="insight"], [data-sub="pool"], [data-sub="xpeng"], [data-sub="music"]):has(.robot-slot > .rb:not([hidden])) {
+    display: grid; grid-template-columns: minmax(0, 1fr) 27rem; grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 20px;
+    > * { grid-column: 1 / -1; }
+    > #home { grid-column: 1; grid-row: 3; min-height: 0; }
+    > .sh-top { grid-column: 2; grid-row: 3; min-height: 0; overflow-y: auto; scrollbar-width: none; display: block; }
+    > #homeNote { grid-row: 4; }
+    .robot-slot > .rb { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; min-width: 0; }
+    .rb-map { gap: 10px; }
+    .rb-svg { max-height: 17rem; }
+    .rb-maptools { justify-content: center; }
+    /* navnet øverst, så kortet, så valgene. Etiketten står over sine knapper, så teksten får plads */
+    .rb-side { display: contents; }
+    .rb-head { order: -2; flex-wrap: nowrap; }
+    .rb-head { gap: 6px; }
+    .rb-head .rb-title { flex: 0 0 auto; }
+    .rb-head .rb-state { flex: 0 1 auto; font-size: .88rem; padding: 3px 8px; }
+    .rb-head .rb-bat { margin-left: auto; width: 3.6rem; flex: none; }
+    .rb-room text { font-size: 36px; }
+    .rb-map { order: -1; }
+    .rb-row { flex-direction: column; align-items: stretch; gap: 4px; }
+    .rb-lbl { width: auto; }
+    .rb-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .rb-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  }
+}
