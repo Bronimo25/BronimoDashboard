@@ -98,7 +98,7 @@ export function trimIcs(ics: string, from: Date, to: Date): string {
 }
 
 function dateOf(ev: string, prop: string): string | null {
-  const m = ev.match(new RegExp(`^${prop}[;:][^\\r\\n]*:(\\d{8})(?:T\\d{6}Z?)?[ \\t]*\\r?$`, 'm'));
+  const m = ev.match(new RegExp(`^${prop}(?:;[^\\r\\n]*)?:(\\d{8})(?:T\\d{6}Z?)?[ \\t]*\\r?$`, 'm'));
   return m ? m[1] : null;
 }
 

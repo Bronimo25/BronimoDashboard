@@ -24,13 +24,14 @@ test('links: navn fra kalenderen og en farve, der ikke er i brug', () => {
   assert.equal(calName(cal()), 'Rune, arbejde'); assert.equal(calName('x'), '');
   const first = nextColor([]); assert.notEqual(nextColor([{ color: first }]), first);
 });
-// Tider med TZID, som Outlook skriver dem. (Rene UTC-tider skæres ikke fra her, men sorteres fra i expandIcs.)
 test('gamle aftaler skæres fra, men gentagelser, der stadig kører, beholdes', () => {
   const s = trimIcs(cal(
     ['SUMMARY:Gammel', 'DTSTART;TZID=Romance Standard Time:20200101T100000', 'DTEND;TZID=Romance Standard Time:20200101T110000'], ['SUMMARY:Nu', 'DTSTART;TZID=Romance Standard Time:20261210T100000', 'DTEND;TZID=Romance Standard Time:20261210T110000'],
     ['SUMMARY:Ugentlig', 'DTSTART;TZID=Romance Standard Time:20200101T100000', 'RRULE:FREQ=WEEKLY'], ['SUMMARY:Stoppet', 'DTSTART;TZID=Romance Standard Time:20200101T100000', 'RRULE:FREQ=WEEKLY;UNTIL=20210101T000000Z'],
+    ['SUMMARY:Gammel UTC', 'DTSTART:20200101T100000Z', 'DTEND:20200101T110000Z'], ['SUMMARY:Nu UTC', 'DTSTART:20261211T100000Z', 'DTEND:20261211T110000Z'],
+    ['SUMMARY:Flyttet hertil', 'RECURRENCE-ID:20200101T100000Z', 'DTSTART:20261212T100000Z'], ['SUMMARY:Flyttet herfra', 'RECURRENCE-ID:20261212T100000Z', 'DTSTART:20280101T100000Z'],
     ['SUMMARY:Lang', 'DTSTART;VALUE=DATE:20261101', 'DTEND;VALUE=DATE:20261215']), FROM, TO);
-  assert.deepEqual([...s.matchAll(/SUMMARY:(.*)\r/g)].map((m) => m[1]), ['Nu', 'Ugentlig', 'Lang']);
+  assert.deepEqual([...s.matchAll(/SUMMARY:(.*)\r/g)].map((m) => m[1]), ['Nu', 'Ugentlig', 'Nu UTC', 'Flyttet hertil', 'Flyttet herfra', 'Lang']);
   assert.match(s, /END:VCALENDAR/);
 });
 test('gentagelser foldes ud, aflyste og slettede forekomster er væk', () => {
