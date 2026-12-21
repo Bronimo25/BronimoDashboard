@@ -40,6 +40,11 @@
     ['alarm_bin_full', '🗑️', 'Støvbeholderen er fuld'], ['alarm_tank_empty', '💧', 'Rentvandstanken er tom'], ['alarm_water_box_empty', '💧', 'Vandtanken er tom'],
     ['alarm_tank_full', '🪣', 'Snavsevandstanken er fuld'], ['alarm_battery', '🪫', 'Lavt batteri']];
 
+  // Faste rum-genveje: ét tryk vælger rummene, Start sætter i gang.
+  const FAVS = [{ label: '🍽️ Spisestue', rooms: ['spisestue', 'køkken'] }, { label: '🚪 Entré + gang', rooms: ['entre', 'gang'] }];
+  // Robottens levetid i timer for en ny del (bruges til bjælkerne under Vedligehold).
+  const LIFE = { consumable_filter_hours_left: 150, consumable_main_brush_hours_left: 300, consumable_side_brush_hours_left: 200,
+    consumable_sensor_hours_left: 30, consumable_mesh_hours_left: 150 };
   const norm = (s) => String(s || '').toLowerCase().replace(/é/g, 'e').replace(/[^a-z0-9æøå]/g, '');
   const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
   const prefs = { repeat: 1, ...loadPrefs() }; // tilstand/styrke: uden eget valg bruges robottens nuværende
@@ -143,6 +148,81 @@
     return ['🤖', 'Ude af dock', 'warn'];
   }
 
+  // Seneste rengøring. Robottens egne tal nulstilles bagefter, så ved 0 m² findes turen i Homeys historik.
+  let hist = null; // { id, at, area, time, when }
+  let histBusy = false;
+  async function loadHistory() {
+    if (!live || histBusy || !window.Homey || !Homey.getInsights) return;
+    if (hist && hist.id === dev.id && Date.now() - hist.at < 10 * 60000) return;
+    histBusy = true;
+    const id = dev.id;
+    const series = async (k) => {
+      try {
+        const r = await Homey.getInsights(cfg, id, k, 'last7Days');
+        return (Array.isArray(r) ? r : (r && r.values) || []).filter((p) => p && p.v != null);
+      } catch (_) { return []; }
+    };
+    // Sidste stabile værdi over 0 (gennemsnit hen over en nulstilling tæller ikke), og hvornår den først blev nået.
+    const plateau = (v) => {
+      for (let i = v.length - 1; i > 0; i--) {
+        if (v[i].v <= 0 || Math.abs(v[i].v - v[i - 1].v) > 0.01) continue;
+        let j = i - 1;
+        while (j > 0 && Math.abs(v[j - 1].v - v[i].v) <= 0.01) j--;
+        return { v: v[i].v, t: new Date(v[j].t).getTime() };
+      }
+      return null;
+    };
+    const [a, t] = await Promise.all([series('clean_area'), series('clean_time')]);
+    const pa = plateau(a), pt = plateau(t);
+    hist = { id, at: Date.now(), area: pa && pa.v, time: pt && pt.v, when: pa && pa.t };
+    histBusy = false;
+    render();
+  }
+  function lastClean() {
+    if (!live) return null;
+    const area = val('clean_area'), time = val('clean_time'), ago = val('clean_last');
+    if (area > 0) {
+      const c = cap('clean_last');
+      const base = c && c.lastUpdated ? new Date(c.lastUpdated).getTime() : Date.now();
+      return { area, time, when: ago != null ? base - ago * 3600000 : null };
+    }
+    return hist && hist.id === dev.id && hist.area ? hist : null;
+  }
+  function whenText(ms) {
+    const d = new Date(ms), now = new Date();
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    const clock = d.toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+    return days <= 0 ? `I dag kl. ${clock}` : days === 1 ? `I går kl. ${clock}` : `${d.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'short' })} kl. ${clock}`;
+  }
+  const duration = (h) => (h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} t ${Math.round((h % 1) * 60)} min`);
+
+  function lastHtml() {
+    const l = lastClean();
+    const yes = (k, t) => (val(k) == null ? '' : `${t} ${val(k) ? '✓' : '✗'}`);
+    const kit = live ? [yes('water_box_attached', 'Vandtank'), yes('mop_attached', 'Moppe'),
+      val('dust_collection_frequency') != null && String(val('dust_collection_frequency')) !== '0' ? 'Tømmer selv' : ''].filter(Boolean).join(' · ') : '';
+    if (!l && !kit) return '';
+    const what = l ? [l.when ? whenText(l.when) : '', [`${Math.round(l.area)} m²`, l.time > 0 ? `på ${duration(l.time)}` : ''].filter(Boolean).join(' ')].filter(Boolean).join(' · ') : '';
+    return `<div class="rb-panel rb-last"><b>Sidste rengøring</b>${what ? `<span>${esc(what)}</span>` : ''}${kit ? `<span>${esc(kit)}</span>` : ''}</div>`;
+  }
+
+  function careHtml() {
+    if (!live) return '';
+    const bars = CONSUMABLES.filter(([k]) => val(k) != null).map(([k, t]) => {
+      const h = val(k), pct = Math.max(0, Math.min(1, h / LIFE[k]));
+      const cls = h < 1 ? ' due' : h <= 10 || pct <= 0.15 ? ' low' : '';
+      return { pct, html: `<div class="rb-bar${cls}"><span>${esc(t.replace(' (rengøring)', ''))}</span><i><u style="width:${h < 1 ? 100 : Math.round(pct * 100)}%"></u></i><span>${h < 1 ? 'Nu' : `${Math.round(h)} t`}</span></div>` };
+    }).sort((a, b) => a.pct - b.pct);
+    return bars.length ? `<div class="rb-panel rb-care"><b>Vedligehold</b>${bars.map((x) => x.html).join('')}</div>` : '';
+  }
+
+  let tuneOpen = false;
+  function favHtml(all) {
+    const list = FAVS.map((f, i) => ({ ...f, i, ids: all.filter((r) => f.rooms.some((n) => norm(r.name) === n)).map((r) => r.id) })).filter((f) => f.ids.length);
+    if (!list.length) return '';
+    return `<div class="rb-favs">${list.map((f) => `<button type="button" class="pill-btn${f.ids.length === sel.size && f.ids.every((id) => sel.has(id)) ? ' active' : ''}" data-fav="${f.i}">${esc(f.label)}</button>`).join('')}</div>`;
+  }
+
   function render() {
     if (!root) return;
     if (pressing) { pending = true; return; }
@@ -160,7 +240,11 @@
     const mop = mode !== '0';
     const n = sel.size;
     const alerts = live ? ALERTS.filter(([k]) => val(k) === true) : [];
-    const lowCons = live ? CONSUMABLES.filter(([k]) => val(k) != null && val(k) <= 10) : [];
+    const suction = pick('suction_power', SUCTION, prefs.suction);
+    const water = pick('scrub_intensity', WATER, prefs.water);
+    const route = pick('mop_route', ROUTE, prefs.route);
+    const nameOf = (list, id) => (list.find(([x]) => x === id) || [])[1];
+    const summary = [vac && nameOf(SUCTION, suction), mop && nameOf(WATER, water), mop && nameOf(ROUTE, route)].filter(Boolean).join(' · ');
     const btn = (act, icon, text, extra = '') => `<button type="button" class="pill-btn rb-act" data-act="${act}"${busy ? ' disabled' : ''}${extra}>${icon} ${esc(text)}</button>`;
     const acts = [];
     if (cleaning) {
@@ -192,15 +276,18 @@
           <button type="button" class="rb-info" data-act="info" aria-label="Detaljer om støvsugeren">${window.Dash.INFO_ICON || 'ⓘ'}</button>
         </div>
         ${alerts.length ? `<div class="rb-alerts">${alerts.map(([, i, t]) => `<span class="rb-alert">${i} ${esc(t)}</span>`).join('')}</div>` : ''}
+        ${lastHtml()}
+        ${favHtml(r.all)}
         <div class="rb-row"><span class="rb-lbl">Tilstand</span>${seg('mode', MODES, mode, valuesOf('clean_mode'))}</div>
-        ${vac ? `<div class="rb-row"><span class="rb-lbl">Sugestyrke</span>${seg('suction', SUCTION, pick('suction_power', SUCTION, prefs.suction), valuesOf('suction_power') || SUCTION.slice(0, 4).map(([id]) => id))}</div>` : ''}
-        ${mop ? `<div class="rb-row"><span class="rb-lbl">Vandmængde</span>${seg('water', WATER, pick('scrub_intensity', WATER, prefs.water), valuesOf('scrub_intensity'))}</div>` : ''}
-        ${mop ? `<div class="rb-row"><span class="rb-lbl">Moppe-rute</span>${seg('route', ROUTE, pick('mop_route', ROUTE, prefs.route), valuesOf('mop_route'))}</div>` : ''}
+        <button type="button" class="rb-tune" data-act="tune" aria-expanded="${tuneOpen}" title="Sugestyrke, vandmængde og rute"><span>${esc(summary)}</span><b>${tuneOpen ? 'Luk ⌃' : 'Ret ›'}</b></button>
+        ${tuneOpen && vac ? `<div class="rb-row"><span class="rb-lbl">Sugestyrke</span>${seg('suction', SUCTION, suction, valuesOf('suction_power') || SUCTION.slice(0, 4).map(([id]) => id))}</div>` : ''}
+        ${tuneOpen && mop ? `<div class="rb-row"><span class="rb-lbl">Vandmængde</span>${seg('water', WATER, water, valuesOf('scrub_intensity'))}</div>` : ''}
+        ${tuneOpen && mop ? `<div class="rb-row"><span class="rb-lbl">Moppe-rute</span>${seg('route', ROUTE, route, valuesOf('mop_route'))}</div>` : ''}
         ${n ? `<div class="rb-row"><span class="rb-lbl">Antal gange</span>${seg('repeat', [['1', '1×'], ['2', '2×'], ['3', '3×']], String(prefs.repeat))}</div>` : ''}
         <button type="button" class="rb-start" data-act="start"${busy ? ' disabled' : ''}><span class="rb-play">▶</span><span><b>${esc(startText)}</b><small>${esc(sub)}</small></span></button>
         <div class="rb-acts">${acts.join('')}</div>
         ${msg ? `<div class="rb-msg ${msg.cls || ''}">${esc(msg.text)}</div>` : ''}
-        ${lowCons.length ? `<div class="rb-msg warn">🔧 ${esc(lowCons.map(([k, t]) => `${t}: ${Math.round(val(k))} t tilbage`).join(' · '))}</div>` : ''}
+        ${careHtml()}
         ${note ? `<div class="rb-note">${esc(note)}</div>` : ''}
       </div>`;
   }
@@ -267,6 +354,7 @@
     if (a === 'all') { rooms().all.forEach((x) => sel.add(x.id)); render(); return; }
     if (a === 'none') { sel.clear(); render(); return; }
     if (a === 'info') { info(); return; }
+    if (a === 'tune') { tuneOpen = !tuneOpen; render(); return; }
     if (!live) {
       if (a === 'start') { demo.cleaning = true; demo.paused = false; demo.dock = false; }
       if (a === 'pause') demo.paused = true;
@@ -299,9 +387,10 @@
     else {
       const bat = val('measure_battery');
       if (bat != null) rows += row('Batteri', `${Math.round(bat)} %${val('battery_charging_state') === 'charging' ? ' (lader)' : ''}`);
-      if (val('clean_last') != null) rows += row('Sidste rengøring', `for ${fmtH(val('clean_last'))} siden`);
-      if (val('clean_area') != null) rows += row('Areal sidste gang', `${Math.round(val('clean_area'))} m²`);
-      if (val('clean_time') != null) rows += row('Tid sidste gang', fmtH(val('clean_time')));
+      const l = lastClean();
+      if (l && l.when) rows += row('Sidste rengøring', esc(whenText(l.when)));
+      if (l) rows += row('Areal sidste gang', `${Math.round(l.area)} m²`);
+      if (l && l.time > 0) rows += row('Tid sidste gang', duration(l.time));
       if (val('current_room')) rows += row('Rum lige nu', esc(val('current_room')));
       if (val('mop_attached') != null) rows += row('Moppe', val('mop_attached') ? 'Sat på' : 'Ikke sat på');
       CONSUMABLES.forEach(([k, t]) => { if (val(k) != null) rows += row(t, `<b class="${val(k) <= 10 ? 'rb-low' : ''}">${fmtH(val(k))} tilbage</b>`); });
@@ -328,6 +417,15 @@
       const k = s.closest('.rb-seg').dataset.k;
       prefs[k] = k === 'repeat' ? Number(s.dataset.v) : s.dataset.v;
       savePrefs(); render();
+      return;
+    }
+    const fav = e.target.closest('[data-fav]');
+    if (fav) {
+      const names = FAVS[Number(fav.dataset.fav)].rooms;
+      const ids = rooms().all.filter((r) => names.includes(norm(r.name))).map((r) => r.id);
+      const same = ids.length === sel.size && ids.every((id) => sel.has(id));
+      sel = new Set(same ? [] : ids);
+      render();
       return;
     }
     const a = e.target.closest('[data-act]');
@@ -420,6 +518,7 @@
     root.hidden = !!opts.hidden;
     render();
     renderQuick();
+    if (!opts.hidden) loadHistory();
   }
 
   window.Robot = { update, isRobot };

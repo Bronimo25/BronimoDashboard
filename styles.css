@@ -3125,3 +3125,33 @@ dialog,
     .rb-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   }
 }
+
+/* Mere info på Smarthome-kortene og støvsugerkortet (Runes valg 21. dec) */
+.dev-more { display: flex; flex-wrap: wrap; column-gap: .6em; margin-top: 2px; font-size: .84rem; font-weight: 600; line-height: 1.25; color: var(--muted); }
+.dev-more > span { white-space: nowrap; }
+.rb-panel { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--card); box-shadow: var(--shadow-tile); font-size: .95rem; }
+.rb-panel > span { color: var(--muted); font-weight: 600; }
+.rb-favs { display: flex; gap: 8px; flex-wrap: wrap; }
+.rb-favs .pill-btn { flex: 1 1 8rem; min-height: calc(42px * var(--scale)); font-size: .95rem; }
+.rb-favs .pill-btn.active { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); }
+.rb-tune { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: calc(40px * var(--scale)); padding: 4px 12px; border-radius: var(--radius-sm); background: var(--card); color: var(--text); box-shadow: var(--shadow-tile); font-weight: 650; font-size: .95rem; text-align: left; }
+.rb-tune b { flex: none; color: var(--btn2-text); }
+.rb-bar { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 3.2rem; align-items: center; gap: 8px; }
+.rb-bar i { display: block; height: .55rem; border-radius: 999px; background: var(--line); overflow: hidden; }
+.rb-bar u { display: block; height: 100%; border-radius: 999px; background: var(--green-fill); }
+.rb-bar.low u { background: var(--amber-fill); }
+.rb-bar.due u { background: var(--red-fill); }
+.rb-bar > span:last-child { text-align: right; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rb-bar.due > span:last-child { color: var(--red); }
+@media (max-width: 768px) { .dev-more { display: none; } }
+/* Bredere kort på Smarthome, så navne og ekstra linjer kan være der */
+@media (min-width: 769px) {
+  .card-home .sh-sec { flex-basis: calc(var(--cols) * 16.5rem + (var(--cols) - 1) * 14px + 36px); }
+  .card-home .sh-sec.hidden-sec { flex-basis: 100%; }
+  .card-home .sh-grid { grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); }
+}
+/* Navne og mærker må bryde om i stedet for at blive klippet */
+@media (min-width: 769px) {
+  :is(#home, .sh-ghost) .device.compact .device-name { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+  :is(#home, .sh-ghost) .device.compact .device-state { flex-wrap: wrap; row-gap: 2px; }
+}

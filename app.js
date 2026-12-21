@@ -382,6 +382,59 @@
     return val(d, 'speaker_playing') === true ? 'g-violet' : '';
   }
 
+  // Ekstra oplysninger på kortene (store skærme): hvor længe, forbrug i dag og temperaturens udvikling.
+  const clockText = (ms) => {
+    const d = new Date(ms), now = new Date();
+    const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    const t = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+    return days <= 0 ? t : days === 1 ? `i går ${t}` : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
+  };
+  function stateSince(d, cap, onWord, offWord) {
+    const c = capOf(d, cap);
+    if (!c || c.value == null || !c.lastUpdated) return '';
+    const at = new Date(c.lastUpdated).getTime();
+    const mins = Math.floor((Date.now() - at) / 60000);
+    if (!isFinite(mins) || mins < 0) return '';
+    const word = c.value ? onWord : offWord;
+    if (!word) return '';
+    return mins < 60 ? `${word} i ${Math.max(1, mins)} min` : `${word} siden ${clockText(at)}`;
+  }
+  const trends = new Map(); // enheds-id → { at, from }
+  let trendTimer = 0;
+  function tempTrend(d) {
+    const now = val(d, 'measure_temperature');
+    if (now == null || !homeyDevices || !homeyCfg) return '';
+    let t = trends.get(d.id);
+    if (!t || (!t.loading && Date.now() - t.at > 15 * 60000)) {
+      t = { ...(t || {}), loading: true };
+      trends.set(d.id, t);
+      Homey.getInsights(homeyCfg, d.id, 'measure_temperature', 'last6Hours')
+        .then((r) => {
+          const hourAgo = Date.now() - 3600000;
+          const p = (Array.isArray(r) ? r : (r && r.values) || []).filter((x) => x && x.v != null && new Date(x.t).getTime() <= hourAgo).pop();
+          trends.set(d.id, { at: Date.now(), from: p ? p.v : null });
+          clearTimeout(trendTimer);
+          trendTimer = setTimeout(renderHome, 300);
+        })
+        .catch(() => trends.set(d.id, { at: Date.now(), from: null }));
+    }
+    if (t.from == null) return '';
+    const diff = now - t.from;
+    return Math.abs(diff) < 0.3 ? 'Stabil den sidste time' : `${diff > 0 ? '↑' : '↓'} ${fmt(Math.abs(diff), 1)}° den sidste time`;
+  }
+  function moreInfo(d) {
+    if (!homeyDevices) return '';
+    const parts = [];
+    if (capOf(d, 'alarm_contact')) parts.push(stateSince(d, 'alarm_contact', 'Åben', 'Lukket'));
+    else if (capOf(d, 'alarm_motion')) parts.push(val(d, 'alarm_motion') ? 'Bevægelse nu' : stateSince(d, 'alarm_motion', '', 'Stille'));
+    else if (isToggle(d)) parts.push(stateSince(d, 'onoff', 'Tændt', 'Slukket'));
+    const u = window.Energy && window.Energy.deviceUse ? window.Energy.deviceUse(d.id).day : null;
+    if (u && u.kwh >= 0.05) parts.push(`${fmt(u.kwh, u.kwh < 10 ? 1 : 0)} kWh · ${fmt(u.kr, 2)} kr i dag`);
+    if (!isToggle(d)) parts.push(tempTrend(d));
+    const text = parts.filter(Boolean);
+    return text.length ? `<span class="dev-more">${text.map((x) => `<span>${esc(x)}</span>`).join('')}</span>` : '';
+  }
+
   function deviceHtml(d) {
     const on = capOf(d, 'onoff');
     const big = isDimmable(d);
@@ -406,12 +459,12 @@
       const extra = [zn && esc(zn), lit && hasPower(d) ? deviceState(d).replace(/<span class="st on"[\s\S]*?<\/span>/, '') : ''].filter(Boolean).join(' ');
       return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}" style="--dim:${pct}%">${pick}
         <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${batHtml}<span class="dev-pct">${lit ? `${pct}%` : 'Slukket'}</span>${info}</span>
-        <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-sub">${extra}</span></span>
+        <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-sub">${extra}</span>${moreInfo(d)}</span>
         <span class="dim-track" role="slider" aria-label="Lysstyrke ${esc(d.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span class="dim-fill"></span></span></button>`;
     }
     return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}" title="${esc(zn)}">${pick}
       <span class="device-icon">${iconOf(d)}</span>
-      <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-state">${zn ? `<span class="dev-zone">${esc(zn)}</span>` : ''}${deviceState(d)}</span></span>
+      <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-state">${zn ? `<span class="dev-zone">${esc(zn)}</span>` : ''}${deviceState(d)}</span>${moreInfo(d)}</span>
       <span class="dev-side">${batHtml}${info}</span></button>`;
   }
 
