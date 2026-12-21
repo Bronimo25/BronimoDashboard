@@ -3084,3 +3084,15 @@ dialog,
 .card.card-energy-home:has(#morning) { background: none; box-shadow: none; padding: 0; border: 0; }
 .card-energy-home > .energy:has(+ #morning), .card-energy-home > .morning { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow-soft); padding: calc(14px * var(--scale)) calc(16px * var(--scale)); }
 .card-energy-home > .energy:has(+ #morning) > .energy-col { background: none; padding: 0; }
+
+/* Mere luft på Smarthome og underfanerne (Runes ønske 21. dec). Kun store skærme; mobilen er uændret. */
+@media (min-width: 769px) {
+  .card-home { gap: calc(18px * var(--scale)); padding: calc(18px * var(--scale)) calc(20px * var(--scale)); }
+  .card-home .stats, .card-home .sh-top { gap: 16px; }
+  .card-home .sh-sections { gap: 20px; }
+  .card-home .sh-sec { flex-basis: calc(var(--cols) * 12.5rem + (var(--cols) - 1) * 14px + 36px); padding: 14px 18px 18px; }
+  .card-home .sh-sec.hidden-sec { flex-basis: 100%; }
+  .card-home .sh-head { margin-bottom: 12px; }
+  .card-home .sh-grid { gap: 14px; }
+  .card-home :is(.sh-pane, .ins-grid, .xp-grid) { gap: 18px; }
+}
