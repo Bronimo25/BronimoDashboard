@@ -2996,32 +2996,16 @@ dialog,
 .mg-list .mg-txt { white-space: normal; } .mg-list .mg-txt small { max-width: none; }
 
 /* ---------- Kalender: I dag som tidslinje ---------- */
-#calendar.cal-tl { display: flex; flex-direction: column; gap: .8rem; overflow: hidden; container-type: size; }
-/* Lav skærm: tidslinjen får hele pladsen */
-@container (max-height: 32em) { .tl-next { display: none; } }
-.tl { flex: 1; min-height: 0; display: grid; grid-template-columns: 3.4rem repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: auto; column-gap: .7rem; row-gap: .4rem; align-content: stretch; }
-.tl:has(.tl-all) { grid-template-rows: auto auto minmax(0, 1fr); } .tl:not(:has(.tl-all)) { grid-template-rows: auto minmax(0, 1fr); }
-.tl-name { font-weight: 650; font-size: 1.1rem; padding: 0 .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-all-lbl { font-size: .75rem; line-height: 1.1; color: var(--muted); text-align: right; align-self: center; }
-.tl-all { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tl-chip { width: 100%; text-align: left; padding: .3rem .7rem; border-radius: .7rem; font-weight: 600; font-size: 1rem; background: color-mix(in srgb, var(--c) 40%, var(--card)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-axis, .tl-col { position: relative; min-height: 0; }
-.tl-axis span { position: absolute; right: .2rem; transform: translateY(-50%); font-size: .95rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tl-axis .tl-clock { color: var(--red); font-weight: 700; background: var(--card); padding: .1rem 0 .1rem .2rem; z-index: 1; }
-.tl-col { border-radius: 1rem; background: repeating-linear-gradient(180deg, transparent 0, transparent calc(100% / var(--hours) - 1px), var(--line) calc(100% / var(--hours) - 1px), var(--line) calc(100% / var(--hours))) var(--card-2); }
-.tl-now { position: absolute; left: 0; right: 0; height: 2px; margin-top: -1px; background: var(--red); z-index: 2; pointer-events: none; }
-.tl-ev { position: absolute; min-height: 1.65rem; padding: 1px .35rem 2px; text-align: left; font-size: 1.05rem; line-height: 1.25; }
-.tl-ev > span { display: block; height: 100%; padding: .1rem .7rem; border-radius: .7rem; background: color-mix(in srgb, var(--c) 34%, var(--card)); box-shadow: inset .35rem 0 0 var(--c), var(--shadow-tile); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: .95rem; }
-.tl-ev b { font-weight: 650; } .tl-ev small { font-size: .9rem; color: var(--muted); }
-.tl-ev.long > span { padding-top: .35rem; } .tl-ev.long small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.tl-ev.past { opacity: .5; }
-.tl-next { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .7rem; padding-left: 4.1rem; }
-.tl-day { box-shadow: var(--shadow-tile); min-width: 0; padding: .5rem .7rem; border-radius: 1rem; background: var(--card-2); display: flex; flex-direction: column; }
-.tl-day > b { font-size: .95rem; color: var(--muted); font-weight: 650; }
-.tl-row { display: flex; align-items: center; gap: .5rem; min-height: 1.75rem; text-align: left; font-size: 1.02rem; min-width: 0; }
-.tl-row i { width: .7rem; height: .7rem; border-radius: 50%; background: var(--c); flex: none; }
-.tl-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-row.more { color: var(--muted); }
+/* "I dag": den almindelige kolonnevisning med én rød nu-streg tværs over. Kolonnerne deler rækker, så stregen er lige. */
+@media (min-width: 769px) {
+  #calendar.cal-today { grid-template-rows: auto minmax(0, max-content) 1.9rem minmax(0, 1fr); row-gap: 0; }
+  .cal-today .cal-col { grid-row: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; row-gap: 0; }
+  .cal-today .cal-col-head { margin-bottom: 6px; }
+  .cal-today .cal-begun { max-height: 30vh; }
+  .cal-today .event.past { opacity: .5; }
+  .cal-now { grid-column: 1 / -1; grid-row: 3; align-self: center; position: relative; height: 2px; background: var(--red); z-index: 1; pointer-events: none; }
+  .cal-now b { position: absolute; left: 0; top: 50%; transform: translateY(-50%); padding: .1rem .55rem; border-radius: 999px; background: var(--red); color: var(--card); font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+}
 
 /* ---------- Hvileskærm om dagen ---------- */
 @media (min-width: 769px) {
@@ -3095,3 +3079,8 @@ dialog,
   .night-cards small { font-size: 3.4vw; }
 }
 .rest .rs-card { box-shadow: var(--shadow-soft); }
+
+/* Hjem: strømpris og morgen-checkliste har hver sit kort (Runes ønske 21. dec) */
+.card.card-energy-home:has(#morning) { background: none; box-shadow: none; padding: 0; border: 0; }
+.card-energy-home > .energy:has(+ #morning), .card-energy-home > .morning { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow-soft); padding: calc(14px * var(--scale)) calc(16px * var(--scale)); }
+.card-energy-home > .energy:has(+ #morning) > .energy-col { background: none; padding: 0; }
