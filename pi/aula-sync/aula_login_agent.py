@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tager imod dashboardets ønsker til Aula: nyt MitID-login og "Markér som læst".
+"""Tager imod dashboardets ønsker til Aula: nyt MitID-login, "Markér som læst", sygemelding og fravær.
 
 Kører hele tiden på Pi'en (systemd: aula-login.service). Hvert 10. sekund spørger den
 Supabase, om der ligger en anmodning (aula_data, key='login_request'). Er der det, starter
@@ -9,6 +9,10 @@ vise dem. Godkendelsen sker stadig i jeres egen MitID-app. Bagefter hentes Aula-
 "Markér som læst" lægger en række read:<tråd-id> i aula_data. Tråden markeres i Aula for den
 forælder, der er logget ind (som når man åbner den på aula.dk), og rækken slettes. Fejler det,
 bliver rækken stående med en fejltekst, som dashboardet viser.
+
+Sygemelding og fravær ligger som rækker absence:<barn>:<tid>. De sendes højst én gang: rækken
+får state='sending' før kaldet og derefter 'done' eller 'error'. Er anmodningen over 3 minutter
+gammel, sendes den ikke, så ingen bliver meldt syg bag om ryggen på jer.
 """
 from __future__ import annotations
 
@@ -17,6 +21,7 @@ import datetime as dt
 import logging
 import os
 import sys
+from zoneinfo import ZoneInfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -24,6 +29,7 @@ import httpx  # noqa: E402
 from aula import FileTokenStorage, authenticate_and_create_client  # noqa: E402
 from aula.config import DEFAULT_TOKEN_FILE  # noqa: E402
 from aula.http import AulaLoginRequiredError, AulaRefreshTokenConflictError  # noqa: E402
+from aula.models import PresenceModule, PresenceState  # noqa: E402
 
 import aula_sync  # noqa: E402
 from aula_sync import SUPABASE_URL, Supabase, env  # noqa: E402
@@ -32,12 +38,37 @@ POLL_SECONDS = 10
 MAX_REQUEST_AGE = dt.timedelta(minutes=3)
 LOGIN_TIMEOUT = 240
 MAX_MARK_AGE = dt.timedelta(minutes=10)
+MAX_ABSENCE_AGE = dt.timedelta(minutes=3)
+TZ = ZoneInfo("Europe/Copenhagen")
 
 log = logging.getLogger("aula-login")
 
 
 def now_iso() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat()
+
+
+def parse_at(value) -> dt.datetime:
+    return dt.datetime.fromisoformat(str(value or "1970-01-01T00:00:00+00:00").replace("Z", "+00:00"))
+
+
+async def send_absence(client, child, data: dict) -> str | None:
+    """Send én sygemelding, raskmelding eller ét fravær til Aula. Returnerer en fejltekst eller None."""
+    module = PresenceModule.VACATION if data["kind"] == "vacation" else PresenceModule.REPORT_SICK
+    if data["kind"] == "vacation" and child.has_custody_or_extended_access is False:
+        return "Kun en forælder med forældremyndighed kan melde fravær."
+    for config in await client.get_presence_configuration([child.id]):
+        if config.child_id == child.id and not config.can_edit(module):
+            return "Institutionen har ikke slået det til for forældre. Kontakt dem direkte."
+    if data["kind"] == "vacation":
+        await client.add_vacation(
+            [child.id], dt.date.fromisoformat(data["from"]), dt.date.fromisoformat(data["to"]), data.get("comment") or ""
+        )
+        return None
+    status = PresenceState.SICK if data["kind"] == "sick" else PresenceState.NOT_PRESENT
+    if not await client.update_presence_status([child.id], status):
+        return "Aula afviste meldingen."
+    return None
 
 
 def matrix(qr) -> list[str]:
@@ -178,6 +209,59 @@ class Agent:
         for thread_id in ids:
             await self.delete(f"read:{thread_id}")
 
+    async def absences(self) -> None:
+        r = await self.call("GET", f"{SUPABASE_URL}/rest/v1/aula_data", params={"key": "like.absence:*", "select": "key,data"})
+        now = dt.datetime.now(dt.timezone.utc)
+        today = dt.datetime.now(TZ).date().isoformat()
+        wanted = []
+        for row in r.json():
+            key, data = row["key"], row.get("data") or {}
+            state = data.get("state")
+            if state in ("done", "error"):
+                # Ryd op: overståede meldinger og gamle fejl
+                last = data.get("to") or parse_at(data.get("at")).astimezone(TZ).date().isoformat()
+                if last < today:
+                    await self.delete(key)
+            elif state == "sending":  # tjenesten stoppede midt i et kald
+                await self.put(key, {**data, "state": "error", "error": "Usikkert om den blev sendt. Tjek i Aula-appen."})
+            elif now - parse_at(data.get("at")) > MAX_ABSENCE_AGE:
+                await self.put(key, {**data, "state": "error", "error": "Ikke sendt: Pi'en fik den for sent. Prøv igen."})
+            else:
+                wanted.append((key, data))
+        if not wanted:
+            return
+
+        async def fail(rows, text: str) -> None:
+            for key, data in rows:
+                await self.put(key, {**data, "state": "error", "error": text})
+
+        try:
+            client = await authenticate_and_create_client(
+                env("AULA_MITID_USERNAME"), FileTokenStorage(DEFAULT_TOKEN_FILE), allow_login=False
+            )
+        except AulaRefreshTokenConflictError:
+            return  # intet er sendt endnu: prøv igen om lidt
+        except AulaLoginRequiredError:
+            await fail(wanted, "Ikke sendt: log ind på Aula igen (⚙️ → Aula).")
+            return
+        async with client:
+            children = {c.id: c for c in (await client.get_profile()).children}
+            for key, data in wanted:
+                child = children.get(data.get("child"))
+                if not child or data.get("kind") not in ("sick", "unsick", "vacation"):
+                    await fail([(key, data)], "Ikke sendt: ukendt barn eller handling.")
+                    continue
+                await self.put(key, {**data, "state": "sending"})
+                try:
+                    error = await send_absence(client, child, data)
+                except Exception as e:  # noqa: BLE001 – skriv aldrig igen automatisk
+                    log.warning("Melding til Aula fejlede: %s", type(e).__name__)
+                    error = "Aula svarede med en fejl. Tjek i Aula-appen, om den er kommet frem."
+                if error:
+                    await fail([(key, data)], error)
+                else:
+                    await self.put(key, {**data, "state": "done"})
+
     async def run(self) -> None:
         last = await self.get("login") or {}
         self.handled = last.get("request_id")
@@ -190,6 +274,7 @@ class Agent:
                     if dt.datetime.now(dt.timezone.utc) - at < MAX_REQUEST_AGE:
                         log.info("Login-anmodning fra dashboardet")
                         await self.login(req["id"])
+                await self.absences()
                 await self.mark_read()
             except Exception as e:  # noqa: BLE001 – netværk m.m.: prøv igen om lidt
                 log.warning("Fejl: %s", e)

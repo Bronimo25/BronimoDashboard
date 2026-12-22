@@ -178,6 +178,75 @@
     try { await update(key, { done: !S.rows()[key].done }); } catch (e) { window.BronimoSheet.toast(`Kunne ikke gemme: ${e.message}`, 5000); }
   }
 
+  /* ---------- Sygemelding og fravær ---------- */
+  // Rækker 'absence:<barn>:<tid>' i aula_data, som Pi'en sender til Aula og svarer på i samme række
+  const absences = (c) => Object.entries(S.rows()).filter(([k]) => k.startsWith(`absence:${c.id}:`))
+    .map(([key, data]) => ({ key, ...data })).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const range = (a) => (a.from === a.to ? shortDay(a.from).toLowerCase() : `${shortDay(a.from).toLowerCase()} – ${shortDay(a.to).toLowerCase()}`);
+  function absenceHtml(c) {
+    const t = iso(today());
+    const list = absences(c);
+    const day = (a) => iso(new Date(a.at));
+    const health = list.filter((a) => a.kind !== 'vacation' && a.state === 'done' && day(a) === t).pop();
+    const sick = !!health && health.kind === 'sick';
+    const waiting = list.filter((a) => !a.state || a.state === 'sending');
+    const lines = [];
+    if (sick) lines.push('<div class="sf-abs-on">🤒 Meldt syg i dag</div>');
+    for (const a of list) {
+      if (a.kind === 'vacation' && a.state === 'done' && a.to >= t) lines.push(`<div class="sf-abs-on">📅 Fravær meldt ${esc(range(a))}</div>`);
+      if (a.state === 'error') lines.push(`<div class="sf-abs-err"><span>⚠️ ${esc(a.error)}</span><button type="button" class="sf-btn" data-abs="clear" data-key="${esc(a.key)}">OK</button></div>`);
+    }
+    for (const a of waiting) {
+      const late = !a.state && Date.now() - Date.parse(a.at) > 60000;
+      lines.push(late ? `<div class="sf-abs-err"><span>⚠️ Pi'en svarer ikke.</span><button type="button" class="sf-btn" data-abs="clear" data-key="${esc(a.key)}">Annullér</button></div>`
+        : '<div class="sf-meta"><i class="spin"></i> Sender til Aula…</div>');
+    }
+    const off = waiting.length ? ' disabled' : '';
+    return `<div class="sf-abs">${lines.join('')}<div class="sf-acts">
+      <button type="button" class="sf-btn" data-abs="${sick ? 'unsick' : 'sick'}" data-child="${esc(c.id)}"${off}>${sick ? '🙂 Meld rask' : '🤒 Meld syg'}</button>
+      <button type="button" class="sf-btn" data-abs="vacation" data-child="${esc(c.id)}"${off}>📅 Meld fravær</button></div></div>`;
+  }
+  async function sendAbsence(row) {
+    const at = new Date().toISOString();
+    const key = `absence:${row.child}:${Date.now()}`;
+    const data = { ...row, at };
+    const { error } = await sb().from('aula_data').insert({ key, data, updated_at: at });
+    if (error) { window.BronimoSheet.toast(`Kunne ikke sende: ${error.message}`, 5000); return false; }
+    S.rows()[key] = data; S.render();
+    setTimeout(render, 65000); // viser "Pi'en svarer ikke", hvis intet er sket
+    return true;
+  }
+  // Altid et ark med en bekræft-knap: meldingen går direkte til institutionen
+  function absenceSheet(kind, childId) {
+    const c = S.children().find((x) => String(x.id) === childId); if (!c) return;
+    const name = S.first(c.name);
+    const t = iso(today());
+    const head = { sick: `🤒 Meld ${name} syg`, unsick: `🙂 Meld ${name} rask`, vacation: `📅 Meld fravær for ${name}` }[kind];
+    const body = kind === 'vacation'
+      ? `<div class="sf-row"><label>Første dag<input type="date" id="sfFrom" min="${t}" value="${t}"></label><label>Sidste dag<input type="date" id="sfTo" min="${t}" value="${t}"></label></div>
+         <label>Besked til institutionen (valgfri)<input type="text" id="sfNote" maxlength="250" autocomplete="off"></label>
+         <p class="sk-meta">Sendes til ${esc(c.institution_name || 'institutionen')}. Skal det ændres eller trækkes tilbage, sker det i Aula-appen.</p>`
+      : `<p>${kind === 'sick' ? `${esc(name)} meldes syg <b>i dag</b>.` : `Sygemeldingen for ${esc(name)} trækkes tilbage.`} ${esc(c.institution_name || 'Institutionen')} får besked med det samme.</p>`;
+    window.Dash.detail(esc(head), `<div class="sf-form">${body}<div class="sf-actions"><button type="button" class="add-btn wide" id="sfSend">${kind === 'vacation' ? 'Meld fravær' : kind === 'sick' ? 'Meld syg' : 'Meld rask'}</button></div></div>`);
+    const btn = $('#sfSend');
+    btn.addEventListener('click', async () => {
+      const row = { kind, child: c.id };
+      if (kind === 'vacation') {
+        Object.assign(row, { from: $('#sfFrom').value, to: $('#sfTo').value, comment: $('#sfNote').value.trim() });
+        if (!row.from || !row.to || row.from < iso(today()) || row.to < row.from) { window.BronimoSheet.toast('Tjek datoerne: fra i dag og frem, og sidste dag efter første'); return; }
+      }
+      btn.disabled = true;
+      if (await sendAbsence(row)) $('#detail').close(); else btn.disabled = false;
+    });
+  }
+  async function absenceClick(b) {
+    const { abs, key, child } = b.dataset;
+    if (abs !== 'clear') { absenceSheet(abs, child); return; }
+    const { error } = await sb().from('aula_data').delete().eq('key', key);
+    if (error) { window.BronimoSheet.toast(`Kunne ikke fjerne: ${error.message}`, 5000); return; }
+    delete S.rows()[key]; S.render();
+  }
+
   /* ---------- Børnenes kolonner ---------- */
   function dayInfo(c, evs, d) {
     const pl = S.plan(c, d);
@@ -210,6 +279,7 @@
           ${who ? `<span class="sf-who">${esc(who)}</span>` : ''}
           ${extra.length ? `<span class="sf-meta">${esc(extra.join(' · '))}</span>` : ''}
         </button>
+        ${absenceHtml(c)}
         <div class="sf-h3">Ugen</div>${week}
       </div></section>`;
   }
@@ -316,6 +386,8 @@
 
   $('#skoleTab').addEventListener('click', async (e) => {
     if (click(e)) return;
+    const a = e.target.closest('[data-abs]');
+    if (a) { absenceClick(a); return; }
     const r = e.target.closest('[data-read]');
     if (r) { markRead(r.dataset.read); return; }
     const m = e.target.closest('[data-msg]');

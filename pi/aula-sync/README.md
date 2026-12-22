@@ -10,6 +10,10 @@ pakkeliste. Intet oprettes, før en voksen godkender det på dashboardet. Hentni
 Trykker man **✓ Markér som læst** på en besked på Skole-fanen, markerer `aula-login`-tjenesten tråden som
 læst i Aula for den forælder, Pi'en er logget ind som. Opslag kan ikke markeres.
 
+**🤒 Meld syg** (i dag, kan trækkes tilbage med Meld rask) og **📅 Meld fravær** (periode, kan kun ændres i
+Aula-appen) sendes af samme tjeneste efter en bekræftelse på skærmen. Hver melding sendes højst én gang,
+og aldrig hvis den er over 3 minutter gammel. Institutionen kan have slået muligheden fra.
+
 Bygger på den uofficielle pakke [`aula`](https://pypi.org/project/aula/) (låst til 1.28.1).
 Login sker med jeres eget MitID som forælder. Tokenet ligger kun i `~/.config/aula/tokens.json` på Pi'en.
 
