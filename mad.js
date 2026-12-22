@@ -234,8 +234,11 @@
   /* ---------- Indkøb (samme regler som madappen) ---------- */
   const pantryWords = () => String(prefs.pantry || '').split(/[,;\n]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
   function isPantry(name, words) {
+    // Kun hele ord, så "peber" ikke rammer peberfrugt (samme regel som i Mad-appen).
+    // Få faste endelser er stadig samme vare: bouillonterning, hvidløgsfed.
     const n = String(name || '').toLowerCase();
-    return words.some((w) => n === w || n.split(/[\s-]+/).includes(w) || (w.length > 4 && n.includes(w)));
+    const parts = n.split(/[^a-zæøåéü0-9]+/).filter(Boolean).map((x) => x.replace(/s?(terning(er)?|fed)$/, '') || x);
+    return words.some((w) => n === w || parts.includes(w) || (/[^a-zæøåéü0-9]/.test(w) && ` ${n} `.includes(` ${w} `)));
   }
   const looseKey = (s) => String(s || '').toLowerCase().replace(/[^a-zæøå0-9 ]+/g, ' ').replace(/(^|\s)øko(logiske?)?(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
   function shopQty(it) {
