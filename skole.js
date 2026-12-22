@@ -201,6 +201,7 @@
     }).join('');
     const others = msgs.filter((m) => !kids.some((c) => (m.regarding_children || []).some((k) => k.profile_id === c.profile_id || first(k.display_name).toLowerCase() === first(c.name).toLowerCase())));
     if (others.length) html += `<div class="sk-other"><div class="sk-other-h">Andre beskeder</div>${others.map(msgLine).join('')}</div>`;
+    if (window.SkoleFane) html += window.SkoleFane.homePackHtml();
     $('#school').innerHTML = html;
 
     const last = st.last_sync ? new Date(st.last_sync) : null;
