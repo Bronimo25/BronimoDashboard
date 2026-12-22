@@ -35,6 +35,8 @@ SUPABASE_URL = "https://vydqkefzithnugprzreo.supabase.co"
 # Offentlig (publishable) nøgle, samme som i config.js. Adgang styres af login + RLS.
 SUPABASE_KEY = "sb_publishable_ubP8EKZk5cqaVYPHC4970Q_oTpKVAor"
 TZ = ZoneInfo("Europe/Copenhagen")
+MAX_THREADS = 12
+MAX_AGE_DAYS = 45
 
 log = logging.getLogger("aula-sync")
 
@@ -52,7 +54,7 @@ def jsonable(data):
 
 
 def strip_messages(threads: list[dict]) -> list[dict]:
-    """Kun emne, tid og hvilket barn det gælder. Selve beskedteksten gemmes ikke."""
+    """Kortet på Hjem: kun emne, tid og hvilket barn det gælder."""
     out = []
     for t in threads:
         out.append({
@@ -66,6 +68,84 @@ def strip_messages(threads: list[dict]) -> list[dict]:
             ],
         })
     return out
+
+
+def clip(text: str | None, size: int) -> str:
+    text = (text or "").strip()
+    return text if len(text) <= size else text[: size - 1].rstrip() + "…"
+
+
+def too_old(date: dt.datetime | None, now: dt.datetime) -> bool:
+    # Aula skriver nogle tider uden tidszone: regn dem som dansk tid
+    if not date:
+        return False
+    return now - (date if date.tzinfo else date.replace(tzinfo=TZ)) > dt.timedelta(days=MAX_AGE_DAYS)
+
+
+async def fetch_threads(client, children, now: dt.datetime) -> list[dict]:
+    """De nyeste beskedtråde med tekst til Skole-fanen. Læsning markerer dem ikke som læst i Aula.
+
+    Følsomme beskeder får aldrig tekst med: de vises kun som "Følsom besked".
+    """
+    names = {c.profile_id: c.name for c in children}
+    out: list[dict] = []
+    for thread in (await client.get_message_threads())[:MAX_THREADS]:
+        if too_old(thread.last_updated, now):
+            continue
+        item = {
+            "id": thread.thread_id,
+            "subject": "Følsom besked" if thread.is_sensitive else thread.subject,
+            "date": thread.last_updated,
+            "unread": thread.is_read is False,
+            "sensitive": thread.is_sensitive,
+            "children": [names.get(c.profile_id, c.display_name) for c in thread.regarding_children],
+            "messages": [],
+        }
+        if not thread.is_sensitive:
+            try:
+                messages = await client.get_messages_for_thread(thread.thread_id, limit=3)
+                item["messages"] = [
+                    {"sender": m.sender_name, "date": m.send_datetime, "text": clip(m.content, 3000),
+                     "attachments": len(m.attachments)}
+                    for m in reversed(messages)  # ældste først
+                ]
+            except Exception as e:  # noqa: BLE001 – én tråd må ikke vælte resten
+                log.warning("Kunne ikke hente en beskedtråd: %s", type(e).__name__)
+        out.append(item)
+    return out
+
+
+async def fetch_posts(client, children, now: dt.datetime) -> list[dict]:
+    """Opslag fra skole og institution. Hentes pr. barn, så de kan mærkes med barnets navn."""
+    found: dict[int, dict] = {}
+    for child in children:
+        for post in await client.get_posts([child.id], limit=10):
+            date = post.publish_at or post.timestamp
+            if too_old(date, now):
+                continue
+            item = found.setdefault(post.id, {
+                "id": post.id,
+                "title": post.title,
+                "date": date,
+                "edited": post.edited_at,
+                "author": post.owner.full_name,
+                "institution": post.owner.institution_name,
+                "text": clip(post.content, 3000),
+                "attachments": len(post.attachments),
+                "children": [],
+            })
+            item["children"].append(child.name)
+    return sorted(found.values(), key=lambda p: str(p["date"]), reverse=True)
+
+
+async def suggest(http: httpx.AsyncClient, sb: "Supabase") -> None:
+    """Bed Supabase-funktionen `skole` lave forslag ud fra nye beskeder og opslag."""
+    try:
+        r = await http.post(f"{SUPABASE_URL}/functions/v1/skole", headers=sb._headers(), json={}, timeout=120)
+        r.raise_for_status()
+        log.info("Forslag: %s nye", r.json().get("new"))
+    except Exception as e:  # noqa: BLE001 – forslag er ekstra; hentningen er gemt
+        log.warning("Kunne ikke lave forslag: %s", e)
 
 
 class Supabase:
@@ -147,6 +227,13 @@ async def fetch_aula() -> list[dict]:
         except Exception as e:  # noqa: BLE001 – komme-/gå-tider er ekstra; resten skal stadig gemmes
             log.warning("Kunne ikke hente komme-/gå-tider: %s", e)
 
+        # Beskedtekst og opslag til Skole-fanen (fejl her må ikke stoppe resten)
+        for key, fetch in (("threads", fetch_threads), ("posts", fetch_posts)):
+            try:
+                rows.append({"key": key, "data": jsonable(await fetch(client, children, now))})
+            except Exception as e:  # noqa: BLE001
+                log.warning("Kunne ikke hente %s: %s", key, e)
+
         # Denne uge og næste. I weekenden er "næste" den vigtige.
         weeks = [iso_week(today.date()), iso_week(today.date() + dt.timedelta(days=7))]
         for week in weeks:
@@ -195,6 +282,7 @@ async def main() -> int:
         await sb.upsert(rows)
         if status["ok"]:
             await sb.delete_old_weeks([r["key"] for r in rows if r["key"].startswith("week:")])
+            await suggest(http, sb)
     log.info("Aula: %s", "ok" if status["ok"] else status["error"])
     return 0 if status["ok"] else 1
 

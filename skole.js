@@ -171,12 +171,13 @@
   function render() {
     const kids = children(); const st = rows.status || {};
     card().hidden = !loaded || (!kids.length && !st.needs_mitid);
+    document.dispatchEvent(new CustomEvent('skole:render')); // Skole-fanen (skole-fane.js)
     if (card().hidden) return;
     const msgs = Array.isArray(rows.messages) ? rows.messages : [];
     $('#schoolMsgs').hidden = !msgs.length;
     $('#schoolMsgs').innerHTML = `✉️ <b>${msgs.length}</b> ulæst${msgs.length === 1 ? '' : 'e'}`;
 
-    let html = '';
+    let html = window.SkoleFane ? window.SkoleFane.homeHtml() : '';
     if (st.needs_mitid) html += '<button type="button" class="sk-warn" id="aulaWarn">⚠️ Aula skal godkendes med MitID igen. <b>Tryk her for at logge ind.</b></button>';
     html += kids.map((c, i) => {
       const evs = events(c); const day = focusDay(c, evs);
@@ -273,7 +274,7 @@
   function msgLine(m) {
     const d = m.last_updated ? new Date(m.last_updated) : null;
     const when = !d ? '' : sameDay(d, new Date()) ? hm(d) : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
-    return `<button type="button" class="sk-msg"><i>✉️</i><b>${esc(m.is_sensitive ? 'Følsom besked' : m.subject || '(uden emne)')}</b><span>${esc(when)}</span></button>`;
+    return `<button type="button" class="sk-msg" data-id="${esc(m.thread_id || '')}"><i>✉️</i><b>${esc(m.is_sensitive ? 'Følsom besked' : m.subject || '(uden emne)')}</b><span>${esc(when)}</span></button>`;
   }
 
   /* ---------- Popups ---------- */
@@ -308,16 +309,6 @@
     if (plans.length) html += plans.map((p) => `<h3 class="sk-ph">${esc(p.head)}</h3><div class="sk-txt">${esc(p.text)}</div>`).join('');
     window.Dash.detail(`🎒 ${esc(first(c.name))} · ${esc(c.institution_name || 'Skole')}`, html);
   }
-  function msgDetail() {
-    const msgs = Array.isArray(rows.messages) ? rows.messages : [];
-    const html = msgs.length ? `<div class="dt-rows">${msgs.map((m) => {
-      const when = m.last_updated ? new Date(m.last_updated).toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-      const who = (m.regarding_children || []).map((k) => first(k.display_name)).join(', ');
-      return `<div class="dt-row"><span>✉️</span><div><b>${esc(m.is_sensitive ? 'Følsom besked' : m.subject || '(uden emne)')}</b><div class="sk-meta">${esc([who, when].filter(Boolean).join(' · '))}</div></div></div>`;
-    }).join('')}</div><p class="sk-meta">Læs og svar i Aula-appen.</p>` : '<div class="cal-empty">Ingen ulæste beskeder.</div>';
-    window.Dash.detail('✉️ Ulæste beskeder i Aula', html);
-  }
-
   /* ---------- Data ---------- */
   async function load() {
     const { data, error } = await sb().from('aula_data').select('key,data,updated_at');
@@ -336,12 +327,17 @@
   let t = null; const reload = () => { clearTimeout(t); t = setTimeout(load, loginId ? 50 : 400); };
 
   $('#school').addEventListener('click', (e) => {
-    if (e.target.closest('.sk-msg')) { msgDetail(); return; }
+    if (window.SkoleFane && window.SkoleFane.click(e)) return;
+    const msg = e.target.closest('.sk-msg');
+    if (msg) { window.SkoleFane.show(msg.dataset.id ? `t${msg.dataset.id}` : ''); return; }
     const k = e.target.closest('.sk-kid'); if (k) kidDetail(+k.dataset.kid);
   });
-  $('#schoolMsgs').addEventListener('click', msgDetail);
+  $('#schoolMsgs').addEventListener('click', () => window.SkoleFane.show());
+  $('#schoolOpen').addEventListener('click', () => window.SkoleFane.show());
   $('#aulaLogin').addEventListener('click', startLogin);
   document.addEventListener('click', (e) => { if (e.target.closest('#aulaWarn, #aulaRetry')) startLogin(); });
+
+  window.Skole = { rows: () => rows, render, children, events, focusDay, plan, overview, kidColor, first, dayName, kidDetail };
 
   window.Auth.onReady(() => {
     load(); loadColors();

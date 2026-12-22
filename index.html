@@ -42,6 +42,7 @@
       <button class="tab" data-tab="planlaeg">🗓️ Planlæg</button>
       <button class="tab" data-tab="aarshjul">📆 Årshjul</button>
       <button class="tab" data-tab="opgaver">⭐ Opgaver</button>
+      <button class="tab" data-tab="skole">🎒 Skole</button>
       <button class="tab" data-tab="goals">🎯 Goals</button>
       <button class="tab" data-tab="smarthome">💡 Smarthome</button>
       <button class="tab" data-tab="protect">📹 Protect</button>
@@ -69,6 +70,8 @@
       <div class="placeholder-note" id="mealNote"></div>
       <button type="button" class="meal-pending" id="mealPending" hidden></button>
     </section>
+    <!-- 🎒 Skole (skole-fane.js): kolonne pr. barn, beskeder og forslag -->
+    <div class="skole-tab" id="skoleTab"></div>
     <!-- 🍽️ Mad (mad.js): ugens madplan fra madappen på mad.bronimo.dk -->
     <section class="card card-mweek m-only" aria-labelledby="madTitle">
       <div class="card-head"><div class="md-headl"><button type="button" class="pill-btn md-nav" data-act="prev" aria-label="Forrige uge">‹</button><h2 id="madTitle">🍽️ Madplan</h2><span class="g-sub" id="madRange"></span><button type="button" class="pill-btn md-nav" data-act="next" aria-label="Næste uge">›</button></div>
@@ -138,7 +141,7 @@
 
     <section class="card card-school" id="schoolCard" aria-labelledby="h-school" hidden>
       <div class="card-head">
-        <h2 id="h-school">🎒 Skole</h2>
+        <h2 id="h-school"><button type="button" class="sk-open" id="schoolOpen">🎒 Skole ›</button></h2>
         <span class="card-status" data-status="school"></span>
         <button type="button" class="pill-btn sk-msgs" id="schoolMsgs" hidden></button>
       </div>
@@ -748,6 +751,7 @@
   <script src="todo.js"></script>
   <script src="planlaeg.js"></script>
   <script src="skole.js"></script>
+  <script src="skole-fane.js"></script>
   <script src="protect.js"></script>
   <script src="goals.js"></script>
   <script src="mad-maal.js"></script>

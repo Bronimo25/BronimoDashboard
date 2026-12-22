@@ -7,7 +7,7 @@ Familiedashboard til en 27" touchskærm (liggende, fuldskærm). Statisk HTML/CSS
 - **Madplan** – ugens retter fra madappen (`meal_*`) og iCloud-kalenderen "Madplan"
 - **Indkøb** – live-synk med indkøbsappen (Supabase `shopping_*`, Realtime)
 - **Smart home** – lys og enheder fra Homey Pro lokalt eller via Homeys sky (eksempeldata indtil Homey er sat op)
-- **Faner** – Mad, Tilbud, Planlæg, Årshjul, Opgaver, Goals, Smarthome (strøm, pool, bil, musik) og Protect (kameraer)
+- **Faner** – Mad, Tilbud, Planlæg, Årshjul, Opgaver, Skole, Goals, Smarthome (strøm, pool, bil, musik) og Protect (kameraer)
 - **Stemmeassistent** – Claude og ElevenLabs gennem Supabase-funktionen `assistent`
 
 ## Kør lokalt
@@ -25,7 +25,7 @@ python3 -m http.server 8000
 Ingen build: filerne i roden er siden.
 - `index.html`, `styles.css` – hele siden og al styling. Mobil-CSS ligger i blokke med `@media (max-width: 768px)`.
 - `app.js` – ur, faner, ⚙️ og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
-- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `protect.js` (kameraer), `assistant.js` (stemme).
+- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `protect.js` (kameraer), `assistant.js` (stemme).
 - `mobile.js` – mobilens layout (bundbjælke, I dag-kort). Gør ingenting på køkkenskærmen.
 - `beskeder.js` – beskedlinjen i toppen på store skærme, hvileskærmen om dagen og kortene på natteskærmen.
 - Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `emoji*.js`.
@@ -51,6 +51,7 @@ Kræver Node 22.18 eller nyere. Testene bruger hverken net, Supabase eller Homey
 - `mad-maal` – portioner og dagsmål
 - `homey` – adresser og skift mellem lokalt netværk og cloud
 - `widgets` – regler for vejr, todo, tilbud, strømpris, kalender, affald og farver
+- `skole` – hvilke Aula-tekster der sendes til Claude, og hvilke forslag der gemmes
 - `filer` – at `index.html` og `sw.js` passer med filerne i repoet
 
 `browser.mjs` indlæser sidens filer i Node med en attrap af siden, så funktionerne kan testes uden ombygning.
