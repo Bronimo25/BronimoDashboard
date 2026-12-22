@@ -3264,3 +3264,41 @@ dialog,
   :is(#home, .sh-ghost) .device.compact .device-name { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
   :is(#home, .sh-ghost) .device.compact .device-state { flex-wrap: wrap; row-gap: 2px; }
 }
+
+/* ---------- 🌙 I morgen (imorgen.js): i morgen-checklistens kort på Hjem ---------- */
+.im-date { font-weight: 600; color: var(--muted); white-space: nowrap; }
+.im-wx { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; white-space: nowrap; }
+.im-wx .wxi { width: 2rem; height: 2rem; margin: -.4rem 0; }
+.im-wx small { color: var(--muted); font-size: .95rem; font-weight: 500; }
+.im-back { min-height: calc(30px * var(--scale)); padding: 0 12px; margin: -4px 0; }
+.mo-title:has(.im-date) { align-items: center; }
+.im-body { flex: 1 1 auto; min-height: 0; display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, minmax(0, calc(44px * var(--scale)))); gap: 6px 10px; margin-top: 8px; padding-bottom: 4px; }
+.im-body.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.im-body > .cal-empty { grid-column: 1 / -1; }
+.im-ev { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 0; padding: 2px 12px 2px 16px; border-radius: var(--radius-sm); text-align: left; color: var(--text); background: color-mix(in srgb, var(--c) 16%, var(--card)); box-shadow: inset 6px 0 0 var(--c), var(--shadow-tile); }
+.im-ev span { flex: none; font-size: 1rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.im-ev b { flex: 1; min-width: 0; font-size: 1.1rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.im-ev small { flex: none; font-size: .95rem; color: var(--muted); }
+.im-more { justify-self: start; padding: 0 8px; color: var(--accent); font-weight: 650; }
+@media (max-width: 768px) {
+  .im-body, .im-body.two { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(40px, auto); }
+  .mo-title:has(.im-date) { flex-wrap: wrap; row-gap: 4px; }
+}
+
+/* ---------- Læsbarhed på køkkenskærmen: det, der læses på afstand, er større. Resten er stadig kompakt ---------- */
+@media (min-width: 1100px) {
+  .cal-col-head { font-size: 1.2rem; }
+  .cal-col .event-time { font-size: 1.02rem; }
+  .cal-col .event-title { font-size: 1.2rem; }
+  .meal-day { font-size: .98rem; }
+  .meal:not(.today) .meal-dish { font-size: 1.2rem; }
+  .shop-name { font-size: 1.15rem; } .td-item .td-t { font-size: 1.1rem; }
+  .wx-text { font-size: 1.15rem; }
+  .wx-hl, .wx-meta { font-size: .98rem; }
+  .wx-h { font-size: .95rem; } .wx-h .wd-name { font-size: .9rem; } .wx-h .wd-rain { font-size: .82rem; }
+  .wx-day { font-size: 1.02rem; } .wx-day .wd-rain { font-size: .88rem; }
+}
+/* Små runde og smalle knapper ser ens ud, men kan rammes lidt uden for kanten */
+.dev-info, .md-step button, .carline .cd, .seg-btn { position: relative; }
+.dev-info::after, .md-step button::after { content: ''; position: absolute; inset: calc(-9px * var(--scale)); }
+.carline .cd::after, .seg-btn::after { content: ''; position: absolute; inset: calc(-6px * var(--scale)) 0; }

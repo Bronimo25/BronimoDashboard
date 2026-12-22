@@ -24,6 +24,8 @@ from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
+from supabase_live import Live  # pi/common, hentes af install.sh
+
 PORT = int(os.environ.get('SONOS_SEARCH_PORT', '8768'))
 COUNTRY = os.environ.get('SONOS_SEARCH_COUNTRY', 'DK')
 ORIGINS = [o.strip() for o in os.environ.get('SONOS_SEARCH_ORIGINS', 'https://home.bronimo.dk').split(',') if o.strip()]
@@ -311,6 +313,7 @@ class Relay:
 
     def run(self):
         done = set()
+        live = Live(SUPABASE_URL, SUPABASE_KEY, self.email, self.password, 'unifi_data', 'key=eq.sonos_request', log=log)
         log('Tager imod afspilning fra andre enheder via Supabase')
         while True:
             try:
@@ -333,7 +336,7 @@ class Relay:
                 log('Supabase:', e)
                 self.token = None
                 time.sleep(20)
-            time.sleep(RELAY_EVERY)
+            live.wait(RELAY_EVERY)
 
 
 # ---------------------------------------------------------------- HTTP

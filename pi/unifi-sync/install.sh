@@ -9,6 +9,7 @@ CONF="$HOME/.config/unifi-sync"
 
 echo "▶ Henter filer til $APP"
 mkdir -p "$APP" "$CONF" "$HOME/.local/bin" "$HOME/.config/systemd/user"
+curl -fsSL "${RAW%/*}/common/supabase_live.py" -o "$APP/supabase_live.py"
 curl -fsSL "$RAW/unifi_sync.py" -o "$APP/unifi_sync.py"
 curl -fsSL "$RAW/unifi-sync" -o "$HOME/.local/bin/unifi-sync"
 curl -fsSL "$RAW/unifi-sync.service" -o "$HOME/.config/systemd/user/unifi-sync.service"

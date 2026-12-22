@@ -9,6 +9,7 @@ CONF="$HOME/.config/sonos-search"
 
 echo "▶ Henter filer til $APP"
 mkdir -p "$APP" "$CONF" "$HOME/.local/bin" "$HOME/.config/systemd/user"
+curl -fsSL "${RAW%/*}/common/supabase_live.py" -o "$APP/supabase_live.py"
 curl -fsSL "$RAW/sonos_search.py" -o "$APP/sonos_search.py"
 curl -fsSL "$RAW/sonos-search" -o "$HOME/.local/bin/sonos-search"
 curl -fsSL "$RAW/sonos-search.service" -o "$HOME/.config/systemd/user/sonos-search.service"

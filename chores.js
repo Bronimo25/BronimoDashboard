@@ -481,8 +481,17 @@
   const mBonusTask = () => tasks.find((t) => t.title === MORNING_TITLE && !t.active);
   const mBonusRow = (kid) => { const t = mBonusTask(); return t ? done.find((d) => d.task_id === t.id && d.kid_id === kid.id) : null; };
 
+  let mShown = '';
   function renderMorning() {
     const el = document.getElementById('morning'); if (!el) return;
+    // Om eftermiddagen, og på dage uden morgenliste, viser kortet i stedet dagen i morgen (imorgen.js)
+    const hasList = kids.some((k) => mToday(k).length);
+    if (window.IMorgen && mReady && mItems.some((i) => i.active) && window.IMorgen.active(hasList)) {
+      const html = window.IMorgen.html(hasList);
+      if (html !== mShown) { mShown = html; el.innerHTML = html; }
+      return;
+    }
+    mShown = '';
     const dl = mDeadline();
     let when = '';
     if (dl && mReady) {
@@ -581,6 +590,7 @@
     await sb().from('chores_done').delete().eq('task_id', t.id).eq('kid_id', kid.id).eq('day', todayStr());
   }
   setInterval(renderMorning, 30 * 1000); // nedtællingen til tidsfristen
+  ['dash:update', 'skole:render', 'imorgen:render'].forEach((n) => document.addEventListener(n, renderMorning));
 
   /* ---------- Vælg sparemål ---------- */
   function goalDialog() {
