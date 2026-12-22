@@ -144,7 +144,8 @@
     const pantry = pantryWords();
     $('#madRec').innerHTML = `
       <div class="md-rhead"><span class="md-remoji">${esc(r.emoji)}</span><div><h3>${esc(r.name)}</h3>
-        ${p && p.note ? `<div class="md-note">✨ ${esc(p.note)}</div>` : ''}</div></div>
+        ${p && p.note ? `<div class="md-note">✨ ${esc(p.note)}</div>` : ''}</div>
+        <button type="button" class="${window.Dash.kept() ? 'add-btn wide on' : 'pill-btn'} md-cook" data-act="cook" aria-pressed="${window.Dash.kept()}">👩‍🍳 ${window.Dash.kept() ? 'Laver mad · tryk når du er færdig' : 'Jeg laver mad'}</button></div>
       <div class="md-kpis">
         <div><b>${r.kcal ? num(r.kcal) : '–'}</b><span>kcal/voksen</span></div>
         <div><b>${r.protein ? `${num(r.protein)} g` : '–'}</b><span>protein</span></div>
@@ -324,6 +325,7 @@
         run('Fjerner retten…', async () => { await fn({ action: 'clear', day }); if (window.Calendar) window.Calendar.reload(); });
         return;
       }
+      if (act.dataset.act === 'cook') { window.Dash.keepOpen(!window.Dash.kept()); renderRecipe(); return; } // skærmen bliver på opskriften
       if (act.dataset.act === 'prev' || act.dataset.act === 'next') { week = addDays(week, act.dataset.act === 'prev' ? -7 : 7); sel = null; reload(); render(); }
       return;
     }

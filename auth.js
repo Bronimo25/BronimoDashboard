@@ -20,19 +20,42 @@
   const overlay = $('#login');
   const msg = (t) => { $('#loginMsg').textContent = t || ''; };
 
+  // Uden internet vises dashboardet med det, der er gemt på skærmen (kalenderen, Homey på hjemmenettet), hvis kontoen
+  // sidst var godkendt her. Intet hentes fra Supabase, før adgangen er bekræftet; så starter resten af sig selv.
+  const OK_KEY = 'bronimo.home.ok';
+  const known = (id) => { try { const k = localStorage.getItem(OK_KEY); return !!k && (!id || k === id); } catch { return false; } };
+  const remember = (id) => { try { if (id) localStorage.setItem(OK_KEY, id); else localStorage.removeItem(OK_KEY); } catch { /* fuld */ } };
+  function offline(on) {
+    let el = $('#offline');
+    if (on && !el) {
+      el = document.createElement('div');
+      el.id = 'offline'; el.className = 'offline'; el.setAttribute('role', 'status');
+      el.textContent = '📡 Ingen forbindelse · viser gemte aftaler';
+      document.body.appendChild(el);
+    }
+    if (el) el.hidden = !on;
+    if (on) { overlay.hidden = true; document.body.classList.remove('locked'); }
+  }
+
   // Ingen forbindelse ved opstart (fx Pi'en er klar før nettet): prøv igen efter 5, 10, 20 … højst 60 sekunder
   let retryTimer = null; let retries = 0;
-  function retryLater() {
-    overlay.hidden = false;
-    document.body.classList.add('locked');
-    msg('Ingen forbindelse. Prøver igen om lidt…');
+  function retryLater(id) {
+    if (known(id)) offline(true);
+    else {
+      overlay.hidden = false;
+      document.body.classList.add('locked');
+      msg('Ingen forbindelse. Prøver igen om lidt…');
+    }
     clearTimeout(retryTimer);
     retryTimer = setTimeout(resume, Math.min(60, 5 * 2 ** retries) * 1000);
     retries += 1;
   }
   async function resume() {
     if (current) return;
+    // Et udløbet login prøves fornyet i op til et halvt minut uden net: vent ikke så længe med en tom skærm
+    const slow = setTimeout(() => { if (!current && known()) offline(true); }, 4000);
     const { data, error } = await sb.auth.getSession().catch((e) => ({ data: { session: null }, error: e }));
+    clearTimeout(slow);
     // Er tokenet udløbet, og kan det ikke fornyes uden net, ligger loginet stadig gemt
     if (!data.session && error && error.name === 'AuthRetryableFetchError') { retryLater(); return; }
     accept(data.session);
@@ -40,11 +63,13 @@
   window.addEventListener('online', () => { if (retries && !current) resume(); });
 
   async function accept(session) {
-    if (!session) { overlay.hidden = false; document.body.classList.add('locked'); return; }
+    if (!session) { offline(false); remember(null); overlay.hidden = false; document.body.classList.add('locked'); return; }
     clearTimeout(retryTimer);
     const { data: allowed, error } = await sb.rpc('is_allowed_user');
-    if (error) { retryLater(); return; } // net- eller serverfejl siger intet om adgangen: behold login
+    if (error) { retryLater(session.user.id); return; } // net- eller serverfejl siger intet om adgangen: behold login
     retries = 0;
+    offline(false);
+    remember(allowed === true ? session.user.id : null);
     if (allowed !== true) {
       await sb.auth.signOut({ scope: 'local' });
       overlay.hidden = false;
@@ -80,5 +105,5 @@
   }
 
   resume();
-  sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') { clearTimeout(retryTimer); retries = 0; current = null; overlay.hidden = false; document.body.classList.add('locked'); } });
+  sb.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') { clearTimeout(retryTimer); retries = 0; current = null; offline(false); remember(null); overlay.hidden = false; document.body.classList.add('locked'); } });
 })();
