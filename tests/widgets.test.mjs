@@ -22,12 +22,12 @@ test('vejr: koder oversættes til dansk', () => {
 
 test('todo: gentagelser rammer rigtig dato', (t) => {
   at(t, '2026-12-21T12:00');
-  const { nextDue } = load(['todo.js']).window.Todo;
+  const { nextDue } = load(['todo-logic.js', 'todo.js']).window.Todo;
   assert.equal(nextDue({ due: '2026-12-21', repeat: 'daily' }), '2026-12-22');
   assert.equal(nextDue({ due: '2026-12-21', repeat: 'weekly', repeat_every: 2 }), '2027-01-04');
   assert.equal(nextDue({ due: '2027-01-31', repeat: 'monthly' }), '2027-02-28');
   assert.equal(nextDue({ due: '2028-02-29', repeat: 'yearly' }), '2029-02-28');
-  assert.equal(nextDue({ due: '2026-10-01', repeat: 'weekly' }), '2026-12-28', 'en gammel opgave får en dato i fremtiden');
+  assert.equal(nextDue({ due: '2026-10-01', repeat: 'weekly' }), '2026-12-24', 'en gammel torsdagsopgave får næste torsdag');
 });
 
 test('tilbud: ordmatch', () => {

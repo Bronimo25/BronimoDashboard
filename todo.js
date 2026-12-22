@@ -6,7 +6,10 @@
   const { $, esc } = window.Dash;
   const sb = () => window.sb;
   const ORDER = ['Rune', 'Lærke', 'Filippa', 'William'];
-  const MONTHS = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
+  // Gentagelse og smart skrivning: todo-logic.js, samme fil som i todo-appen
+  const { MONTHS, iso, fromIso, today0, nextDue, repeatPatch, parse } = window.TodoLogic;
+  const REPEATS = [['daily', 'Dagligt', 'dag'], ['weekly', 'Ugentligt', 'uge'], ['monthly', 'Månedligt', 'måned'], ['yearly', 'Årligt', 'år']];
+  const repeatTxt = (rep, n) => { const r = REPEATS.find((x) => x[0] === rep); return !r ? '' : n > 1 ? `hver ${n}. ${r[2]}` : r[1].toLowerCase(); };
   const DAYS = ['søn', 'man', 'tir', 'ons', 'tor', 'fre', 'lør'];
   const card = $('#todoCard'); if (!card) return;
 
@@ -15,26 +18,8 @@
   const justDone = new Set();
 
   /* ---------- Datoer ---------- */
-  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-  const today0 = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
   const plus = (n) => { const d = today0(); d.setDate(d.getDate() + n); return iso(d); };
   const todayIso = () => iso(new Date());
-  function addRepeat(d, rep, n = 1) {
-    const x = new Date(d);
-    if (rep === 'daily') x.setDate(x.getDate() + n);
-    else if (rep === 'weekly') x.setDate(x.getDate() + 7 * n);
-    else {
-      const day = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + (rep === 'yearly' ? 12 * n : n));
-      x.setDate(Math.min(day, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()));
-    }
-    return x;
-  }
-  function nextDue(it) {
-    let n = addRepeat(it.due ? fromIso(it.due) : today0(), it.repeat, it.repeat_every || 1);
-    if (n <= today0()) n = addRepeat(today0(), it.repeat, it.repeat_every || 1);
-    return iso(n);
-  }
   window.Todo = { nextDue }; // bruges også af stemmeassistenten
   function dueTxt(due) {
     const diff = Math.round((fromIso(due) - today0()) / 86400000); const d = fromIso(due);
@@ -143,7 +128,7 @@
     const it = items.find((i) => i.id === id); if (!it) return;
     let patch;
     if (it.done_at) patch = { done_at: null, done_by: null };
-    else if (it.repeat) patch = { due: nextDue(it), done_by: by };
+    else if (it.repeat) patch = { ...repeatPatch(it), done_by: by };
     else { patch = { done_at: new Date().toISOString(), done_by: by }; hold(id); }
     Object.assign(it, patch); render();
     const { error } = await sb().from('todo_items').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id);
@@ -162,20 +147,20 @@
       edit = { aar: t.id, title: `${t.emoji || ''} ${t.title}`.trim(), assignee: t.assignee || null };
     } else if (id) {
       const it = items.find((i) => i.id === id); if (!it) return;
-      edit = { id, title: it.title, assignee: it.assignee, due: it.due, list_id: it.list_id, section_id: it.section_id };
+      edit = { id, title: it.title, assignee: it.assignee, due: it.due, list_id: it.list_id, section_id: it.section_id, repeat: it.repeat, repeat_every: it.repeat_every };
     } else {
       const last = localStorage.getItem('bronimo.todo.list');
       const l = plainLists().find((x) => x.id === last) || plainLists().find((x) => x.visible) || plainLists()[0];
       if (!l) { status = 'Opret først en liste i todo-appen.'; render(); return; }
-      edit = { title: '', assignee: null, due: null, list_id: l.id, section_id: null };
+      edit = { title: '', assignee: null, due: null, list_id: l.id, section_id: null, repeat: null, repeat_every: 1 };
     }
     $('#todoDlgTitle').textContent = edit.aar ? '📆 Årshjulsopgave' : edit.id ? '✏️ Ret opgave' : '📋 Ny opgave';
     $('#todoText').value = edit.title; $('#todoText').disabled = !!edit.aar;
     $('#todoDel').hidden = !edit.id; $('#todoDel').textContent = 'Slet'; delete $('#todoDel').dataset.sure;
     // Luk = gem (fælles regel): en eksisterende opgave gemmes, når dialogen lukkes. En ny kræver "Tilføj" (eller Enter).
     $('#todoSave').hidden = !!(edit.id || edit.aar);
-    edit.orig = edit.aar ? { assignee: edit.assignee } : edit.id ? { title: edit.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id } : null;
-    drawEditor(); $('#todoMsg').textContent = '';
+    edit.orig = edit.aar ? { assignee: edit.assignee } : edit.id ? { title: edit.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id, repeat: edit.repeat, repeat_every: edit.repeat_every } : null;
+    drawEditor(); hint();
     dlg.showModal();
     if (!edit.id && !edit.aar) setTimeout(() => $('#todoText').focus(), 50);
   }
@@ -190,6 +175,7 @@
       const dueOpts = [[null, 'Ingen dato'], [plus(0), 'I dag'], [plus(1), 'I morgen'], [sat, 'Lørdag'], [plus(7), 'Om en uge']];
       if (edit.due && !dueOpts.some(([v]) => v === edit.due)) dueOpts.push([edit.due, dueTxt(edit.due).text]);
       html += `<div class="td-lbl">Hvornår</div><div class="chips">${chips('due', dueOpts)}</div>`;
+      html += `<div class="td-lbl">Gentag</div><div class="chips">${chips('repeat', [[null, 'Aldrig'], ...REPEATS.map(([v, label]) => [v, v === edit.repeat && edit.repeat_every > 1 ? repeatTxt(v, edit.repeat_every) : label])])}</div>`;
       html += `<div class="td-lbl">Liste</div><div class="chips">${chips('list_id', plainLists().map((l) => [l.id, `${esc(l.emoji)} ${esc(l.name)}`]))}</div>`;
       const secs = sections.filter((s) => s.list_id === edit.list_id);
       if (secs.length) html += `<div class="td-lbl">Sektion</div><div class="chips">${chips('section_id', [[null, 'Ingen'], ...secs.map((s) => [s.id, esc(s.name)])])}</div>`;
@@ -199,10 +185,31 @@
   $('#todoOpts').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k]'); if (!b) return;
     edit.title = $('#todoText').value;
+    const was = edit[b.dataset.k];
     edit[b.dataset.k] = b.dataset.v || null;
+    if (b.dataset.k === 'repeat') { if (was !== edit.repeat) edit.repeat_every = 1; if (edit.repeat && !edit.due) edit.due = todayIso(); }
     if (b.dataset.k === 'list_id') edit.section_id = null;
-    drawEditor();
+    drawEditor(); hint();
   });
+  // Nye opgaver forstår samme skrivemåde som appen: "Rive blade på lørdag @William". Det skrevne vinder over knapperne.
+  const read = (text) => parse(text, { people: people.map((p) => p.name), lists: plainLists(), sections, listId: edit.list_id });
+  function hint() {
+    const text = $('#todoText').value.trim(); let msg = '';
+    if (edit && !edit.id && !edit.aar) {
+      const p = text ? read(text) : null; const bits = [];
+      if (p) {
+        if (p.due) bits.push(`📅 ${p.dues.map((d) => dueTxt(d).text).join(' + ')}`);
+        if (p.repeat) bits.push(`🔁 ${repeatTxt(p.repeat, p.every)}`);
+        if (p.assignee !== undefined) bits.push(`👤 ${p.assignee || 'Fælles'}`);
+        const l = lists.find((x) => x.id === p.listId); const s = sections.find((x) => x.id === p.sectionId);
+        if (p.listId !== edit.list_id && l) bits.push(`${l.emoji} ${l.name}`);
+        if (s) bits.push(`📂 ${s.name}`);
+      }
+      msg = bits.length ? `Forstået: "${p.title}" · ${bits.join(' · ')}` : 'Tip: skriv fx "Rive blade på lørdag @William" eller "Vask sengetøj hver 2. uge".';
+    }
+    $('#todoMsg').textContent = msg;
+  }
+  $('#todoText').addEventListener('input', hint);
   async function save() {
     const title = $('#todoText').value.trim();
     const orig = edit.orig;
@@ -215,14 +222,21 @@
       r = await sb().from('aarshjul_tasks').update({ assignee: edit.assignee }).eq('id', edit.aar);
     } else {
       if (!title && !edit.id) { dlg.close(); return; } // tomt ark tilføjer ingenting
-      const row = { title: title || orig.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id };
+      const row = { title: title || orig.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id, repeat: edit.repeat, repeat_every: edit.repeat_every || 1 };
       if (orig && Object.keys(row).every((k) => (row[k] ?? null) === (orig[k] ?? null))) { dlg.close(); return; }
       if (orig) { const iid = edit.id; undo = async () => { const u = await sb().from('todo_items').update({ ...orig, updated_at: new Date().toISOString() }).eq('id', iid); if (u.error) throw u.error; load(); }; }
       localStorage.setItem('bronimo.todo.list', edit.list_id);
+      const src = items.find((i) => i.id === edit.id);
+      if (src && 'repeat_day' in src && (row.due !== orig.due || row.repeat !== orig.repeat)) row.repeat_day = null; // ny dato: glem den gamle dag i måneden
       if (edit.id) r = await sb().from('todo_items').update({ ...row, updated_at: new Date().toISOString() }).eq('id', edit.id);
       else {
-        const pos = Math.max(0, ...items.filter((i) => i.list_id === edit.list_id).map((i) => i.position)) + 1;
-        r = await sb().from('todo_items').insert({ ...row, position: pos, created_by: me && me.displayName });
+        const p = read(title); const dues = p.dues.length ? p.dues : [edit.due];
+        Object.assign(row, { title: p.title, list_id: p.listId });
+        if (p.listId !== edit.list_id) row.section_id = null; else if (p.sectionId !== undefined) row.section_id = p.sectionId;
+        if (p.assignee !== undefined) row.assignee = p.assignee;
+        if (p.repeat) Object.assign(row, { repeat: p.repeat, repeat_every: p.every });
+        const pos = Math.max(0, ...items.filter((i) => i.list_id === row.list_id).map((i) => i.position)) + 1;
+        r = await sb().from('todo_items').insert(dues.map((due, i) => ({ ...row, due, position: pos + i, created_by: me && me.displayName })));
       }
     }
     if (r.error) { $('#todoMsg').textContent = `Kunne ikke gemme: ${r.error.message}`; return; }
