@@ -144,7 +144,8 @@
     const pantry = pantryWords();
     $('#madRec').innerHTML = `
       <div class="md-rhead"><span class="md-remoji">${esc(r.emoji)}</span><div><h3>${esc(r.name)}</h3>
-        ${p && p.note ? `<div class="md-note">✨ ${esc(p.note)}</div>` : ''}</div></div>
+        ${p && p.note ? `<div class="md-note">✨ ${esc(p.note)}</div>` : ''}</div>
+        <button type="button" class="${window.Dash.kept() ? 'add-btn wide on' : 'pill-btn'} md-cook" data-act="cook" aria-pressed="${window.Dash.kept()}">👩‍🍳 ${window.Dash.kept() ? 'Laver mad · tryk når du er færdig' : 'Jeg laver mad'}</button></div>
       <div class="md-kpis">
         <div><b>${r.kcal ? num(r.kcal) : '–'}</b><span>kcal/voksen</span></div>
         <div><b>${r.protein ? `${num(r.protein)} g` : '–'}</b><span>protein</span></div>
@@ -233,8 +234,11 @@
   /* ---------- Indkøb (samme regler som madappen) ---------- */
   const pantryWords = () => String(prefs.pantry || '').split(/[,;\n]/).map((s) => s.trim().toLowerCase()).filter(Boolean);
   function isPantry(name, words) {
+    // Kun hele ord, så "peber" ikke rammer peberfrugt (samme regel som i Mad-appen).
+    // Få faste endelser er stadig samme vare: bouillonterning, hvidløgsfed.
     const n = String(name || '').toLowerCase();
-    return words.some((w) => n === w || n.split(/[\s-]+/).includes(w) || (w.length > 4 && n.includes(w)));
+    const parts = n.split(/[^a-zæøåéü0-9]+/).filter(Boolean).map((x) => x.replace(/s?(terning(er)?|fed)$/, '') || x);
+    return words.some((w) => n === w || parts.includes(w) || (/[^a-zæøåéü0-9]/.test(w) && ` ${n} `.includes(` ${w} `)));
   }
   const looseKey = (s) => String(s || '').toLowerCase().replace(/[^a-zæøå0-9 ]+/g, ' ').replace(/(^|\s)øko(logiske?)?(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
   function shopQty(it) {
@@ -324,6 +328,7 @@
         run('Fjerner retten…', async () => { await fn({ action: 'clear', day }); if (window.Calendar) window.Calendar.reload(); });
         return;
       }
+      if (act.dataset.act === 'cook') { window.Dash.keepOpen(!window.Dash.kept()); renderRecipe(); return; } // skærmen bliver på opskriften
       if (act.dataset.act === 'prev' || act.dataset.act === 'next') { week = addDays(week, act.dataset.act === 'prev' ? -7 : 7); sel = null; reload(); render(); }
       return;
     }

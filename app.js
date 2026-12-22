@@ -1484,7 +1484,17 @@
 
   /* ---------- Faner ---------- */
   let tabTimer;
+  // "Jeg laver mad" (mad.js): opskriften bliver på skærmen, til der trykkes igen, fanen skiftes, eller ingen har rørt skærmen i 2 timer
+  const KEEP_MS = 2 * 60 * 60 * 1000;
+  let keepOn = false;
+  const kept = () => keepOn && Date.now() - lastTouch < KEEP_MS;
+  function keepOpen(on) { keepOn = on; }
+  function homeLater(ms = 5 * 60 * 1000) {
+    clearTimeout(tabTimer);
+    tabTimer = setTimeout(() => (kept() ? homeLater(60 * 1000) : showTab('hjem')), ms);
+  }
   function showTab(name) {
+    if (name !== 'mad') keepOn = false;
     $('main.grid').dataset.tab = name;
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     // På mobil kan fanerne skubbes sidelæns: hold den aktive fane synlig
@@ -1492,11 +1502,11 @@
     if (act && tabs.scrollWidth > tabs.clientWidth) tabs.scrollTo({ left: act.offsetLeft - (tabs.clientWidth - act.offsetWidth) / 2, behavior: 'smooth' });
     clearTimeout(tabTimer);
     // tilbage til Hjem efter 5 min (ikke på mobil, hvor man selv vælger fane i bundbjælken)
-    if (name !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000);
+    if (name !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) homeLater();
     if (name === 'smarthome') { refreshHomey(); if (window.Energy) window.Energy.render(); }
     document.dispatchEvent(new CustomEvent('dash:tab', { detail: name })); // mobilens bundbjælke (mobile.js)
   }
-  window.Dash.showTab = showTab;
+  Object.assign(window.Dash, { showTab, kept, keepOpen });
   $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) { $('main.grid').classList.remove('from-left', 'from-right'); showTab(t.dataset.tab); } });
 
   // Swipe til venstre/højre mellem fanerne
@@ -1529,7 +1539,7 @@
   });
   $('main.grid').addEventListener('pointercancel', () => { swipe = null; });
   document.addEventListener('pointerdown', () => {
-    if ($('main.grid').dataset.tab !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) { clearTimeout(tabTimer); tabTimer = setTimeout(() => showTab('hjem'), 5 * 60 * 1000); }
+    if ($('main.grid').dataset.tab !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) homeLater();
   });
 
   /* ---------- Natteskærm ---------- */
@@ -1556,7 +1566,7 @@
     const now = new Date();
     const el = $('#night');
     const anyOpen = document.querySelector('dialog[open]');
-    const shouldSleep = night.on && isNightHour(now.getHours()) && Date.now() - lastTouch > 2 * 60 * 1000 && !anyOpen && !document.body.classList.contains('locked');
+    const shouldSleep = night.on && isNightHour(now.getHours()) && Date.now() - lastTouch > 2 * 60 * 1000 && !anyOpen && !kept() && !document.body.classList.contains('locked');
     if (shouldSleep && el.hidden) showTab('hjem');
     el.hidden = !shouldSleep;
     if (shouldSleep) {
@@ -1584,18 +1594,20 @@
 
   // Genindlæs data ved midnat, så "i dag" flytter sig
   const msToMidnight = addDays(today, 1) - new Date() + 1000;
-  setTimeout(() => location.reload(), msToMidnight);
+  const midnightReload = () => { if (kept()) setTimeout(midnightReload, 60 * 1000); else location.reload(); };
+  setTimeout(midnightReload, msToMidnight);
 
   // Ny version: skærmen kører i døgndrift og fik før kun ny kode ved midnat. Hvert 5. minut tjekkes, om
-  // index.html, app.js eller styles.css er ændret på serveren; så genindlæses siden, når ingen har rørt skærmen i 2 min.
-  const verUrls = ['index.html', 'app.js', 'styles.css'];
+  // index.html eller et af sidens scripts og stylesheets er ændret på serveren; så genindlæses siden, når ingen har rørt
+  // skærmen i 2 min. 'no-cache' spørger kun, om filen er ændret, så uændrede filer ikke hentes igen.
+  const verUrls = () => ['index.html', ...[...document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((el) => el.getAttribute('src') || el.getAttribute('href')).filter((u) => !/^https?:/.test(u))];
   const hashText = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return `${t.length}:${h}`; };
   let verNow = null; let verNew = false;
   async function versionOf() {
-    const texts = await Promise.all(verUrls.map((u) => fetch(u, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))))));
+    const texts = await Promise.all(verUrls().map((u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))))));
     return texts.map(hashText).join('|');
   }
-  const idleForReload = () => !document.querySelector('dialog[open]') && !editMode && !iconMode && !cardDrag && !dimDrag && Date.now() - lastTouch > 2 * 60 * 1000;
+  const idleForReload = () => !document.querySelector('dialog[open]') && !editMode && !iconMode && !cardDrag && !dimDrag && !kept() && Date.now() - lastTouch > 2 * 60 * 1000;
   async function checkVersion() {
     if (location.protocol === 'file:') return;
     try {

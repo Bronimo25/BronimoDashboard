@@ -25,7 +25,7 @@ python3 -m http.server 8000
 Ingen build: filerne i roden er siden.
 - `index.html`, `styles.css` – hele siden og al styling. Mobil-CSS ligger i blokke med `@media (max-width: 768px)`.
 - `app.js` – ur, faner, ⚙️ og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
-- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `protect.js` (kameraer), `assistant.js` (stemme).
+- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `imorgen.js` (I morgen-kortet fra kl. 12), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `protect.js` (kameraer), `assistant.js` (stemme).
 - `mobile.js` – mobilens layout (bundbjælke, I dag-kort). Gør ingenting på køkkenskærmen.
 - `beskeder.js` – beskedlinjen i toppen på store skærme, hvileskærmen om dagen og kortene på natteskærmen.
 - Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `emoji*.js`.

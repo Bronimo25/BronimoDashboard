@@ -108,3 +108,18 @@ test('farver: tekst kan læses på kort, toner og pastelflader', () => {
   for (const p of ['rune', 'laerke', 'filippa', 'william', 'faelles', 'boern']) ok('--on-person', `--p-${p}`);
   for (const n of [1, 2, 3, 4, 5]) ok(`--price-${n}`, '--card-2');
 });
+
+test('i morgen: kortet overtager fra middag, og hele dagen uden morgenliste', () => {
+  const { active } = load(['imorgen.js']).window.IMorgen;
+  assert.equal(active(true, new Date('2026-12-22T11:59')), false);
+  assert.equal(active(true, new Date('2026-12-22T12:00')), true);
+  assert.equal(active(false, new Date('2026-12-26T08:00')), true);
+});
+
+test('indkøb: basisvarer matcher kun hele ord', () => {
+  const src = read('mad.js').match(/function isPantry[\s\S]*?\n {2}}\n/)[0];
+  const isPantry = new Function(`${src}; return isPantry;`)();
+  const words = ['salt', 'peber', 'olie', 'smør', 'sukker', 'hvidløg', 'bouillon', 'soja sauce'];
+  for (const n of ['Peber', 'Friskkværnet peber', 'Salt, groft', 'Hvidløgsfed', 'Bouillonterninger', 'Mørk soja sauce']) assert.ok(isPantry(n, words), n);
+  for (const n of ['Peberfrugt', 'Rød peberfrugt', 'Sukkerærter', 'Peanutsmør', 'Pebermynte']) assert.ok(!isPantry(n, words), n);
+});

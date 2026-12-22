@@ -171,7 +171,7 @@
   }
   window.Beskeder = { deviceMessages, messages, night };
 
-  const busy = () => document.body.classList.contains('locked') || document.querySelector('dialog[open]')
+  const busy = () => document.body.classList.contains('locked') || document.querySelector('dialog[open]') || window.Dash.kept()
     || ['#night', '#camFull', '#asstPanel', '#iconBar', '#layoutBar'].some((s) => { const el = $(s); return el && !el.hidden; });
   let shown = '';
   function tick() {

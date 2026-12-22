@@ -467,6 +467,11 @@
       }
       return out.slice(0, max);
     },
+    // Alle aftaler på én dag (0 = i dag), hele dage først: { e, idx, color }
+    day(offset = 0) {
+      const d = addDays(new Date(new Date().setHours(0, 0, 0, 0)), offset);
+      return eventsOn(d).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s)).map((e) => ({ e, idx: events.indexOf(e), color: colorOf(e.calendar) }));
+    },
     // Næste aftale med klokkeslæt i dag eller i morgen: { e, idx, day, color, mins } (minutter til den starter)
     next() {
       const now = new Date(); const today = new Date(now); today.setHours(0, 0, 0, 0); const end = addDays(today, 2);

@@ -28,6 +28,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from supabase_live import Live  # pi/common, hentes af install.sh
+
 SUPABASE_URL = "https://vydqkefzithnugprzreo.supabase.co"
 # Offentlig (publishable) nøgle, samme som i config.js. Adgang styres af login + RLS.
 SUPABASE_KEY = "sb_publishable_ubP8EKZk5cqaVYPHC4970Q_oTpKVAor"
@@ -540,6 +542,8 @@ def main():
     if mode == "once":
         run_once(sb, u)
         return
+    live = Live(SUPABASE_URL, SUPABASE_KEY, env("SUPABASE_EMAIL"), env("SUPABASE_PASSWORD"),
+                "unifi_data", "key=eq.voucher_request", log=log.info)
     voucher_state: dict = {}
     try:  # en anmodning, der allerede er besvaret, skal ikke laves igen efter en genstart
         voucher_state["last"] = (sb.get("voucher") or {}).get("id")
@@ -551,14 +555,14 @@ def main():
         except Exception as e:  # noqa: BLE001
             log.error("Fejl: %s", e)
             sb.token = None
-        # Kig efter voucher-anmodninger fra dashboardet hvert 3. sekund indtil næste runde
+        # Vent på voucher-anmodninger fra dashboardet indtil næste runde (hvert 3. sekund uden Realtime)
         end = time.time() + INTERVAL
         while time.time() < end:
             try:
                 handle_voucher_request(sb, u, voucher_state)
             except Exception as e:  # noqa: BLE001
                 log.debug("Voucher-tjek: %s", e)
-            time.sleep(3)
+            live.wait(3, end - time.time())
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ Hverken Sonos' officielle API eller Homey kan søge efter musik. Denne lille tje
   som allerede ligger i Sonos-appen. Kontoens serienummer aflæses af jeres Sonos-favoritter.
 - Køkkenskærmen taler direkte med tjenesten på `http://localhost:8768` (den lytter kun lokalt på Pi'en).
 - Telefoner og pc'er, også hjemmefra, søger selv i Apple Music fra browseren og beder Pi'en om at spille gennem Supabase:
-  dashboardet skriver `sonos_request` i tabellen `unifi_data` (kun allowed_users må), tjenesten kigger efter den hvert 2. sekund
+  dashboardet skriver `sonos_request` i tabellen `unifi_data` (kun allowed_users må), tjenesten får besked via Supabase Realtime (og kigger selv hvert 2. sekund, hvis den forbindelse er nede)
   og svarer i `sonos_result`. Den logger ind med samme konto som unifi-sync (`~/.config/unifi-sync/env`), medmindre
   `SUPABASE_EMAIL`/`SUPABASE_PASSWORD` står i dens egen env.
 

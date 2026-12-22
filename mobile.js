@@ -18,6 +18,13 @@
   let folded = new Set();
   try { folded = new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch { /* ignorer */ }
 
+  // Kalenderen gentager meget fra I dag-kortet, så den starter foldet sammen. Foldes den ud, huskes det.
+  const FOLD_START = 'bronimo.m.foldstart';
+  if (!localStorage.getItem(FOLD_START)) {
+    folded.add('card-calendar');
+    localStorage.setItem(FOLD_START, '1'); localStorage.setItem(FOLD_KEY, JSON.stringify([...folded]));
+  }
+
   const grid = () => $('main.grid');
 
   function build() {

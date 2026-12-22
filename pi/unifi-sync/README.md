@@ -49,7 +49,7 @@ om API-nøglen giver adgang dertil. Gør den ikke, så lav en lokal bruger på k
 ### Gæste-wifi-vouchers
 
 Knappen **＋ Ny voucher** på Protect-fanen skriver en anmodning i `unifi_data` (`voucher_request`).
-`unifi-sync` kigger efter den hvert 3. sekund, laver voucheren med Network-API'et
+`unifi-sync` får besked med det samme via Supabase Realtime (og kigger selv hvert 3. sekund, hvis den forbindelse er nede), laver voucheren med Network-API'et
 (`POST /v1/sites/{site}/hotspot/vouchers`) og svarer i nøglen `voucher`. Det kræver, at gæstenettet
 bruger Hotspot-portalen med voucher-login (UniFi Network → Hotspot / Insights → Hotspot Manager).
 

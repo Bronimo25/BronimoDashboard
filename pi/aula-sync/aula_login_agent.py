@@ -32,9 +32,10 @@ from aula.http import AulaLoginRequiredError, AulaRefreshTokenConflictError  # n
 from aula.models import PresenceModule, PresenceState  # noqa: E402
 
 import aula_sync  # noqa: E402
-from aula_sync import SUPABASE_URL, Supabase, env  # noqa: E402
+from aula_sync import SUPABASE_KEY, SUPABASE_URL, Supabase, env  # noqa: E402
+from supabase_live import Live  # noqa: E402 – pi/common, hentes af install.sh
 
-POLL_SECONDS = 10
+POLL_SECONDS = 10  # kun når Supabase Realtime ikke er forbundet
 MAX_REQUEST_AGE = dt.timedelta(minutes=3)
 LOGIN_TIMEOUT = 240
 MAX_MARK_AGE = dt.timedelta(minutes=10)
@@ -265,6 +266,7 @@ class Agent:
     async def run(self) -> None:
         last = await self.get("login") or {}
         self.handled = last.get("request_id")
+        live = Live(SUPABASE_URL, SUPABASE_KEY, env("SUPABASE_EMAIL"), env("SUPABASE_PASSWORD"), "aula_data", log=log.info)
         while True:
             try:
                 req = await self.get("login_request")
@@ -278,7 +280,7 @@ class Agent:
                 await self.mark_read()
             except Exception as e:  # noqa: BLE001 – netværk m.m.: prøv igen om lidt
                 log.warning("Fejl: %s", e)
-            await asyncio.sleep(POLL_SECONDS)
+            await asyncio.to_thread(live.wait, POLL_SECONDS)
 
 
 async def main() -> None:

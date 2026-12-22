@@ -486,7 +486,25 @@
   if (search) search.addEventListener('input', () => { view.watch = false; view.q = search.value; view.limit = 60; renderTab(); });
 
   /* ---------- Data ---------- */
+  // Tilbuddene skifter én gang i døgnet. De gemmes på skærmen og hentes kun igen, når serveren har nye, eller datoen skifter.
+  const CACHE_KEY = 'bronimo.tilbud.cache';
+  const stamp = () => (meta && meta.fetched_at ? `${meta.fetched_at}|${todayIso()}` : '');
+  function fromCache() {
+    try {
+      const c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (!c || !c.stamp || c.stamp !== stamp() || !Array.isArray(c.offers) || !c.offers.length) return false;
+      if (loadedStamp !== c.stamp) { loadedStamp = c.stamp; offers = c.offers; update(); }
+      return true;
+    } catch { return false; }
+  }
+  let loadedStamp = '';
+  // Hent tidspunktet for sidste hentning først, og så kun tilbuddene, hvis de er nyere end dem på skærmen
+  async function refresh() {
+    await loadMeta();
+    if (!stamp() || (loadedStamp !== stamp() && !fromCache())) await load();
+  }
   async function load() {
+    const at = stamp();
     const all = [];
     for (let from = 0; from < 20000; from += 1000) {
       const { data, error } = await sb().from('tilbud_current')
@@ -496,7 +514,8 @@
       all.push(...data);
       if (data.length < 1000) break;
     }
-    offers = all;
+    offers = all; loadedStamp = at;
+    try { if (at && all.length) localStorage.setItem(CACHE_KEY, JSON.stringify({ stamp: at, offers: all })); } catch { localStorage.removeItem(CACHE_KEY); /* ikke plads: hentes hver gang */ }
     update();
   }
   async function loadWatch() {
@@ -566,14 +585,14 @@
 
   window.Auth.onReady(async (user) => {
     me = user;
-    await Promise.all([load(), loadWatch(), loadMeta()]);
+    await Promise.all([refresh(), loadWatch()]);
     let t = null;
-    const later = () => { clearTimeout(t); t = setTimeout(() => { load(); loadMeta(); }, 3000); };
+    const later = () => { clearTimeout(t); t = setTimeout(refresh, 3000); };
     sb().channel('dashboard-tilbud')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tilbud_meta' }, later)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tilbud_watch' }, () => loadWatch())
       .subscribe();
-    // Tilbud skifter kun én gang i døgnet; hent igen hver time og ved midnat, så udløbne forsvinder
-    setInterval(() => { load(); loadMeta(); }, 60 * 60 * 1000);
+    // Tilbud skifter kun én gang i døgnet; spørg hver time, om der er nye, og hent igen efter midnat, så udløbne forsvinder
+    setInterval(refresh, 60 * 60 * 1000);
   });
 })();

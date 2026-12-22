@@ -364,6 +364,10 @@ input { -webkit-user-select: text; user-select: text; }
 body.locked > header, body.locked > main { visibility: hidden; }
 .login { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); z-index: 10; }
 .login[hidden] { display: none; }
+/* Ingen forbindelse: gemte data vises (auth.js) */
+.offline { position: fixed; z-index: 21; left: calc(var(--gap) * 2); bottom: calc(var(--gap) * 2); padding: .7rem 1.1rem; border-radius: 999px; background: var(--tint-amber); color: var(--text); box-shadow: inset 0 0 0 2px var(--amber-fill), var(--shadow-soft); font-size: 1rem; font-weight: 600; }
+.offline[hidden] { display: none; }
+@media (max-width: 768px) { .offline { left: 50%; transform: translateX(-50%); bottom: calc(5.5rem + env(safe-area-inset-bottom)); white-space: nowrap; } }
 .login-card { width: min(640px, 90vw); background: var(--card); border-radius: var(--radius); padding: 48px; display: flex; flex-direction: column; gap: 18px; text-align: center; }
 .login-logo { font-size: 4rem; }
 .login-card h1 { margin: 0 0 12px; font-size: 2.2rem; }
@@ -1322,7 +1326,6 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .topbar { position: relative; }
 /* Støvsug + Sluk lys står lige til venstre for affaldswidgetten (Runes ønske 13. dec) */
 .home-quick { display: flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 16px; }
-.home-quick + .waste { margin-left: 0; }
 .home-quick:not(:has(> :not([hidden]))), body:not(:has(.grid[data-tab="hjem"])) .home-quick { display: none; }
 .robot-quick, .lights-quick { display: flex; align-items: center; gap: 8px; }
 .robot-quick[hidden], .lights-quick[hidden] { display: none; }
@@ -2418,6 +2421,8 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .md-spark { animation: mdspark 1.6s ease-in-out infinite; display: inline-block; }
 @keyframes mdspark { 50% { transform: scale(1.25) rotate(15deg); } }
 .md-rhead { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.md-cook { margin-left: auto; flex: none; min-height: calc(48px * var(--scale)); }
+@media (max-width: 768px) { .md-cook { display: none; } }
 .md-remoji { font-size: 3rem; } .md-remoji img { width: 3.2rem; height: 3.2rem; }
 .md-rhead h3 { margin: 0; font-size: 1.5rem; }
 .md-note { color: var(--muted); font-size: .95rem; margin-top: 2px; }
@@ -2800,9 +2805,11 @@ body { background:
 .tb-sub { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-prices { margin-top: auto; padding-top: 4px; display: flex; align-items: baseline; gap: 8px; }
 .tb-card { cursor: pointer; }
-.tb-card .tb-prices { gap: 6px; min-width: 0; }
+.tb-card .tb-prices { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 6px; row-gap: 0; }
 .tb-card .tb-price { white-space: nowrap; }
-.tb-card .tb-prices s { white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
+/* Førprisen står under prisen, så kurv-knappen ikke dækker den */
+.tb-card .tb-prices s { white-space: nowrap; grid-column: 1; }
+.tb-card .tb-prices .tb-cart { grid-column: 2; grid-row: 1 / span 2; }
 .tb-cart { margin-left: auto; align-self: center; width: calc(38px * var(--scale)); height: calc(38px * var(--scale)); flex: none; border-radius: 50%; background: var(--card); box-shadow: 0 1px 4px rgba(20,30,50,.12); font-size: 1.15rem; display: flex; align-items: center; justify-content: center; transition: transform .15s var(--ease), background-color .2s; }
 .tb-cart.on { background: var(--green-fill); color: var(--on-green); font-weight: 800; }
 .tb-cart.bump { transform: scale(1.18); }
@@ -3055,8 +3062,9 @@ dialog,
   .sh-trash, .sh-undo { bottom: calc(var(--dock) + var(--gap) + 20px); }
 
   .msgs:not([hidden]) { display: flex; align-items: center; gap: .6rem; margin: 0 16px 0 auto; }
-  .msgs + .waste { margin-left: 0; }
-  .home-quick:not([hidden]) + .msgs { margin-left: 0; }
+  /* Kun det første synlige felt skubbes til højre. Hurtigknapperne vises kun på Hjem, og kun når de har indhold */
+  .msgs:not([hidden]) + .waste { margin-left: 0; }
+  body:has(.grid[data-tab="hjem"]) .home-quick:has(> :not([hidden])) ~ :is(.msgs, .waste) { margin-left: 0; }
   /* Skraldespanden står i beskederne, når den skal ud, så hverken banner eller orange kort */
   .waste-banner, .waste.alert, .card-meals .meal-pending { display: none; }
 
@@ -3256,3 +3264,41 @@ dialog,
   :is(#home, .sh-ghost) .device.compact .device-name { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
   :is(#home, .sh-ghost) .device.compact .device-state { flex-wrap: wrap; row-gap: 2px; }
 }
+
+/* ---------- 🌙 I morgen (imorgen.js): i morgen-checklistens kort på Hjem ---------- */
+.im-date { font-weight: 600; color: var(--muted); white-space: nowrap; }
+.im-wx { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; white-space: nowrap; }
+.im-wx .wxi { width: 2rem; height: 2rem; margin: -.4rem 0; }
+.im-wx small { color: var(--muted); font-size: .95rem; font-weight: 500; }
+.im-back { min-height: calc(30px * var(--scale)); padding: 0 12px; margin: -4px 0; }
+.mo-title:has(.im-date) { align-items: center; }
+.im-body { flex: 1 1 auto; min-height: 0; display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, minmax(0, calc(44px * var(--scale)))); gap: 6px 10px; margin-top: 8px; padding-bottom: 4px; }
+.im-body.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.im-body > .cal-empty { grid-column: 1 / -1; }
+.im-ev { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 0; padding: 2px 12px 2px 16px; border-radius: var(--radius-sm); text-align: left; color: var(--text); background: color-mix(in srgb, var(--c) 16%, var(--card)); box-shadow: inset 6px 0 0 var(--c), var(--shadow-tile); }
+.im-ev span { flex: none; font-size: 1rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.im-ev b { flex: 1; min-width: 0; font-size: 1.1rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.im-ev small { flex: none; font-size: .95rem; color: var(--muted); }
+.im-more { justify-self: start; padding: 0 8px; color: var(--accent); font-weight: 650; }
+@media (max-width: 768px) {
+  .im-body, .im-body.two { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(40px, auto); }
+  .mo-title:has(.im-date) { flex-wrap: wrap; row-gap: 4px; }
+}
+
+/* ---------- Læsbarhed på køkkenskærmen: det, der læses på afstand, er større. Resten er stadig kompakt ---------- */
+@media (min-width: 1100px) {
+  .cal-col-head { font-size: 1.2rem; }
+  .cal-col .event-time { font-size: 1.02rem; }
+  .cal-col .event-title { font-size: 1.2rem; }
+  .meal-day { font-size: .98rem; }
+  .meal:not(.today) .meal-dish { font-size: 1.2rem; }
+  .shop-name { font-size: 1.15rem; } .td-item .td-t { font-size: 1.1rem; }
+  .wx-text { font-size: 1.15rem; }
+  .wx-hl, .wx-meta { font-size: .98rem; }
+  .wx-h { font-size: .95rem; } .wx-h .wd-name { font-size: .9rem; } .wx-h .wd-rain { font-size: .82rem; }
+  .wx-day { font-size: 1.02rem; } .wx-day .wd-rain { font-size: .88rem; }
+}
+/* Små runde og smalle knapper ser ens ud, men kan rammes lidt uden for kanten */
+.dev-info, .md-step button, .carline .cd, .seg-btn { position: relative; }
+.dev-info::after, .md-step button::after { content: ''; position: absolute; inset: calc(-9px * var(--scale)); }
+.carline .cd::after, .seg-btn::after { content: ''; position: absolute; inset: calc(-6px * var(--scale)) 0; }
