@@ -221,7 +221,7 @@
       return (rows.messages || []).map((m) => ({ id: `t${m.thread_id}`, type: 'Besked', title: m.is_sensitive ? 'Følsom besked' : m.subject, date: m.last_updated, unread: true, children: (m.regarding_children || []).map((k) => k.display_name), from: '', body: [] }));
     }
     const threads = rows.threads.map((t) => ({
-      id: `t${t.id}`, type: 'Besked', title: t.subject, date: t.date, unread: t.unread, children: t.children || [], sensitive: t.sensitive,
+      id: `t${t.id}`, thread: t.id, type: 'Besked', title: t.subject, date: t.date, unread: t.unread, children: t.children || [], sensitive: t.sensitive,
       from: ((t.messages || []).slice(-1)[0] || {}).sender || '',
       body: (t.messages || []).map((m) => ({ head: t.messages.length > 1 ? m.sender : '', text: m.text, files: m.attachments })),
     }));
@@ -235,12 +235,30 @@
     if (sameDay(d, addDays(today(), -1))) return 'i går';
     return d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
   }
+  // "Markér som læst": Pi'en udfører det i Aula og sletter anmodningen (rækken read:<tråd>)
+  function readButton(m) {
+    if (!m.thread || !m.unread || m.sensitive) return '';
+    const r = S.rows()[`read:${m.thread}`];
+    const age = r ? Date.now() - Date.parse(r.at) : 0;
+    const note = r && r.error ? r.error : r && age > 60000 ? "Pi'en svarer ikke." : '';
+    if (r && !note) return '<div class="sf-meta sf-read"><i class="spin"></i> Markerer som læst…</div>';
+    return `<div class="sf-read">${note ? `<span class="sf-meta">⚠️ ${esc(note)}</span>` : ''}<button type="button" class="sf-btn" data-read="${esc(m.thread)}">✓ Markér som læst</button></div>`;
+  }
+  async function markRead(thread) {
+    const key = `read:${thread}`;
+    const data = { at: new Date().toISOString() };
+    const { error } = await sb().from('aula_data').upsert({ key, data, updated_at: data.at });
+    if (error) { window.BronimoSheet.toast(`Kunne ikke gemme: ${error.message}`, 5000); return; }
+    S.rows()[key] = data; render();
+    setTimeout(render, 65000); // viser "Pi'en svarer ikke", hvis intet er sket
+  }
+
   function messageCard(m) {
     const isOpen = open.has(m.id);
     let body = '';
     if (isOpen) {
       const parts = m.body.filter((b) => b.text || b.files).map((b) => `<div class="sf-part">${b.head ? `<b>${esc(b.head)}</b>` : ''}${esc(b.text || '')}${b.files ? `<div class="sf-meta">📎 ${b.files} vedhæftet (se i Aula)</div>` : ''}</div>`).join('');
-      body = `<div class="sf-body">${parts || `<span class="sf-meta">${m.sensitive ? 'Følsomme beskeder læses i Aula-appen.' : 'Læs beskeden i Aula-appen.'}</span>`}</div>`;
+      body = `<div class="sf-body">${parts || `<span class="sf-meta">${m.sensitive ? 'Følsomme beskeder læses i Aula-appen.' : 'Læs beskeden i Aula-appen.'}</span>`}${readButton(m)}</div>`;
     }
     return `<div class="sf-box sf-msg${isOpen ? ' open' : ''}">
       <button type="button" class="sf-mt" data-msg="${esc(m.id)}" aria-expanded="${isOpen}">${m.children.map(dot).join('')}<b>${esc(m.title || '(uden emne)')}</b>${m.unread ? '<span class="sf-new">ny</span>' : ''}<span class="sf-chev">${isOpen ? '▴' : '▾'}</span></button>
@@ -298,6 +316,8 @@
 
   $('#skoleTab').addEventListener('click', async (e) => {
     if (click(e)) return;
+    const r = e.target.closest('[data-read]');
+    if (r) { markRead(r.dataset.read); return; }
     const m = e.target.closest('[data-msg]');
     if (m) { const id = m.dataset.msg; if (!open.delete(id)) open.add(id); render(); return; }
     const k = e.target.closest('[data-kid]'); if (k) S.kidDetail(+k.dataset.kid);

@@ -7,6 +7,9 @@ Til fanen hentes også teksten i de nyeste beskedtråde (ikke følsomme) og opsl
 Supabase-funktionen `skole`, som sender de nye tekster til Claude og gemmer forslag til kalender, todo og
 pakkeliste. Intet oprettes, før en voksen godkender det på dashboardet. Hentningen markerer ikke beskeder som læst.
 
+Trykker man **✓ Markér som læst** på en besked på Skole-fanen, markerer `aula-login`-tjenesten tråden som
+læst i Aula for den forælder, Pi'en er logget ind som. Opslag kan ikke markeres.
+
 Bygger på den uofficielle pakke [`aula`](https://pypi.org/project/aula/) (låst til 1.28.1).
 Login sker med jeres eget MitID som forælder. Tokenet ligger kun i `~/.config/aula/tokens.json` på Pi'en.
 
