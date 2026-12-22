@@ -1588,6 +1588,8 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sf-part { white-space: pre-line; overflow-wrap: anywhere; }
 .sf-part + .sf-part { margin-top: 10px; }
 .sf-part b { display: block; }
+.sf-read { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; }
+.sf-read button { min-height: var(--touch); border-radius: 999px; padding: 0 18px; font-weight: 700; font-size: 1rem; }
 .sf-sug { display: flex; flex-direction: column; gap: 8px; }
 .sf-sug > b { font-size: 1.1rem; overflow-wrap: anywhere; }
 .sf-acts { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Lader dashboardet starte et nyt MitID-login til Aula (⚙️ → Aula → Log ind).
+"""Tager imod dashboardets ønsker til Aula: nyt MitID-login og "Markér som læst".
 
 Kører hele tiden på Pi'en (systemd: aula-login.service). Hvert 10. sekund spørger den
 Supabase, om der ligger en anmodning (aula_data, key='login_request'). Er der det, starter
 den MitID-login med appen og lægger QR-koderne i aula_data (key='login'), så skærmen kan
 vise dem. Godkendelsen sker stadig i jeres egen MitID-app. Bagefter hentes Aula-data.
+
+"Markér som læst" lægger en række read:<tråd-id> i aula_data. Tråden markeres i Aula for den
+forælder, der er logget ind (som når man åbner den på aula.dk), og rækken slettes. Fejler det,
+bliver rækken stående med en fejltekst, som dashboardet viser.
 """
 from __future__ import annotations
 
@@ -19,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import httpx  # noqa: E402
 from aula import FileTokenStorage, authenticate_and_create_client  # noqa: E402
 from aula.config import DEFAULT_TOKEN_FILE  # noqa: E402
+from aula.http import AulaLoginRequiredError, AulaRefreshTokenConflictError  # noqa: E402
 
 import aula_sync  # noqa: E402
 from aula_sync import SUPABASE_URL, Supabase, env  # noqa: E402
@@ -26,6 +31,7 @@ from aula_sync import SUPABASE_URL, Supabase, env  # noqa: E402
 POLL_SECONDS = 10
 MAX_REQUEST_AGE = dt.timedelta(minutes=3)
 LOGIN_TIMEOUT = 240
+MAX_MARK_AGE = dt.timedelta(minutes=10)
 
 log = logging.getLogger("aula-login")
 
@@ -117,6 +123,61 @@ class Agent:
         log.info("MitID-login OK, henter Aula-data")
         await aula_sync.main()
 
+    async def delete(self, key: str) -> None:
+        await self.call("DELETE", f"{SUPABASE_URL}/rest/v1/aula_data", params={"key": f"eq.{key}"})
+
+    async def mark_read(self) -> None:
+        r = await self.call("GET", f"{SUPABASE_URL}/rest/v1/aula_data", params={"key": "like.read:*", "select": "key,data"})
+        now = dt.datetime.now(dt.timezone.utc)
+        wanted = []
+        for row in r.json():
+            data = row.get("data") or {}
+            if data.get("error"):
+                continue  # vises på dashboardet, indtil der trykkes igen
+            at = dt.datetime.fromisoformat(str(data.get("at") or "1970-01-01T00:00:00+00:00").replace("Z", "+00:00"))
+            if now - at > MAX_MARK_AGE:
+                await self.delete(row["key"])  # gammelt tryk, fx fra dengang Pi'en var slukket
+                continue
+            wanted.append((row["key"], data))
+        if not wanted:
+            return
+        done: list[str] = []
+        try:
+            client = await authenticate_and_create_client(
+                env("AULA_MITID_USERNAME"), FileTokenStorage(DEFAULT_TOKEN_FILE), allow_login=False
+            )
+            async with client:
+                for key, data in wanted:
+                    thread_id = key.removeprefix("read:")
+                    try:
+                        await client.mark_thread_read(thread_id)
+                    except AulaRefreshTokenConflictError:
+                        raise
+                    except Exception as e:  # noqa: BLE001 – én tråd må ikke vælte resten
+                        log.warning("Kunne ikke markere en tråd som læst: %s", type(e).__name__)
+                        await self.put(key, {**data, "error": "Aula afviste markeringen."})
+                        continue
+                    done.append(thread_id)
+        except AulaRefreshTokenConflictError:
+            pass  # hentningen bruger token-filen lige nu: prøv igen om lidt
+        except AulaLoginRequiredError:
+            for key, data in wanted:
+                await self.put(key, {**data, "error": "Log ind på Aula igen (⚙️ → Aula)."})
+            return
+        if done:
+            await self.show_read(done)
+
+    async def show_read(self, ids: list[str]) -> None:
+        """Ret de gemte data med det samme, så skærmen ikke venter på næste hentning."""
+        threads = await self.get("threads")
+        if isinstance(threads, list):
+            await self.put("threads", [{**t, "unread": False} if str(t.get("id")) in ids else t for t in threads])
+        messages = await self.get("messages")
+        if isinstance(messages, list):
+            await self.put("messages", [m for m in messages if str(m.get("thread_id")) not in ids])
+        for thread_id in ids:
+            await self.delete(f"read:{thread_id}")
+
     async def run(self) -> None:
         last = await self.get("login") or {}
         self.handled = last.get("request_id")
@@ -129,6 +190,7 @@ class Agent:
                     if dt.datetime.now(dt.timezone.utc) - at < MAX_REQUEST_AGE:
                         log.info("Login-anmodning fra dashboardet")
                         await self.login(req["id"])
+                await self.mark_read()
             except Exception as e:  # noqa: BLE001 – netværk m.m.: prøv igen om lidt
                 log.warning("Fejl: %s", e)
             await asyncio.sleep(POLL_SECONDS)

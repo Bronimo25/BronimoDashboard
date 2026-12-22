@@ -1,5 +1,5 @@
 [Unit]
-Description=Aula MitID-login fra dashboardet
+Description=Aula MitID-login og markér som læst fra dashboardet
 After=network-online.target
 Wants=network-online.target
 
