@@ -163,6 +163,8 @@
   }
 
   function click(e) {
+    const p = e.target.closest('[data-pack]');
+    if (p) { togglePack(p.dataset.pack); return true; }
     const b = e.target.closest('[data-sug]'); if (!b) return false;
     const { sug, key } = b.dataset;
     if (sug === 'all') window.Dash.showTab('skole');
@@ -170,6 +172,10 @@
     else if (sug === 'edit') edit(key);
     else dismiss(key);
     return true;
+  }
+
+  async function togglePack(key) {
+    try { await update(key, { done: !S.rows()[key].done }); } catch (e) { window.BronimoSheet.toast(`Kunne ikke gemme: ${e.message}`, 5000); }
   }
 
   /* ---------- Børnenes kolonner ---------- */
@@ -241,26 +247,35 @@
       <div class="sf-meta">${esc([m.type, m.from, stamp(m.date)].filter(Boolean).join(' · '))}</div>${body}</div>`;
   }
 
-  /* ---------- Højre kolonne: forslag, pakkeliste, kommende ---------- */
-  function sideColumn() {
-    const list = pending();
+  /* ---------- Huskelisten (pakkeliste) ---------- */
+  // Tingene til den næste dag, der har nogen: i morgen eller senere, ellers i dag
+  function packHtml() {
     const t = iso(today());
     const tomorrow = iso(addDays(today(), 1));
     const packs = all().filter((s) => s.kind === 'pak' && s.status !== 'afvist' && s.date >= t).sort(byDate);
     const packDay = (packs.find((p) => p.date >= tomorrow) || packs[0] || {}).date;
-    const pack = packs.filter((p) => p.date === packDay);
+    if (!packDay) return '';
+    const day = packDay === t ? 'i dag' : packDay === tomorrow ? 'i morgen' : shortDay(packDay).toLowerCase();
+    return `<div class="sf-h3">🎒 Pak til ${esc(day)}</div><div class="sf-box">${packs.filter((p) => p.date === packDay).map((p) => `<button type="button" class="sf-check${p.done ? ' on' : ''}" data-pack="${esc(p.key)}" aria-pressed="${!!p.done}"><i>${p.done ? '✓' : ''}</i><span>${esc(p.title)}</span>${p.child ? dot(p.child) : ''}</button>`).join('')}</div>`;
+  }
+  // Nederst i Skole-kortet på Hjem (skole.js)
+  const homePackHtml = () => { const h = packHtml(); return h ? `<div class="sf-home-pack">${h}</div>` : ''; };
+
+  /* ---------- Højre kolonne: forslag, huskeliste, kommende ---------- */
+  function sideColumn() {
+    const list = pending();
+    const t = iso(today());
     const upcoming = all().filter((s) => s.kind === 'aftale' && s.status !== 'afvist' && s.date >= t)
       .map((s) => ({ date: s.date, who: s.child ? S.first(s.child) : 'Begge', title: s.title }));
     for (const c of S.children()) {
       for (const e of S.events(c)) if (!e.lesson && iso(e.start) >= t) upcoming.push({ date: iso(e.start), who: S.first(c.name), title: e.title });
     }
     upcoming.sort((a, b) => a.date.localeCompare(b.date));
-    const day = !packDay ? '' : packDay === t ? 'i dag' : packDay === tomorrow ? 'i morgen' : shortDay(packDay).toLowerCase();
     return `<section class="card sf-side">
       <div class="sf-head"><h2>✨ Forslag</h2>${list.length ? `<span class="sf-pill">${list.length} venter</span>` : ''}</div>
       <div class="sf-scroll">
         ${list.map(sugCard).join('') || '<div class="cal-empty">Ingen forslag lige nu.</div>'}
-        ${pack.length ? `<div class="sf-h3">🎒 Pak til ${esc(day)}</div><div class="sf-box">${pack.map((p) => `<button type="button" class="sf-check${p.done ? ' on' : ''}" data-pack="${esc(p.key)}" aria-pressed="${!!p.done}"><i>${p.done ? '✓' : ''}</i><span>${esc(p.title)}</span>${p.child ? dot(p.child) : ''}</button>`).join('')}</div>` : ''}
+        ${packHtml()}
         ${upcoming.length ? `<div class="sf-h3">🗓️ Kommende</div>${upcoming.slice(0, 6).map((u) => `<div class="sf-box sf-day"><b>${esc(shortDay(u.date))}</b><span>${esc(u.who)}</span><em>${esc(u.title)}</em></div>`).join('')}` : ''}
       </div></section>`;
   }
@@ -285,18 +300,13 @@
     if (click(e)) return;
     const m = e.target.closest('[data-msg]');
     if (m) { const id = m.dataset.msg; if (!open.delete(id)) open.add(id); render(); return; }
-    const p = e.target.closest('[data-pack]');
-    if (p) {
-      try { await update(p.dataset.pack, { done: !S.rows()[p.dataset.pack].done }); } catch (err) { window.BronimoSheet.toast(`Kunne ikke gemme: ${err.message}`, 5000); }
-      return;
-    }
     const k = e.target.closest('[data-kid]'); if (k) S.kidDetail(+k.dataset.kid);
   });
   // Fuld beskedtekst må ikke blive stående på køkkenskærmen, når man går væk fra fanen
   document.addEventListener('dash:tab', (e) => { if (e.detail !== 'skole') open.clear(); render(); });
   document.addEventListener('skole:render', render);
 
-  window.SkoleFane = { homeHtml, click, show: (id) => { if (id) open.add(id); window.Dash.showTab('skole'); } };
+  window.SkoleFane = { homeHtml, homePackHtml, click, show: (id) => { if (id) open.add(id); window.Dash.showTab('skole'); } };
   // skole.js kan have hentet data, før denne fil var indlæst: tegn kortet igen, så forslagene kommer med
   S.render();
 })();
