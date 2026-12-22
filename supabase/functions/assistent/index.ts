@@ -20,8 +20,8 @@ const CLAUDE_KEY = (Deno.env.get('ANTHROPIC_API_KEY') || '').trim();
 const XI_KEY = (Deno.env.get('ELEVENLABS_API_KEY') || '').trim();
 const TTS_MODEL = (Deno.env.get('ELEVENLABS_TTS_MODEL') || 'eleven_v4_turbo').trim();
 const XI = 'https://api.elevenlabs.io';
-// Valgbare "hjerner" (⚙️). Opus er standard; Haiku er hurtigere og billigere.
-const MODELS: Record<string, string> = { opus: 'claude-opus-5-5', haiku: 'claude-haiku-5-5' };
+// Valgbare "hjerner" (⚙️). Opus er standard; Sonnet og Haiku er hurtigere og billigere.
+const MODELS: Record<string, string> = { opus: 'claude-opus-5-6', sonnet: 'claude-sonnet-5-6', haiku: 'claude-haiku-5-5' };
 
 const anthropic = CLAUDE_KEY ? new Anthropic({ apiKey: CLAUDE_KEY }) : null;
 
@@ -136,10 +136,16 @@ Deno.serve(async (req) => {
         tools,
         messages,
       };
-      // Opus: afviser sikkerhedsfiltret en (harmløs) forespørgsel, kører API'et den selv igen på en reservemodel.
-      const res = model === MODELS.opus
-        ? await anthropic.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } as never)
-        : await anthropic.messages.create(params as never);
+      // Samtalen ændrer sig bagud (gamle ture klippes væk, hukommelse og dato står i system), og så passer tidligere
+      // tænkeblokke ikke længere. drop_block lader API'et smide dem væk i stedet for at afvise hele forespørgslen.
+      // Opus og Sonnet: afviser sikkerhedsfiltret en (harmløs) forespørgsel, kører API'et den selv igen på en reservemodel.
+      const fallback = model !== MODELS.haiku;
+      const res = await anthropic.beta.messages.create({
+        ...params,
+        thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
+        betas: ['thinking-binding-controls-2026-08-01', ...(fallback ? ['server-side-fallback-2026-07-01'] : [])],
+        ...(fallback ? { fallbacks: 'default' } : {}),
+      } as never);
       const m = res as unknown as { content: unknown[]; stop_reason: string; usage: unknown; model: string };
       return reply({ content: m.content, stop_reason: m.stop_reason, usage: m.usage, model: m.model });
     }

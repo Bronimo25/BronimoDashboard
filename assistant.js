@@ -15,14 +15,16 @@
   // Priser i USD (dec. 2026). Bruges kun til overslaget under ⚙️.
   // Claude pr. 1 mio. tokens; ElevenLabs-oplæsning pr. 1.000 tegn; tale til tekst pr. time.
   const CLAUDE_PRICE = {
-    'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 },
+    'claude-opus-5-6': { in: 4, out: 20, read: 0.2, write: 5 },
+    'claude-sonnet-5-6': { in: 2, out: 10, read: 0.1, write: 2.5 },
+    'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 }, // tidligere forbrug
     'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01, write: 0.125 },
   };
   const TTS_PER_1K = 0.04, STT_PER_HOUR = 0.22, USD_DKK = 6.5;
   const costUsd = (r) => {
     if (r.kind === 'tts') return (r.chars || 0) / 1000 * TTS_PER_1K;
     if (r.kind === 'stt') return Number(r.seconds || 0) / 3600 * STT_PER_HOUR;
-    const p = CLAUDE_PRICE[String(r.model || '').replace(/-\d{8}$/, '')] || CLAUDE_PRICE['claude-opus-5-5'];
+    const p = CLAUDE_PRICE[String(r.model || '').replace(/-\d{8}$/, '')] || CLAUDE_PRICE['claude-opus-5-6'];
     return ((r.input_tokens || 0) * p.in + (r.cache_read || 0) * p.read + (r.cache_write || 0) * p.write + (r.output_tokens || 0) * p.out) / 1e6;
   };
 
