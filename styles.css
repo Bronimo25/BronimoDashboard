@@ -1608,6 +1608,11 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sf-home .sf-acts button { padding: 0 12px; font-size: .95rem; }
 .sf-home .sf-btn:not(.sf-no) { display: none; }
 .sf-home .sf-more { min-height: calc(36px * var(--scale)); }
+/* Huskelisten nederst i Skole-kortet: skubbes til bunden, når der er plads */
+.sf-home-pack { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+.sf-home-pack .sf-box { padding: 4px 10px; }
+.sf-home-pack .sf-check { gap: 8px; font-size: 1rem; }
+.sf-home-pack .sf-check span { min-width: 0; overflow-wrap: anywhere; }
 /* Arket, hvor et forslag rettes før det gemmes */
 .sf-form { display: flex; flex-direction: column; gap: 12px; }
 .sf-form input { min-height: var(--touch); padding: 0 18px; border-radius: 18px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; font-size: 1.15rem; width: 100%; box-sizing: border-box; }
