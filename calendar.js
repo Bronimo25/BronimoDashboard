@@ -451,7 +451,9 @@
 
   // Stemmeassistenten genindlæser efter at have skrevet i kalenderen
   window.Calendar = {
-    reload: () => load(), names: () => calendars.map((c) => c.name), rerender: () => { const t = new Date(); t.setHours(0, 0, 0, 0); renderMeals(t); },
+    reload: () => load(), names: () => calendars.map((c) => c.name),
+    // Kalendere, der kan skrives i (ikke link-kalendere, affald og madplan)
+    writable: () => calendars.filter((c) => !c.feed && !special(c.name)).map((c) => c.name), rerender: () => { const t = new Date(); t.setHours(0, 0, 0, 0); renderMeals(t); },
     // Til mobilens I dag-kort: kommende aftaler (i dag og i morgen), dagens ret og status
     upcoming(max = 4) {
       const today = new Date(); today.setHours(0, 0, 0, 0);

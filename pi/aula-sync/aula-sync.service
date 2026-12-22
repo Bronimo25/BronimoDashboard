@@ -7,4 +7,4 @@ Wants=network-online.target
 Type=oneshot
 EnvironmentFile=%h/.config/aula-sync/env
 ExecStart=%h/aula-sync/.venv/bin/python -I %h/aula-sync/aula_sync.py
-TimeoutStartSec=180
+TimeoutStartSec=300
