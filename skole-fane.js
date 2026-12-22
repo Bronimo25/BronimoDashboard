@@ -1,0 +1,302 @@
+// 🎒 Skole-fanen: en kolonne pr. barn, beskeder og opslag (foldet sammen), forslag til godkendelse,
+// pakkeliste og kommende datoer. Forslagene laves af Supabase-funktionen `skole` og ligger som
+// rækker 'sug:…' i aula_data. Godkendte aftaler oprettes i kalenderen, opgaver i todo.
+// Skema, komme-/gå-tider og hjælpere kommer fra skole.js (window.Skole).
+(() => {
+  'use strict';
+  const { $, esc, LOCALE, sameDay, addDays, cap } = window.Dash;
+  const sb = () => window.sb;
+  const S = window.Skole;
+  const CAL_KEY = 'bronimo.skole.kalender';
+  const LIST_KEY = 'bronimo.todo.list';
+  const open = new Set(); // udfoldede beskeder
+  const busy = new Set(); // forslag, der er ved at blive gemt
+
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const shortDay = (s) => cap(fromIso(s).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }));
+  const hm = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  const clock = (v) => (v ? String(v).slice(0, 5).replace(':', '.') : '');
+  const kid = (name) => S.children().find((c) => S.first(c.name) === S.first(name));
+  const color = (name) => { const c = kid(name); return c ? S.kidColor(c) : 'var(--p-boern)'; };
+  const dot = (name) => `<span class="sf-dot" style="--c:${esc(color(name))}"></span>`;
+
+  /* ---------- Forslag ---------- */
+  const all = () => Object.entries(S.rows()).filter(([k]) => k.startsWith('sug:')).map(([key, data]) => ({ key, ...data }));
+  const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.title.localeCompare(b.title);
+  // Venter på svar. En opgave med overskredet frist bliver stående; en aftale, der er overstået, gør ikke.
+  const pending = () => all().filter((s) => s.status === 'venter' && s.kind !== 'pak' && (s.kind === 'todo' || s.date >= iso(today()))).sort(byDate);
+
+  async function update(key, patch) {
+    const data = { ...S.rows()[key], ...patch };
+    const { error } = await sb().from('aula_data').update({ data, updated_at: new Date().toISOString() }).eq('key', key);
+    if (error) throw error;
+    S.rows()[key] = data; S.render();
+  }
+
+  async function calWrite(body) {
+    const { data, error } = await sb().functions.invoke('kalender', { method: 'POST', body });
+    if (error) {
+      let m = 'Kalenderen svarer ikke.';
+      try { const j = await error.context.json(); if (j.error) m = j.error; } catch { /* ignorer */ }
+      throw new Error(m);
+    }
+    if (window.Calendar && window.Calendar.reload) setTimeout(() => window.Calendar.reload(), 500);
+    return data;
+  }
+  const calendars = () => (window.Calendar && window.Calendar.writable ? window.Calendar.writable() : []);
+  function defaultCalendar() {
+    const names = calendars(); const last = localStorage.getItem(CAL_KEY);
+    if (names.includes(last)) return last;
+    return names.find((n) => /børn/i.test(n)) || names.find((n) => /famil|fælles/i.test(n)) || '';
+  }
+  async function todoLists() {
+    const { data, error } = await sb().from('todo_lists').select('id,name,emoji,kind,visible').order('position');
+    if (error) throw error;
+    return (data || []).filter((l) => l.kind === 'list');
+  }
+
+  const title = (s) => (s.child ? `${s.title} (${S.first(s.child)})` : s.title);
+  function eventOf(f) {
+    const allDay = !f.time;
+    const start = allDay ? f.date : `${f.date}T${f.time}`;
+    const end = !allDay && f.end_time > f.time ? `${f.date}T${f.end_time}` : undefined;
+    return { title: f.title, start, end, allDay };
+  }
+
+  // Opretter i kalender eller todo og viser "Fortryd". f er forslaget, evt. rettet i arket.
+  async function approve(key, f) {
+    if (busy.has(key)) return false;
+    busy.add(key);
+    try {
+      let undo; let where;
+      if (f.kind === 'aftale') {
+        const calendar = f.calendar;
+        const r = await calWrite({ action: 'create', calendar, event: eventOf(f) });
+        localStorage.setItem(CAL_KEY, calendar);
+        where = `kalenderen ${calendar}`;
+        undo = () => calWrite({ action: 'delete', calendar, uid: r.uid });
+      } else {
+        const lists = await todoLists();
+        const l = lists.find((x) => x.id === f.list_id) || lists.find((x) => x.id === localStorage.getItem(LIST_KEY)) || lists.find((x) => x.visible) || lists[0];
+        if (!l) throw new Error('Opret først en liste i todo-appen.');
+        const me = window.Auth.user || {};
+        const { data, error } = await sb().from('todo_items').insert({
+          list_id: l.id, title: f.title, note: f.note || null, assignee: f.assignee || null, due: f.date || null,
+          position: Date.now() / 1e10, created_by: me.displayName || null,
+        }).select('id').single();
+        if (error) throw error;
+        where = `todo (${l.name})`;
+        undo = async () => { const u = await sb().from('todo_items').delete().eq('id', data.id); if (u.error) throw u.error; };
+      }
+      await update(key, { status: 'godkendt', title: f.shown || f.title, date: f.date, time: f.time || '', end_time: f.end_time || '' });
+      window.BronimoSheet.saved(async () => { await undo(); await update(key, { status: 'venter' }); }, `Lagt i ${where} ✓`);
+      return true;
+    } catch (e) {
+      window.BronimoSheet.toast(`Kunne ikke gemme: ${e.message}`, 5000);
+      return false;
+    } finally { busy.delete(key); }
+  }
+
+  // Ét tryk på forslaget: aftaler går i den senest brugte kalender. Kendes ingen, åbnes arket.
+  function quick(key) {
+    const s = all().find((x) => x.key === key); if (!s) return;
+    const calendar = defaultCalendar();
+    if (s.kind === 'aftale' && !calendar) { edit(key); return; }
+    approve(key, { ...s, shown: s.title, title: title(s), calendar });
+  }
+
+  async function edit(key) {
+    const s = all().find((x) => x.key === key); if (!s) return;
+    const isEvent = s.kind === 'aftale';
+    let lists = [];
+    if (!isEvent) { try { lists = await todoLists(); } catch { /* vises som fejl ved Tilføj */ } }
+    const f = { ...s, title: title(s), calendar: defaultCalendar() || calendars()[0] || '', list_id: localStorage.getItem(LIST_KEY) || (lists[0] || {}).id, assignee: '' };
+    const chips = (k, opts) => `<div class="chips">${opts.map(([v, label]) => `<button type="button" class="chip${f[k] === v ? ' active' : ''}" data-k="${k}" data-v="${esc(v)}">${esc(label)}</button>`).join('')}</div>`;
+    window.Dash.detail(isEvent ? '📅 Læg i kalenderen' : '✅ Læg i todo', `<div class="sf-form">
+      <label>Titel<input type="text" id="sfTitle" value="${esc(f.title)}" maxlength="200" autocomplete="off"></label>
+      <div class="sf-row"><label>${isEvent ? 'Dato' : 'Frist'}<input type="date" id="sfDate" value="${esc(f.date)}"></label>
+      ${isEvent ? `<label>Fra<input type="time" id="sfTime" value="${esc(f.time)}"></label><label>Til<input type="time" id="sfEnd" value="${esc(f.end_time)}"></label>` : ''}</div>
+      ${isEvent ? `<div class="td-lbl">Kalender</div>${chips('calendar', calendars().map((n) => [n, n]))}`
+        : `<div class="td-lbl">Liste</div>${chips('list_id', lists.map((l) => [l.id, `${l.emoji} ${l.name}`]))}
+           <div class="td-lbl">Ansvarlig</div>${chips('assignee', [['', '👪 Fælles'], ['Rune', 'Rune'], ['Lærke', 'Lærke']])}`}
+      ${s.note ? `<p class="sk-meta">${esc(s.note)}</p>` : ''}
+      <p class="sk-meta">Fra ${esc(s.from || 'Aula')}: ${esc(s.source || '')}</p>
+      <div class="sf-actions"><button type="button" class="add-btn wide" id="sfAdd">Tilføj</button></div></div>`);
+    $('#detailBody .sf-form').addEventListener('click', async (e) => {
+      const c = e.target.closest('[data-k]');
+      if (c) {
+        f[c.dataset.k] = c.dataset.v;
+        c.parentElement.querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
+        return;
+      }
+      if (!e.target.closest('#sfAdd')) return;
+      f.title = $('#sfTitle').value.trim(); f.date = $('#sfDate').value;
+      f.time = isEvent ? $('#sfTime').value : ''; f.end_time = isEvent ? $('#sfEnd').value : '';
+      if (!f.title || (isEvent && (!f.date || !f.calendar))) { window.BronimoSheet.toast(isEvent ? 'Udfyld titel, dato og kalender' : 'Udfyld titlen'); return; }
+      if (await approve(key, f)) $('#detail').close();
+    });
+  }
+
+  async function dismiss(key) {
+    try {
+      await update(key, { status: 'afvist' });
+      window.BronimoSheet.saved(() => update(key, { status: 'venter' }), 'Fjernet');
+    } catch (e) { window.BronimoSheet.toast(`Kunne ikke gemme: ${e.message}`, 5000); }
+  }
+
+  const when = (s) => (s.date ? `${s.kind === 'todo' ? 'senest ' : ''}${shortDay(s.date)}${s.time ? ` ${clock(s.time)}` : ''}` : '');
+  const sugCard = (s) => `<div class="sf-box sf-sug">
+      <b>${esc(s.title)}</b>
+      <div class="sf-meta">${s.child ? `${dot(s.child)}${esc(S.first(s.child))} · ` : ''}${esc([when(s), s.source].filter(Boolean).join(' · '))}</div>
+      <div class="sf-acts">
+        <button type="button" class="sf-yes" data-sug="ok" data-key="${esc(s.key)}">${s.kind === 'aftale' ? '📅 I kalender' : '✅ Som todo'}</button>
+        <button type="button" class="sf-btn" data-sug="edit" data-key="${esc(s.key)}">Ret</button>
+        <button type="button" class="sf-btn sf-no" data-sug="no" data-key="${esc(s.key)}" aria-label="Afvis">✕</button>
+      </div></div>`;
+
+  // Vises øverst i Skole-kortet på Hjem (skole.js)
+  function homeHtml() {
+    const list = pending(); if (!list.length) return '';
+    return `<div class="sf-home">${list.slice(0, 2).map(sugCard).join('')}${list.length > 2 ? `<button type="button" class="sf-more" data-sug="all">+ ${list.length - 2} forslag mere</button>` : ''}</div>`;
+  }
+
+  function click(e) {
+    const b = e.target.closest('[data-sug]'); if (!b) return false;
+    const { sug, key } = b.dataset;
+    if (sug === 'all') window.Dash.showTab('skole');
+    else if (sug === 'ok') quick(key);
+    else if (sug === 'edit') edit(key);
+    else dismiss(key);
+    return true;
+  }
+
+  /* ---------- Børnenes kolonner ---------- */
+  function dayInfo(c, evs, d) {
+    const pl = S.plan(c, d);
+    const lessons = evs.filter((e) => e.lesson && sameDay(e.start, d) && !/bortfald|aflyst/i.test(e.title));
+    const ov = sameDay(d, today()) ? S.overview(c) : null;
+    const exit = (ov && ov.exit_time) || (pl && pl.exit_time);
+    const by = (ov && ov.exit_with) || (pl && pl.exit_with);
+    const span = lessons.length ? `${hm(lessons[0].start)}–${hm(new Date(Math.max(...lessons.map((e) => e.end))))}`
+      : pl && pl.entry_time && pl.exit_time ? `${clock(pl.entry_time)}–${clock(pl.exit_time)}` : '';
+    const notes = [...evs.filter((e) => !e.lesson && sameDay(e.start, d)).map((e) => e.title), pl && pl.comment].filter(Boolean);
+    return { vacation: !!(pl && pl.is_on_vacation), span, exit: clock(exit), by: by || '', sub: lessons.some((e) => e.sub), notes };
+  }
+  function kidColumn(c, i) {
+    const evs = S.events(c); const focus = S.focusDay(c, evs); const f = dayInfo(c, evs, focus);
+    const who = f.vacation ? '' : f.exit || f.by ? `Hentes${f.exit ? ` kl. ${f.exit}` : ''}${f.by ? ` af ${f.by}` : ''}` : '';
+    const monday = addDays(focus, -((focus.getDay() + 6) % 7));
+    let week = '';
+    for (let n = 0; n < 5; n++) {
+      const d = addDays(monday, n); const x = dayInfo(c, evs, d);
+      const note = [[x.by, x.exit].filter(Boolean).join(' '), ...x.notes].filter(Boolean).join(' · ');
+      week += `<div class="sf-box sf-day${sameDay(d, today()) ? ' now' : ''}"><b>${esc(cap(d.toLocaleDateString(LOCALE, { weekday: 'long' })))}</b><span>${esc(x.vacation ? 'Fri' : x.span || '–')}</span><em>${esc(note)}</em></div>`;
+    }
+    const extra = [...(f.sub ? ['Vikar'] : []), ...f.notes];
+    return `<section class="card sf-kid" style="--c:${esc(S.kidColor(c))}">
+      <div class="sf-head"><h2>${esc(S.first(c.name))}</h2><span class="sf-sub">${esc(c.institution_name || '')}</span></div>
+      <div class="sf-scroll">
+        <button type="button" class="sf-box sf-hero" data-kid="${i}">
+          <span class="sf-when">${esc(S.dayName(focus))}</span>
+          <span class="sf-time">${esc(f.vacation ? 'Fri' : f.span.replace('–', ' – ') || '–')}</span>
+          ${who ? `<span class="sf-who">${esc(who)}</span>` : ''}
+          ${extra.length ? `<span class="sf-meta">${esc(extra.join(' · '))}</span>` : ''}
+        </button>
+        <div class="sf-h3">Ugen</div>${week}
+      </div></section>`;
+  }
+
+  /* ---------- Beskeder og opslag ---------- */
+  function items() {
+    const rows = S.rows();
+    if (!Array.isArray(rows.threads)) { // Pi'en henter endnu kun emner på ulæste beskeder
+      return (rows.messages || []).map((m) => ({ id: `t${m.thread_id}`, type: 'Besked', title: m.is_sensitive ? 'Følsom besked' : m.subject, date: m.last_updated, unread: true, children: (m.regarding_children || []).map((k) => k.display_name), from: '', body: [] }));
+    }
+    const threads = rows.threads.map((t) => ({
+      id: `t${t.id}`, type: 'Besked', title: t.subject, date: t.date, unread: t.unread, children: t.children || [], sensitive: t.sensitive,
+      from: ((t.messages || []).slice(-1)[0] || {}).sender || '',
+      body: (t.messages || []).map((m) => ({ head: t.messages.length > 1 ? m.sender : '', text: m.text, files: m.attachments })),
+    }));
+    const posts = (rows.posts || []).map((p) => ({ id: `p${p.id}`, type: 'Opslag', title: p.title, date: p.date, children: p.children || [], from: p.author || p.institution, body: [{ text: p.text, files: p.attachments }] }));
+    return [...threads, ...posts].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }
+  function stamp(v) {
+    if (!v) return '';
+    const d = new Date(v);
+    if (sameDay(d, today())) return `i dag ${hm(d)}`;
+    if (sameDay(d, addDays(today(), -1))) return 'i går';
+    return d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  function messageCard(m) {
+    const isOpen = open.has(m.id);
+    let body = '';
+    if (isOpen) {
+      const parts = m.body.filter((b) => b.text || b.files).map((b) => `<div class="sf-part">${b.head ? `<b>${esc(b.head)}</b>` : ''}${esc(b.text || '')}${b.files ? `<div class="sf-meta">📎 ${b.files} vedhæftet (se i Aula)</div>` : ''}</div>`).join('');
+      body = `<div class="sf-body">${parts || `<span class="sf-meta">${m.sensitive ? 'Følsomme beskeder læses i Aula-appen.' : 'Læs beskeden i Aula-appen.'}</span>`}</div>`;
+    }
+    return `<div class="sf-box sf-msg${isOpen ? ' open' : ''}">
+      <button type="button" class="sf-mt" data-msg="${esc(m.id)}" aria-expanded="${isOpen}">${m.children.map(dot).join('')}<b>${esc(m.title || '(uden emne)')}</b>${m.unread ? '<span class="sf-new">ny</span>' : ''}<span class="sf-chev">${isOpen ? '▴' : '▾'}</span></button>
+      <div class="sf-meta">${esc([m.type, m.from, stamp(m.date)].filter(Boolean).join(' · '))}</div>${body}</div>`;
+  }
+
+  /* ---------- Højre kolonne: forslag, pakkeliste, kommende ---------- */
+  function sideColumn() {
+    const list = pending();
+    const t = iso(today());
+    const tomorrow = iso(addDays(today(), 1));
+    const packs = all().filter((s) => s.kind === 'pak' && s.status !== 'afvist' && s.date >= t).sort(byDate);
+    const packDay = (packs.find((p) => p.date >= tomorrow) || packs[0] || {}).date;
+    const pack = packs.filter((p) => p.date === packDay);
+    const upcoming = all().filter((s) => s.kind === 'aftale' && s.status !== 'afvist' && s.date >= t)
+      .map((s) => ({ date: s.date, who: s.child ? S.first(s.child) : 'Begge', title: s.title }));
+    for (const c of S.children()) {
+      for (const e of S.events(c)) if (!e.lesson && iso(e.start) >= t) upcoming.push({ date: iso(e.start), who: S.first(c.name), title: e.title });
+    }
+    upcoming.sort((a, b) => a.date.localeCompare(b.date));
+    const day = !packDay ? '' : packDay === t ? 'i dag' : packDay === tomorrow ? 'i morgen' : shortDay(packDay).toLowerCase();
+    return `<section class="card sf-side">
+      <div class="sf-head"><h2>✨ Forslag</h2>${list.length ? `<span class="sf-pill">${list.length} venter</span>` : ''}</div>
+      <div class="sf-scroll">
+        ${list.map(sugCard).join('') || '<div class="cal-empty">Ingen forslag lige nu.</div>'}
+        ${pack.length ? `<div class="sf-h3">🎒 Pak til ${esc(day)}</div><div class="sf-box">${pack.map((p) => `<button type="button" class="sf-check${p.done ? ' on' : ''}" data-pack="${esc(p.key)}" aria-pressed="${!!p.done}"><i>${p.done ? '✓' : ''}</i><span>${esc(p.title)}</span>${p.child ? dot(p.child) : ''}</button>`).join('')}</div>` : ''}
+        ${upcoming.length ? `<div class="sf-h3">🗓️ Kommende</div>${upcoming.slice(0, 6).map((u) => `<div class="sf-box sf-day"><b>${esc(shortDay(u.date))}</b><span>${esc(u.who)}</span><em>${esc(u.title)}</em></div>`).join('')}` : ''}
+      </div></section>`;
+  }
+
+  function render() {
+    const el = $('#skoleTab'); if (!el) return;
+    const tops = [...el.querySelectorAll('.sf-scroll')].map((x) => x.scrollTop);
+    const kids = S.children(); const st = S.rows().status || {};
+    if (!kids.length) {
+      el.innerHTML = `<section class="card"><div class="cal-empty">Der er ingen Aula-data endnu.</div>${st.needs_mitid ? '<button type="button" class="sk-warn" id="aulaWarn">⚠️ Aula skal godkendes med MitID igen. <b>Tryk her for at logge ind.</b></button>' : ''}</section>`;
+      return;
+    }
+    const msgs = items(); const unread = msgs.filter((m) => m.unread).length;
+    el.innerHTML = kids.map(kidColumn).join('')
+      + `<section class="card sf-msgs"><div class="sf-head"><h2>✉️ Beskeder og opslag</h2>${unread ? `<span class="sf-pill">${unread} ${unread === 1 ? 'ny' : 'nye'}</span>` : ''}</div>
+        <div class="sf-scroll">${st.needs_mitid ? '<button type="button" class="sk-warn" id="aulaWarn">⚠️ Aula skal godkendes med MitID igen. <b>Tryk her for at logge ind.</b></button>' : ''}${msgs.map(messageCard).join('') || '<div class="cal-empty">Ingen beskeder.</div>'}</div></section>`
+      + sideColumn();
+    el.querySelectorAll('.sf-scroll').forEach((x, i) => { x.scrollTop = tops[i] || 0; });
+  }
+
+  $('#skoleTab').addEventListener('click', async (e) => {
+    if (click(e)) return;
+    const m = e.target.closest('[data-msg]');
+    if (m) { const id = m.dataset.msg; if (!open.delete(id)) open.add(id); render(); return; }
+    const p = e.target.closest('[data-pack]');
+    if (p) {
+      try { await update(p.dataset.pack, { done: !S.rows()[p.dataset.pack].done }); } catch (err) { window.BronimoSheet.toast(`Kunne ikke gemme: ${err.message}`, 5000); }
+      return;
+    }
+    const k = e.target.closest('[data-kid]'); if (k) S.kidDetail(+k.dataset.kid);
+  });
+  // Fuld beskedtekst må ikke blive stående på køkkenskærmen, når man går væk fra fanen
+  document.addEventListener('dash:tab', (e) => { if (e.detail !== 'skole') open.clear(); render(); });
+  document.addEventListener('skole:render', render);
+
+  window.SkoleFane = { homeHtml, click, show: (id) => { if (id) open.add(id); window.Dash.showTab('skole'); } };
+  // skole.js kan have hentet data, før denne fil var indlæst: tegn kortet igen, så forslagene kommer med
+  S.render();
+})();

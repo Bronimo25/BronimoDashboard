@@ -1,7 +1,11 @@
 # Aula-tjenesten (Raspberry Pi)
 
 Henter Filippas og Williams Aula-data (skema, lektier, ugeplaner, ulæste beskeder) hver halve
-time kl. 6–22 og lægger dem i Supabase-tabellen `aula_data`. Dashboardet viser dem i kortet 🎒 Skole.
+time kl. 6–22 og lægger dem i Supabase-tabellen `aula_data`. Dashboardet viser dem i kortet og på fanen 🎒 Skole.
+
+Til fanen hentes også teksten i de nyeste beskedtråde (ikke følsomme) og opslag. Bagefter kalder tjenesten
+Supabase-funktionen `skole`, som sender de nye tekster til Claude og gemmer forslag til kalender, todo og
+pakkeliste. Intet oprettes, før en voksen godkender det på dashboardet. Hentningen markerer ikke beskeder som læst.
 
 Bygger på den uofficielle pakke [`aula`](https://pypi.org/project/aula/) (låst til 1.28.1).
 Login sker med jeres eget MitID som forælder. Tokenet ligger kun i `~/.config/aula/tokens.json` på Pi'en.

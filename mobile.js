@@ -11,7 +11,7 @@
   ];
   const MORE = [
     ['tilbud', '🏷️', 'Tilbud'], ['planlaeg', '🗓️', 'Planlæg'], ['aarshjul', '📆', 'Årshjul'],
-    ['opgaver', '⭐', 'Opgaver'], ['goals', '🎯', 'Goals'], ['protect', '📹', 'Protect'],
+    ['opgaver', '⭐', 'Opgaver'], ['skole', '🎒', 'Skole'], ['goals', '🎯', 'Goals'], ['protect', '📹', 'Protect'],
   ];
   const FOLDABLE = ['card-calendar', 'card-chores-mini', 'card-todo', 'card-school'];
   let built = false;
