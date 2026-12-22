@@ -226,7 +226,7 @@
       ? `<div class="sf-row"><label>Første dag<input type="date" id="sfFrom" min="${t}" value="${t}"></label><label>Sidste dag<input type="date" id="sfTo" min="${t}" value="${t}"></label></div>
          <label>Besked til institutionen (valgfri)<input type="text" id="sfNote" maxlength="250" autocomplete="off"></label>
          <p class="sk-meta">Sendes til ${esc(c.institution_name || 'institutionen')}. Skal det ændres eller trækkes tilbage, sker det i Aula-appen.</p>`
-      : `<p>${kind === 'sick' ? `${esc(name)} meldes syg <b>i dag</b>.` : `Sygemeldingen for ${esc(name)} trækkes tilbage.`} ${esc(c.institution_name || 'Institutionen')} får besked med det samme.</p>`;
+      : `<p class="sf-confirm">${kind === 'sick' ? `${esc(name)} meldes syg <b>i dag</b>.` : `Sygemeldingen for ${esc(name)} trækkes tilbage.`} ${esc(c.institution_name || 'Institutionen')} får besked med det samme.</p>`;
     window.Dash.detail(esc(head), `<div class="sf-form">${body}<div class="sf-actions"><button type="button" class="add-btn wide" id="sfSend">${kind === 'vacation' ? 'Meld fravær' : kind === 'sick' ? 'Meld syg' : 'Meld rask'}</button></div></div>`);
     const btn = $('#sfSend');
     btn.addEventListener('click', async () => {
