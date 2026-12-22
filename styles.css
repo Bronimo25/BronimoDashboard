@@ -3065,7 +3065,12 @@ dialog,
   .mt-quick span { font-size: 1.6rem; line-height: 1.1; }
   #mtRobot[hidden] { display: none; }
   #mtRobot .robot-quick { flex-wrap: wrap; }
-  #mtRobot .rq-btn { background: var(--card-2); }
+  /* Samme form og farver som genvejene ovenfor. Mens den kører: status og knap samlet i én boks. */
+  #mtRobot .rq-btn { border-radius: 16px; background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); }
+  #mtRobot .rq-btn.armed { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); }
+  #mtRobot .robot-quick:has(.rq-state:not(.bad)) { flex-wrap: nowrap; padding: 6px 6px 6px 14px; border-radius: 16px; background: var(--card-2); }
+  #mtRobot .rq-state { flex: 1; min-width: 0; white-space: normal; line-height: 1.25; }
+  #mtRobot .rq-state + .rq-btn { flex: none; }
 }
 
 /* Natteskærm: samme opbygning som hvileskærmen (stort ur, dato, kort), men på sort og dæmpet */
