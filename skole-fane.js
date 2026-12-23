@@ -325,12 +325,14 @@
 
   function messageCard(m) {
     const isOpen = open.has(m.id);
+    // Læste beskeder tones ned. Aula siger ikke, om et opslag er læst, så de tones ned efter en uge
+    const read = m.type === 'Opslag' ? Date.now() - Date.parse(m.date) > 7 * 86400000 : !m.unread;
     let body = '';
     if (isOpen) {
       const parts = m.body.filter((b) => b.text || b.files).map((b) => `<div class="sf-part">${b.head ? `<b>${esc(b.head)}</b>` : ''}${esc(b.text || '')}${b.files ? `<div class="sf-meta">📎 ${b.files} vedhæftet (se i Aula)</div>` : ''}</div>`).join('');
       body = `<div class="sf-body">${parts || `<span class="sf-meta">${m.sensitive ? 'Følsomme beskeder læses i Aula-appen.' : 'Læs beskeden i Aula-appen.'}</span>`}${readButton(m)}</div>`;
     }
-    return `<div class="sf-box sf-msg${isOpen ? ' open' : ''}">
+    return `<div class="sf-box sf-msg${isOpen ? ' open' : ''}${read ? ' read' : ''}">
       <button type="button" class="sf-mt" data-msg="${esc(m.id)}" aria-expanded="${isOpen}">${m.children.map(dot).join('')}<b>${esc(m.title || '(uden emne)')}</b>${m.unread ? '<span class="sf-new">ny</span>' : ''}<span class="sf-chev">${isOpen ? '▴' : '▾'}</span></button>
       <div class="sf-meta">${esc([m.type, m.from, stamp(m.date)].filter(Boolean).join(' · '))}</div>${body}</div>`;
   }

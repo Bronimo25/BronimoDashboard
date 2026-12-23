@@ -1,6 +1,6 @@
 // Simpel service worker: sidens kode hentes fra netværket først med cache som fallback (skærmen kører videre hvis nettet
 // driller). Billeder, skrifttyper og vendor/ ændrer sig ikke under samme navn og tages fra cachen, når de er der.
-const CACHE = 'bronimo-home-v124';
+const CACHE = 'bronimo-home-v125';
 const FAST = 'bronimo-fast-v1'; // overlever nye udgaver; hæv nummeret, hvis et billede ændres under samme navn
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'theme.js', 'config.js', 'vendor/supabase-2.121.0.js', 'homey.js', 'robot.js', 'auth.js', 'passkey.js', 'bronimo-settings.js', 'bronimo-sheet.js', 'calendar.js', 'shopping.js', 'tilbud.js', 'energy.js', 'insight.js', 'fluidra.js', 'xpeng.js', 'music.js', 'weather.js', 'quote.js', 'imorgen.js', 'chores.js', 'aarshjul.js', 'todo-logic.js', 'todo.js', 'planlaeg.js', 'skole.js', 'skole-fane.js', 'protect.js', 'goals.js', 'mad-maal.js', 'mad.js', 'kb.js', 'assistant.js', 'beskeder.js', 'mobile.js', 'emoji.js', 'emoji-picker.js', 'emoji-data.js', 'manifest.webmanifest', 'fonts/fraunces.woff2', 'icons/icon.svg', 'icons/stores/rema1000.dk.png', 'icons/stores/netto.dk.png', 'icons/stores/superbrugsen.dk.png', 'icons/stores/lidl.dk.png', 'icons/stores/foetex.dk.png', 'icons/stores/bilka.dk.png', 'icons/stores/jysk.dk.png', 'icons/stores/harald-nyborg.dk.png'];
 
