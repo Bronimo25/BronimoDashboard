@@ -24,7 +24,9 @@ from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
-from supabase_live import Live  # pi/common, hentes af install.sh
+# Tjenesten startes med python3 -I, som ikke selv leder efter moduler i scriptets mappe
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from supabase_live import Live  # noqa: E402 – pi/common, hentes af install.sh
 
 PORT = int(os.environ.get('SONOS_SEARCH_PORT', '8768'))
 COUNTRY = os.environ.get('SONOS_SEARCH_COUNTRY', 'DK')
