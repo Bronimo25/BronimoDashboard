@@ -28,7 +28,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from supabase_live import Live  # pi/common, hentes af install.sh
+# Tjenesten startes med python3 -I, som ikke selv leder efter moduler i scriptets mappe
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+from supabase_live import Live  # noqa: E402 – pi/common, hentes af install.sh
 
 SUPABASE_URL = "https://vydqkefzithnugprzreo.supabase.co"
 # Offentlig (publishable) nøgle, samme som i config.js. Adgang styres af login + RLS.
