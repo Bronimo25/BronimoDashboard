@@ -1588,6 +1588,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sf-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--c); display: inline-block; flex: none; }
 .sf-meta { color: var(--muted); font-size: .95rem; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; }
 .sf-msg.open { box-shadow: inset 0 0 0 2px var(--accent); }
+.sf-msg.read:not(.open) { opacity: .5; }
 .sf-body { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); line-height: 1.5; font-size: 1.05rem; user-select: none; }
 .sf-part { white-space: pre-line; overflow-wrap: anywhere; }
 .sf-part + .sf-part { margin-top: 10px; }
