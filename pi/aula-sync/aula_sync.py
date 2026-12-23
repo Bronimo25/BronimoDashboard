@@ -23,6 +23,7 @@ import httpx
 from aula import FileTokenStorage, authenticate_and_create_client
 from aula.config import DEFAULT_TOKEN_FILE
 from aula.http import AulaLoginRequiredError, AulaRefreshTokenConflictError
+from aula.models import MessageThread
 from aula.utils.json import _default as aula_json_default
 from aula.cli.daily_summary import build_daily_summary, daily_summary_json
 from aula.cli.weekly_summary import (
@@ -35,8 +36,10 @@ SUPABASE_URL = "https://vydqkefzithnugprzreo.supabase.co"
 # Offentlig (publishable) nøgle, samme som i config.js. Adgang styres af login + RLS.
 SUPABASE_KEY = "sb_publishable_ubP8EKZk5cqaVYPHC4970Q_oTpKVAor"
 TZ = ZoneInfo("Europe/Copenhagen")
-MAX_THREADS = 12
-MAX_AGE_DAYS = 45
+MAX_THREADS = 40
+MAX_THREAD_PAGES = 5
+MAX_POSTS = 30
+MAX_AGE_DAYS = 120
 
 log = logging.getLogger("aula-sync")
 
@@ -82,6 +85,27 @@ def too_old(date: dt.datetime | None, now: dt.datetime) -> bool:
     return now - (date if date.tzinfo else date.replace(tzinfo=TZ)) > dt.timedelta(days=MAX_AGE_DAYS)
 
 
+async def recent_threads(client, now: dt.datetime) -> list:
+    """De nyeste tråde, side for side. Pakkens get_message_threads henter kun første side."""
+    found: dict = {}
+    for page in range(MAX_THREAD_PAGES):
+        try:
+            batch = await client._aula_records(  # noqa: SLF001 – versionen er låst i install.sh
+                "messaging.getThreads", MessageThread.from_dict, "message thread",
+                key="threads", params={"sortOn": "date", "orderDirection": "desc", "page": page},
+            )
+        except Exception as e:  # noqa: BLE001
+            if not page:
+                raise
+            log.warning("Kunne ikke hente flere beskedtråde: %s", type(e).__name__)
+            break
+        new = [t for t in batch if t.thread_id not in found]
+        found.update((t.thread_id, t) for t in new)
+        if not new or len(found) >= MAX_THREADS or too_old(new[-1].last_updated, now):
+            break
+    return list(found.values())[:MAX_THREADS]
+
+
 async def fetch_threads(client, children, now: dt.datetime) -> list[dict]:
     """De nyeste beskedtråde med tekst til Skole-fanen. Læsning markerer dem ikke som læst i Aula.
 
@@ -89,7 +113,7 @@ async def fetch_threads(client, children, now: dt.datetime) -> list[dict]:
     """
     names = {c.profile_id: c.name for c in children}
     out: list[dict] = []
-    for thread in (await client.get_message_threads())[:MAX_THREADS]:
+    for thread in await recent_threads(client, now):
         if too_old(thread.last_updated, now):
             continue
         item = {
@@ -115,27 +139,30 @@ async def fetch_threads(client, children, now: dt.datetime) -> list[dict]:
     return out
 
 
-async def fetch_posts(client, children, now: dt.datetime) -> list[dict]:
-    """Opslag fra skole og institution. Hentes pr. barn, så de kan mærkes med barnets navn."""
-    found: dict[int, dict] = {}
-    for child in children:
-        for post in await client.get_posts([child.id], limit=10):
-            date = post.publish_at or post.timestamp
-            if too_old(date, now):
-                continue
-            item = found.setdefault(post.id, {
-                "id": post.id,
-                "title": post.title,
-                "date": date,
-                "edited": post.edited_at,
-                "author": post.owner.full_name,
-                "institution": post.owner.institution_name,
-                "text": clip(post.content, 3000),
-                "attachments": len(post.attachments),
-                "children": [],
-            })
-            item["children"].append(child.name)
-    return sorted(found.values(), key=lambda p: str(p["date"]), reverse=True)
+async def fetch_posts(client, prof, children, now: dt.datetime) -> list[dict]:
+    """Opslag fra skole og institution, mærket med de børn, der går dér.
+
+    Aula giver kun opslag, når der spørges med hele profilens id'er (den voksnes og børnenes),
+    ikke med et barns id alene.
+    """
+    out: list[dict] = []
+    for post in await client.get_posts(list(prof.institution_profile_ids), limit=MAX_POSTS):
+        date = post.publish_at or post.timestamp
+        if too_old(date, now):
+            continue
+        place = post.owner.institution_name
+        out.append({
+            "id": post.id,
+            "title": post.title,
+            "date": date,
+            "edited": post.edited_at,
+            "author": post.owner.full_name,
+            "institution": place,
+            "text": clip(post.content, 3000),
+            "attachments": len(post.attachments),
+            "children": [c.name for c in children if place and c.institution_name == place],
+        })
+    return sorted(out, key=lambda p: str(p["date"]), reverse=True)
 
 
 async def suggest(http: httpx.AsyncClient, sb: "Supabase") -> None:
@@ -228,9 +255,12 @@ async def fetch_aula() -> list[dict]:
             log.warning("Kunne ikke hente komme-/gå-tider: %s", e)
 
         # Beskedtekst og opslag til Skole-fanen (fejl her må ikke stoppe resten)
-        for key, fetch in (("threads", fetch_threads), ("posts", fetch_posts)):
+        for key, fetch in (
+            ("threads", lambda: fetch_threads(client, children, now)),
+            ("posts", lambda: fetch_posts(client, prof, children, now)),
+        ):
             try:
-                rows.append({"key": key, "data": jsonable(await fetch(client, children, now))})
+                rows.append({"key": key, "data": jsonable(await fetch())})
             except Exception as e:  # noqa: BLE001
                 log.warning("Kunne ikke hente %s: %s", key, e)
 
