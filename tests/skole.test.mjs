@@ -10,6 +10,7 @@ test('skole: kun nye kilder, og aldrig følsomme beskeder', () => {
   const all = newSources([thread, secret], [post], []);
   assert.deepEqual(all.map((s) => s.title), ['Tur', 'Skovdag']);
   assert.equal(newSources([thread], [post], all.map((s) => s.key)).length, 0);
+  assert.deepEqual(newSources([thread], [post], [], '2027-01-12').map((s) => s.title), ['Tur']);
   // Et nyt svar i tråden giver den en ny nøgle
   assert.equal(newSources([{ ...thread, date: '2027-01-13T08:00:00' }], [], [all[0].key]).length, 1);
 });

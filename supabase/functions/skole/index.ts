@@ -44,7 +44,8 @@ Deno.serve(async (req) => {
     if (error) throw error;
     const get = (key: string) => rows.find((r) => r.key === key)?.data;
     const seen: string[] = Array.isArray(get('sug_seen')) ? get('sug_seen') : [];
-    const sources = newSources(get('threads') || [], get('posts') || [], seen);
+    const since = new Date(Date.now() - 45 * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Copenhagen' });
+    const sources = newSources(get('threads') || [], get('posts') || [], seen, since);
     if (!sources.length) return reply({ new: 0 });
 
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Copenhagen' });

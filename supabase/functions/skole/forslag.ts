@@ -7,7 +7,8 @@ type Thread = { id: string; subject: string; date?: string; sensitive?: boolean;
 type Post = { id: number; title: string; date?: string; edited?: string; author?: string; institution?: string; children?: string[]; text?: string };
 
 // Kilder, der ikke er set før. Følsomme beskeder sendes aldrig videre.
-export function newSources(threads: Thread[], posts: Post[], seen: string[], max = 10): Source[] {
+// since (ÅÅÅÅ-MM-DD): ældre kilder vises på fanen, men giver ikke forslag.
+export function newSources(threads: Thread[], posts: Post[], seen: string[], since = '', max = 10): Source[] {
   const done = new Set(seen);
   const out: Source[] = [];
   for (const t of threads || []) {
@@ -22,7 +23,7 @@ export function newSources(threads: Thread[], posts: Post[], seen: string[], max
     if (!p.text) continue;
     out.push({ key: `p:${p.id}:${p.edited || p.date || ''}`, title: p.title, from: p.author || p.institution || '', children: p.children || [], date: p.date || '', text: p.text });
   }
-  return out.filter((s) => !done.has(s.key)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, max);
+  return out.filter((s) => !done.has(s.key) && (!since || !s.date || s.date.slice(0, 10) >= since)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, max);
 }
 
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
