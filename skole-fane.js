@@ -323,10 +323,20 @@
     setTimeout(render, 65000); // viser "Pi'en svarer ikke", hvis intet er sket
   }
 
+  // Åbnede opslag gemmes i aula_data, så de er tonet ned på alle skærme. Intet sendes til Aula
+  const openedPosts = () => (Array.isArray(S.rows().posts_opened) ? S.rows().posts_opened : []);
+  async function seePost(id) {
+    if (!id.startsWith('p') || openedPosts().includes(id)) return;
+    const data = [...openedPosts(), id].slice(-200);
+    S.rows().posts_opened = data;
+    const { error } = await sb().from('aula_data').upsert({ key: 'posts_opened', data, updated_at: new Date().toISOString() });
+    if (error) console.warn('Kunne ikke huske det åbnede opslag:', error.message);
+  }
   function messageCard(m) {
     const isOpen = open.has(m.id);
-    // Læste beskeder tones ned. Aula siger ikke, om et opslag er læst, så de tones ned efter en uge
-    const read = m.type === 'Opslag' ? Date.now() - Date.parse(m.date) > 7 * 86400000 : !m.unread;
+    // Læste beskeder tones ned. Aula siger ikke, om et opslag er læst, så vi husker selv, hvilke der er
+    // åbnet. Uåbnede opslag tones ned efter en uge
+    const read = m.type === 'Opslag' ? openedPosts().includes(m.id) || Date.now() - Date.parse(m.date) > 7 * 86400000 : !m.unread;
     let body = '';
     if (isOpen) {
       const parts = m.body.filter((b) => b.text || b.files).map((b) => `<div class="sf-part">${b.head ? `<b>${esc(b.head)}</b>` : ''}${esc(b.text || '')}${b.files ? `<div class="sf-meta">📎 ${b.files} vedhæftet (se i Aula)</div>` : ''}</div>`).join('');
@@ -393,14 +403,14 @@
     const r = e.target.closest('[data-read]');
     if (r) { markRead(r.dataset.read); return; }
     const m = e.target.closest('[data-msg]');
-    if (m) { const id = m.dataset.msg; if (!open.delete(id)) open.add(id); render(); return; }
+    if (m) { const id = m.dataset.msg; if (!open.delete(id)) { open.add(id); seePost(id); } render(); return; }
     const k = e.target.closest('[data-kid]'); if (k) S.kidDetail(+k.dataset.kid);
   });
   // Fuld beskedtekst må ikke blive stående på køkkenskærmen, når man går væk fra fanen
   document.addEventListener('dash:tab', (e) => { if (e.detail !== 'skole') open.clear(); render(); });
   document.addEventListener('skole:render', render);
 
-  window.SkoleFane = { homeHtml, homePackHtml, click, show: (id) => { if (id) open.add(id); window.Dash.showTab('skole'); } };
+  window.SkoleFane = { homeHtml, homePackHtml, click, show: (id) => { if (id) { open.add(id); seePost(id); } window.Dash.showTab('skole'); } };
   // skole.js kan have hentet data, før denne fil var indlæst: tegn kortet igen, så forslagene kommer med
   S.render();
 })();
