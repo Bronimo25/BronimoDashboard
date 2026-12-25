@@ -29,7 +29,7 @@ export function load(files, { storage = {}, globals = {} } = {}) {
   const $ = (sel) => { if (!els.has(sel)) els.set(sel, fakeEl()); return els.get(sel); };
   const store = new Map(Object.entries(storage).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
-  const document = { querySelector: $, getElementById: (id) => $(`#${id}`), querySelectorAll: () => [], addEventListener() {}, dispatchEvent() {}, body: fakeEl(), documentElement: fakeEl(), readyState: 'complete', hidden: false };
+  const document = { querySelector: $, getElementById: (id) => $(`#${id}`), querySelectorAll: () => [], createElement: fakeEl, addEventListener() {}, dispatchEvent() {}, body: fakeEl(), documentElement: fakeEl(), readyState: 'complete', hidden: false };
   const window = { addEventListener() {}, dispatchEvent() {}, innerWidth: 2560, matchMedia: () => ({ matches: false, addEventListener() {} }), Auth: { onReady() {} } };
   window.Dash = {
     LOCALE: 'da-DK', $, esc: String, cardStatus() {}, detail() {},

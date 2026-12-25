@@ -25,7 +25,7 @@ python3 -m http.server 8000
 Ingen build: filerne i roden er siden.
 - `index.html`, `styles.css` – hele siden og al styling. Mobil-CSS ligger i blokke med `@media (max-width: 768px)`.
 - `app.js` – ur, faner, ⚙️ og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
-- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `imorgen.js` (I morgen-kortet fra kl. 12), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `protect.js` (kameraer), `assistant.js` (stemme).
+- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `imorgen.js` (I morgen-kortet fra kl. 12), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `mower.js` (robotklipper), `protect.js` (kameraer), `assistant.js` (stemme).
 - `mobile.js` – mobilens layout (bundbjælke, I dag-kort). Gør ingenting på køkkenskærmen.
 - `beskeder.js` – beskedlinjen i toppen på store skærme, hvileskærmen om dagen og kortene på natteskærmen.
 - Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `emoji*.js`.
@@ -38,7 +38,7 @@ Ingen build: filerne i roden er siden.
 ## Udrulning
 - **Hjemmesiden** udrulles af sig selv, når der merges til `main`. Køkkenskærmen henter selv den nye udgave.
 - **Edge-funktioner og migrationer** udrulles ikke af et merge. Det gøres særskilt i Supabase (projektet `budgetoverblik`): `supabase functions deploy <navn>`, og SQL-filen køres i SQL Editor.
-  `enode`, `fluidra`, `tilbud` og `indkob-push` skal udrulles med `--no-verify-jwt`, ellers afvises de automatiske kald uden login. `kalender` og `assistent` skal beholde JWT-tjekket.
+  `enode`, `fluidra`, `navimow`, `tilbud` og `indkob-push` skal udrulles med `--no-verify-jwt`, ellers afvises de automatiske kald uden login. `kalender` og `assistent` skal beholde JWT-tjekket.
 - **`pi/`** opdateres på Raspberry Pi'en med `install.sh` i den enkelte mappe.
 
 ## Test
@@ -52,6 +52,7 @@ Kræver Node 22.18 eller nyere. Testene bruger hverken net, Supabase eller Homey
 - `homey` – adresser og skift mellem lokalt netværk og cloud
 - `widgets` – regler for vejr, todo, tilbud, strømpris, kalender, affald og farver
 - `skole` – hvilke Aula-tekster der sendes til Claude, og hvilke forslag der gemmes
+- `navimow` – robotklipperen: svar fra Navimow, login, styring og kortets tekster
 - `filer` – at `index.html` og `sw.js` passer med filerne i repoet
 
 `browser.mjs` indlæser sidens filer i Node med en attrap af siden, så funktionerne kan testes uden ombygning.

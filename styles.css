@@ -1310,7 +1310,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .sh-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; flex: none; align-items: stretch; }
 .sh-top > .robot-slot { min-width: 0; display: flex; }
 .sh-top > .robot-slot:empty, .sh-top > .robot-slot:has(> .rb[hidden]) { display: none; }
-.sh-top:has(> .robot-slot:empty), .sh-top:has(> .robot-slot > .rb[hidden]) { display: none; }
+.sh-top:not(:has(> .robot-slot > .rb:not([hidden]))) { display: none; }
 .robot-slot > .rb { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); gap: 10px; padding: 10px 12px; }
 .robot-slot .rb-head { flex-wrap: wrap; row-gap: 4px; }
 .robot-slot .rb-title { flex: 1 0 auto; }
@@ -3234,6 +3234,85 @@ dialog,
     .rb-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .rb-acts > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   }
+}
+
+/* 🌱 Robotklipperen (mower.js) ved siden af støvsugeren. Deler støvsugerkortets udseende (.rb). */
+.mw-zone { fill: var(--tint-green); stroke: var(--green-fill); stroke-width: 5; stroke-linejoin: round; cursor: pointer; transition: fill .2s var(--ease); }
+.mw-zone:active { filter: brightness(.94); }
+.mw-zone.on { fill: var(--accent-fill); stroke: var(--accent); }
+.mw-path { fill: none; stroke: var(--line); stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; }
+.mw-no { fill: var(--tint-red); stroke: var(--red-fill); stroke-width: 4; stroke-linejoin: round; pointer-events: none; }
+.mw-trail { fill: none; stroke: var(--green); stroke-opacity: .45; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.mw-names { pointer-events: none; }
+.mw-names text { font-size: 34px; font-weight: 700; fill: var(--text); text-anchor: middle; }
+.mw-names .sm { font-size: 28px; font-weight: 600; }
+.mw-dock, .mw-bot { pointer-events: none; }
+.mw-dock circle { fill: var(--card); stroke: var(--green); stroke-width: 5; }
+.mw-dock path { fill: var(--green); }
+.mw-bot .halo { fill: var(--accent); opacity: .2; }
+.mw-bot .body { fill: var(--accent); stroke: var(--card); stroke-width: 6; }
+.mw-bot path, .mw-bot .dot { fill: var(--card); }
+.mw-bot.old { opacity: .55; }
+.mw-bot.run .halo { animation: mw-halo 2s ease-in-out infinite; }
+@keyframes mw-halo { 50% { opacity: .06; } }
+@media (prefers-reduced-motion: reduce) { .mw-bot.run .halo { animation: none; } }
+.mw-prog b { display: flex; justify-content: space-between; }
+.mw-prog em { font-style: normal; font-variant-numeric: tabular-nums; }
+.mw-prog i { display: block; height: .7rem; border-radius: 999px; background: var(--line); overflow: hidden; }
+.mw-prog u { display: block; height: 100%; border-radius: 999px; background: var(--green-fill); }
+
+/* Støvsuger og klipper side om side, lidt bredere end støvsugeren var alene (Runes ønske 25. dec) */
+@media (min-width: 1100px) {
+  .grid[data-tab="smarthome"] > .card-home:not([data-sub="insight"], [data-sub="pool"], [data-sub="xpeng"], [data-sub="music"]):has(#robotSlot > .rb:not([hidden])):has(#mowerSlot > .rb:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) min(61rem, 40%);
+    > #homeNote:empty { display: none; }
+    &:has(> #homeNote:empty) { grid-template-rows: auto auto minmax(0, 1fr); }
+    > .sh-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+    .rb-svg { max-height: 21rem; }
+    .robot-slot > .rb { gap: 8px; padding: 12px; }
+  }
+}
+/* Tættere kort, når Smarthome ellers skulle rulles (fitHome i app.js vælger det laveste trin, der er nok) */
+@media (min-width: 1100px) {
+  #home[data-fit]:not([data-fit="0"]) { gap: 12px;
+    .sh-sec { padding: 8px 12px 12px; flex-basis: calc(var(--cols) * var(--fit-w) + (var(--cols) - 1) * 8px + 24px); }
+    .sh-head { margin-bottom: 5px; min-height: 1.8rem; }
+    .sh-grid { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(var(--fit-w), 1fr)); }
+  }
+  #home[data-fit="1"] { --fit-w: 14.5rem; }
+  #home[data-fit="2"] { --fit-w: 15rem; }
+  #home[data-fit="3"] { --fit-w: 13rem; }
+  #home:is([data-fit="4"], [data-fit="5"]) { --fit-w: 12.2rem; }
+  /* Fra trin 2: rummet vises kun i enhedens vindue, og ikonet for tændt/lukket udelades, når teksten siger det samme */
+  #home:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) { gap: 10px;
+    .sh-sec { padding: 6px 12px 10px; }
+    .sh-grid { grid-auto-rows: minmax(3.3rem, auto); }
+    .dev-zone, .device-sub:not(:has(.st)), .device-state:has(+ .dev-more) .st:not(:has(b)), .device-state:has(+ .dev-more):not(:has(.st b)) { display: none; }
+    .device.compact { gap: 8px; padding: 4px 8px; }
+    .device.compact .device-icon { font-size: 1.3rem; }
+    .device.compact .dev-text { flex-flow: row wrap; align-items: center; column-gap: 6px; }
+    .device.compact .device-name { flex: 1 0 100%; line-height: 1.2; padding-right: 1.5rem; }
+    .device.compact .device-state { margin-top: 0; column-gap: 4px; }
+    .device.compact .dev-info { position: absolute; top: 4px; right: 5px; width: 1.6em; height: 1.6em; }
+    .dev-more { margin-top: 0; font-size: .8rem; }
+    .device.big { padding: 6px 10px 8px; gap: 4px; }
+    .device.big .device-icon { width: 1.9rem; height: 1.9rem; font-size: 1.15rem; }
+    .dim-track { height: 1.5rem; }
+  }
+  #home[data-fit="3"] .sh-sec { padding: 4px 10px 8px; }
+  /* Trin 4 og 5: de brede sektioner først, så de små kan dele rækker. Trin 5 gør desuden alt lidt mindre. */
+  #home:is([data-fit="4"], [data-fit="5"]) { gap: 8px;
+    .sh-sec { padding: 3px 9px 8px; flex-basis: calc(var(--cols) * var(--fit-w) + (var(--cols) - 1) * 7px + 18px); }
+    .sh-sec[style*="--cols:8"] { order: -1; }
+    .sh-head { margin-bottom: 2px; }
+    .sh-grid { gap: 7px; grid-auto-rows: minmax(3.1rem, auto); }
+    .device.compact { gap: 6px; padding: 3px 7px; }
+    .device.compact .device-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-right: 1.2rem; }
+    .device.compact .device-state { flex-wrap: nowrap; }
+    .device.compact .st { padding: 1px 4px; font-size: .74rem; }
+    .dev-more { letter-spacing: -.01em; font-size: .76rem; }
+  }
+  #home[data-fit="5"] .sh-sec { zoom: .93; }
 }
 
 /* Mere info på Smarthome-kortene og støvsugerkortet (Runes valg 21. dec) */

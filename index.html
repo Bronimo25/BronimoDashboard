@@ -205,7 +205,7 @@
         <button type="button" class="pill-btn icon-edit-btn" id="iconEdit">🎨 Ikoner</button>
       </div>
       <div class="stats" id="homeOverview"></div>
-      <div class="sh-top"><div class="robot-slot" id="robotSlot"></div></div>
+      <div class="sh-top"><div class="robot-slot" id="robotSlot"></div><div class="robot-slot mower-slot" id="mowerSlot"></div></div>
       <div class="icon-bar" id="iconBar" hidden>
         <span class="ib-text" id="iconBarText">Tryk på de enheder, der skal have nyt ikon</span>
         <button type="button" class="pill-btn" data-ib="all">Vælg alle</button>
@@ -697,6 +697,22 @@
         <button type="button" class="pill-btn" id="fluidraClear">Fjern</button>
       </div>
       <div class="settings-status" id="fluidraMsg"></div>
+      <h3>Navimow (robotklipper)</h3>
+      <p class="hint">Brug helst en ekstra Navimow-konto, som klipperen er delt med. Bruger du din egen, kan appen på telefonen blive logget ud. Adgangskoden bruges kun til at logge ind og gemmes ikke. Navimow har intet officielt API med havekort, så det kan holde op med at virke, hvis de ændrer appen.</p>
+      <label>Email
+        <input id="navimowUser" type="text" inputmode="email" placeholder="navn@eksempel.dk" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </label>
+      <label>Adgangskode
+        <input id="navimowPass" type="password" spellcheck="false" autocomplete="new-password">
+      </label>
+      <label>Serienummer (kun hvis klipperen ikke bliver fundet)
+        <input id="navimowSerial" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="navimowSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="navimowClear">Fjern</button>
+      </div>
+      <div class="settings-status" id="navimowMsg"></div>
       <h3>Homey Pro</h3>
       <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey (og Homeys egen cloud, hvis du er hjemmefra).</p>
       <label>IP-adresse på Homey
@@ -743,6 +759,7 @@
   <script src="energy.js"></script>
   <script src="insight.js"></script>
   <script src="fluidra.js"></script>
+  <script src="mower.js"></script>
   <script src="xpeng.js"></script>
   <script src="music.js"></script>
   <script src="weather.js"></script>
