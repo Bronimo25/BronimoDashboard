@@ -463,7 +463,7 @@
       const lit = on && on.value;
       const dim = val(d, 'dim');
       const pct = lit ? Math.round((dim != null ? dim : 1) * 100) : 0;
-      const extra = [zn && esc(zn), lit && hasPower(d) ? deviceState(d).replace(/<span class="st on"[\s\S]*?<\/span>/, '') : ''].filter(Boolean).join(' ');
+      const extra = [zn && `<span class="dev-zone">${esc(zn)}</span>`, lit && hasPower(d) ? deviceState(d).replace(/<span class="st on"[\s\S]*?<\/span>/, '') : ''].filter(Boolean).join(' ');
       return `<button class="${cls.join(' ')}" data-id="${esc(d.id)}" style="--dim:${pct}%">${pick}
         <span class="device-top"><span class="device-icon">${iconOf(d)}</span>${batHtml}<span class="dev-pct">${lit ? `${pct}%` : 'Slukket'}</span>${info}</span>
         <span class="dev-text"><span class="device-name">${esc(d.name)}</span><span class="device-sub">${extra}</span>${moreInfo(d)}</span>
@@ -482,6 +482,22 @@
     const rank = (d) => (isDimmable(d) ? 0 : isToggle(d) ? 1 : 2);
     return list.sort((a, b) => pos(a) - pos(b) || rank(a) - rank(b) || a.name.localeCompare(b.name, LOCALE));
   }
+
+  // Store skærme: kortene rykker tættere (data-fit 1-5 i styles.css), indtil hele Smarthome kan ses uden at rulle.
+  let fitKey = '';
+  function fitHome() {
+    const home = $('#home');
+    if (!home.clientHeight) return; // fanen er ikke fremme; den måles, når den åbnes
+    if (editMode || iconMode || !window.matchMedia('(min-width: 1100px)').matches) { delete home.dataset.fit; fitKey = ''; return; }
+    const key = `${home.clientWidth}x${home.clientHeight}:${home.querySelectorAll('.device').length}`;
+    let level = key === fitKey ? Number(home.dataset.fit) || 0 : 0;
+    fitKey = key;
+    home.dataset.fit = level;
+    const over = () => home.scrollHeight > home.clientHeight + 1;
+    while (level < 5 && over()) home.dataset.fit = ++level;
+    if (over()) { home.dataset.fit = 2; fitKey = ''; } // for lille en skærm: hellere læsbart og med rulning
+  }
+  new ResizeObserver(() => fitHome()).observe($('#home')); // også når fanen åbnes, eller klipperen dukker op
 
   let renderPending = false;
   function renderHome() {
@@ -527,6 +543,7 @@
     if (iconMode) renderIconBar();
     // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
     if (window.Robot) window.Robot.update($('#robotSlot') || home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
+    fitHome();
     renderLightsQuick(devs);
     document.dispatchEvent(new CustomEvent('dash:beskeder')); // åbne vinduer og lave batterier (beskeder.js)
 
