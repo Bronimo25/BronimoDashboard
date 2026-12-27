@@ -23,8 +23,8 @@ function fakeEl() {
   return el;
 }
 
-// load(['weather.js'], { storage: { nøgle: værdi }, globals: { fetch } }) -> { window, $ }
-export function load(files, { storage = {}, globals = {} } = {}) {
+// load(['weather.js'], { storage: { nøgle: værdi }, globals: { fetch }, win: { sb } }) -> { window, $ }
+export function load(files, { storage = {}, globals = {}, win = {} } = {}) {
   const els = new Map();
   const $ = (sel) => { if (!els.has(sel)) els.set(sel, fakeEl()); return els.get(sel); };
   const store = new Map(Object.entries(storage).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
@@ -37,6 +37,7 @@ export function load(files, { storage = {}, globals = {} } = {}) {
     cap: (s) => s.charAt(0).toUpperCase() + s.slice(1),
     addDays: (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; },
   };
+  Object.assign(window, win);
   const env = {
     window, document, localStorage, setInterval: () => 0, requestAnimationFrame: () => 0,
     fetch: async () => { throw new Error('intet net i testene'); }, console: { ...console, warn() {} }, ...globals,

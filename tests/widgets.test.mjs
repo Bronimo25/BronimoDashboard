@@ -30,6 +30,33 @@ test('todo: gentagelser rammer rigtig dato', (t) => {
   assert.equal(nextDue({ due: '2026-10-01', repeat: 'weekly' }), '2026-12-24', 'en gammel torsdagsopgave får næste torsdag');
 });
 
+// Todo-kortet på Hjem med rigtige rækker fra en attrap af Supabase
+async function todoCard(tables) {
+  const query = (data) => { const q = { then: (ok) => ok({ data, error: null }) }; for (const k of ['select', 'order', 'or']) q[k] = () => q; return q; };
+  const channel = { on: () => channel, subscribe() {} };
+  const { $ } = load(['todo-logic.js', 'todo.js'], { win: {
+    sb: { from: (t) => query(tables[t] || []), channel: () => channel },
+    People: { color: () => '#fff' }, Auth: { onReady: (fn) => fn({ displayName: 'Rune' }) },
+  } });
+  await new Promise((r) => { setImmediate(r); });
+  return $('#todo').innerHTML;
+}
+const LIST = { id: 'l1', name: 'Huset', emoji: '🏠', kind: 'list', visible: true, position: 0 };
+const item = (x) => ({ id: 'i1', list_id: 'l1', title: 'Skolesedler', note: null, due: null, done_at: null, position: 0, ...x });
+test('todo: noten står under opgaven', async () => {
+  const html = await todoCard({ todo_lists: [LIST], todo_items: [item({ note: 'Skriv på sedlen ved klassen' })] });
+  assert.match(html, /Skolesedler.*<span class="td-note">Skriv på sedlen ved klassen<\/span><\/button>/);
+});
+test('todo: ingen notelinje uden note', async () => {
+  const html = await todoCard({ todo_lists: [LIST], todo_items: [item(), item({ id: 'i2', note: ' \n ' })] });
+  assert.match(html, /Skolesedler/); assert.doesNotMatch(html, /td-note/);
+});
+test('todo: årshjulets note vises også', async (t) => {
+  at(t, '2026-12-21T12:00');
+  const html = await todoCard({ todo_lists: [{ ...LIST, kind: 'aarshjul' }], aarshjul_tasks: [{ id: 'a1', title: 'Tjek røgalarmer', note: '9V i skuffen', active: true, months: [12], years_interval: 1, start_year: 2026 }] });
+  assert.match(html, /<span class="td-note">9V i skuffen<\/span>/);
+});
+
 test('tilbud: ordmatch', () => {
   const { matches } = load(['tilbud.js']).window.Tilbud;
   const m = (q, name) => matches(q, { name });
