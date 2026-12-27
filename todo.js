@@ -20,7 +20,14 @@
   /* ---------- Datoer ---------- */
   const plus = (n) => { const d = today0(); d.setDate(d.getDate() + n); return iso(d); };
   const todayIso = () => iso(new Date());
-  window.Todo = { nextDue }; // bruges også af stemmeassistenten
+  window.Todo = {
+    nextDue, // bruges også af stemmeassistenten
+    // Åbne opgaver med frist på en dato, fra de lister der vises på Hjem (I morgen-kortet)
+    dueOn(date) {
+      const ids = new Set(lists.filter((l) => l.visible && l.kind === 'list').map((l) => l.id));
+      return items.filter((i) => ids.has(i.list_id) && !i.done_at && i.due === date).sort(sortIt);
+    },
+  };
   function dueTxt(due) {
     const diff = Math.round((fromIso(due) - today0()) / 86400000); const d = fromIso(due);
     const text = diff === 0 ? 'i dag' : diff === 1 ? 'i morgen' : diff === -1 ? 'i går' : diff < 0 ? `${-diff} dage` : diff < 7 ? DAYS[d.getDay()] : `${d.getDate()}/${d.getMonth() + 1}`;
@@ -108,6 +115,7 @@
       html += `<div class="td-sec">${esc(l.emoji)} ${esc(l.name)}${l.kind === 'aarshjul' ? ` · ${MONTHS[new Date().getMonth()]}` : ''}</div>${rest.map(row).join('')}`;
     }
     el.innerHTML = html || '<div class="cal-empty">Intet på listerne 🎉<br>Tryk ＋ for at tilføje.</div>';
+    document.dispatchEvent(new CustomEvent('imorgen:render')); // opgaver med frist i morgen (imorgen.js)
   }
   const secPos = (it) => { const s = sections.find((x) => x.id === it.section_id); return s ? s.position + 1 : 0; };
 

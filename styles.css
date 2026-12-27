@@ -3352,16 +3352,27 @@ dialog,
 .im-wx small { color: var(--muted); font-size: .95rem; font-weight: 500; }
 .im-back { min-height: calc(30px * var(--scale)); padding: 0 12px; margin: -4px 0; }
 .mo-title:has(.im-date) { align-items: center; }
-.im-body { flex: 1 1 auto; min-height: 0; display: grid; grid-auto-flow: column; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, minmax(0, calc(44px * var(--scale)))); gap: 6px 10px; margin-top: 8px; padding-bottom: 4px; }
+.im-parts { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.im-part { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 6px 4px; border-radius: var(--radius-sm); background: var(--card-2); }
+.im-part span { font-size: .95rem; color: var(--muted); }
+.im-part div { display: flex; align-items: center; gap: 4px; }
+.im-part .wxi { width: 2.2rem; height: 2.2rem; }
+.im-part b { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.im-part small { min-height: 1.3em; font-size: .92rem; line-height: 1.3; color: var(--accent); }
+.card-energy-home .energy-col > .im-body { margin-top: 8px; }
+.im-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); grid-auto-rows: calc(44px * var(--scale)); gap: 6px 10px; padding-bottom: 4px; }
 .im-body.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.im-body > .cal-empty { grid-column: 1 / -1; }
-.im-ev { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 0; padding: 2px 12px 2px 16px; border-radius: var(--radius-sm); text-align: left; color: var(--text); background: color-mix(in srgb, var(--c) 16%, var(--card)); box-shadow: inset 6px 0 0 var(--c), var(--shadow-tile); }
-.im-ev span { flex: none; font-size: 1rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.im-ev b { flex: 1; min-width: 0; font-size: 1.1rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.im-ev small { flex: none; font-size: .95rem; color: var(--muted); }
-.im-more { justify-self: start; padding: 0 8px; color: var(--accent); font-weight: 650; }
+.im-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 12px 2px 16px; border-radius: var(--radius-sm); text-align: left; color: var(--text); background: color-mix(in srgb, var(--c) 16%, var(--card)); box-shadow: inset 6px 0 0 var(--c), var(--shadow-tile); }
+.im-row span { flex: none; font-size: 1.2rem; }
+.im-row b { flex: 1; min-width: 0; font-size: 1.1rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.im-row.empty b, .im-none { color: var(--muted); font-weight: 500; }
+.im-row small { flex: none; font-size: .95rem; color: var(--muted); }
+/* Højst godt tre rækker på store skærme, så mange opgaver ikke tager plads fra kalenderen; resten kan rulles frem */
+@media (min-width: 769px) { .im-body { max-height: calc(152px * var(--scale) + 18px); } }
+.im-none { align-self: center; padding: 0 16px; font-size: 1rem; }
 @media (max-width: 768px) {
-  .im-body, .im-body.two { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(40px, auto); }
+  .im-body, .im-body.two { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(40px, auto); }
+  .im-part span { font-size: .82rem; }
   .mo-title:has(.im-date) { flex-wrap: wrap; row-gap: 4px; }
 }
 

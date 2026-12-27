@@ -116,6 +116,24 @@ test('i morgen: kortet overtager fra middag, og hele dagen uden morgenliste', ()
   assert.equal(active(false, new Date('2026-12-26T08:00')), true);
 });
 
+test('i morgen: viser vejr, aftensmad og det, der skal huskes, men ingen aftaler', (t) => {
+  at(t, '2026-12-27T20:00');
+  const { window } = load(['imorgen.js']);
+  const time = Array.from({ length: 24 }, (_, i) => `2026-12-28T${String(i).padStart(2, '0')}:00`);
+  window.Weather = { wmo: (c) => [`<ikon${c}>`, 'Regn'], data: {
+    daily: { time: ['2026-12-27', '2026-12-28'], weather_code: [3, 61], temperature_2m_min: [1, 5], temperature_2m_max: [4, 8], precipitation_sum: [0, 4] },
+    hourly: { time, temperature_2m: time.map((_, i) => i), weather_code: time.map((_, i) => (i === 15 ? 61 : 3)), precipitation: time.map((_, i) => (i === 15 ? 4 : 0)) },
+  } };
+  let waste = { text: 'Restaffald', done: false };
+  window.Calendar = { day: () => [{ e: { title: 'IT status meeting', allDay: true, calendar: 'Rune arbejde' }, idx: 0, color: '#fff' }], meal: (o) => (o === 1 ? 'Lasagne' : 'Suppe'), wasteOn: () => waste, status: '' };
+  window.Todo = { dueOn: (d) => (d === '2026-12-28' ? [{ title: 'Ring til VVS', assignee: null }] : []) };
+  const html = window.IMorgen.html(true);
+  assert.ok(!html.includes('IT status meeting'), 'aftaler står kun i kalenderen');
+  for (const s of ['Lasagne', 'Restaffald', 'Ring til VVS', '<ikon61><b>16°</b></div><small>4 mm', '<ikon3><b>8°</b></div><small></small>']) assert.ok(html.includes(s), s);
+  waste = null; window.Todo = null;
+  assert.ok(window.IMorgen.html(true).includes('Intet særligt at huske'));
+});
+
 test('indkøb: basisvarer matcher kun hele ord', () => {
   const src = read('mad.js').match(/function isPantry[\s\S]*?\n {2}}\n/)[0];
   const isPantry = new Function(`${src}; return isPantry;`)();
