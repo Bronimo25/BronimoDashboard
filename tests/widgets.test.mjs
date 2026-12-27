@@ -168,3 +168,8 @@ test('indkøb: basisvarer matcher kun hele ord', () => {
   for (const n of ['Peber', 'Friskkværnet peber', 'Salt, groft', 'Hvidløgsfed', 'Bouillonterninger', 'Mørk soja sauce']) assert.ok(isPantry(n, words), n);
   for (const n of ['Peberfrugt', 'Rød peberfrugt', 'Sukkerærter', 'Peanutsmør', 'Pebermynte']) assert.ok(!isPantry(n, words), n);
 });
+
+test('smarthome: beskeden "Ingen forbindelse" må ikke ramme kort for enheder uden forbindelse', () => {
+  // Kortene har klassen "offline" (.device.offline). En løs .offline-regel flytter dem ud af gitteret.
+  assert.doesNotMatch(read('styles.css'), /(^|[\s,{}(])\.offline\b/m);
+});
