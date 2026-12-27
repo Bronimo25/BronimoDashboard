@@ -31,7 +31,7 @@
   /* ---------- Underfaner ---------- */
   const SUB_KEY = 'bronimo.homey.sub';
   let sub = localStorage.getItem(SUB_KEY) || 'devices';
-  if (!['devices', 'insight', 'pool', 'xpeng', 'music'].includes(sub)) sub = 'devices';
+  if (!['devices', 'insight', 'pool', 'xpeng', 'music', 'automation'].includes(sub)) sub = 'devices';
   // På mobilen kan underfanerne skubbes sidelæns: vis den valgte
   function centerSub() {
     const act = $('#shSub .active'); const bar = $('#shSub');
@@ -47,6 +47,8 @@
     if ($('#xpengPane')) $('#xpengPane').hidden = s !== 'xpeng';
     if ($('#musicPane')) $('#musicPane').hidden = s !== 'music';
     if (window.Music) window.Music.visible(s === 'music');
+    if ($('#automationPane')) $('#automationPane').hidden = s !== 'automation';
+    if (window.Automation) window.Automation[s === 'automation' ? 'show' : 'hide']();
     if (s === 'xpeng' && window.Xpeng) window.Xpeng.show();
     if (s === 'insight' && window.Energy) window.Energy.render();
     render();
@@ -517,7 +519,7 @@
   }
   let yearAsked = 0;
   async function render() {
-    if (sub === 'devices' || sub === 'xpeng' || sub === 'music' || $('main.grid').dataset.tab !== 'smarthome') return;
+    if (sub === 'devices' || sub === 'xpeng' || sub === 'music' || sub === 'automation' || $('main.grid').dataset.tab !== 'smarthome') return;
     paint();
     // Årsrapporten (kr. pr. enhed i år) hentes kun her
     if (window.Energy && window.Energy.loadReport && Date.now() - yearAsked > TTL && cfg() && cfg().token) {
@@ -539,6 +541,6 @@
   if (window.ResizeObserver) { const ro = new ResizeObserver(redraw); ro.observe($('#insight')); ro.observe($('#pool')); }
   // Fanen Smarthome åbnes: tegn den valgte underfane (app.js kalder refreshHomey, som sender homey-updated)
   $('#tabs').addEventListener('click', () => setTimeout(() => {
-    centerSub(); if (sub === 'xpeng') { if (window.Xpeng) window.Xpeng.show(); } else if (sub === 'music') { if (window.Music) window.Music.visible(true); } else if (sub !== 'devices') render(); }, 0));
+    centerSub(); if (sub === 'xpeng') { if (window.Xpeng) window.Xpeng.show(); } else if (sub === 'music') { if (window.Music) window.Music.visible(true); } else if (sub === 'automation') { if (window.Automation) window.Automation.show(); } else if (sub !== 'devices') render(); }, 0));
   setSub(sub);
 })();
