@@ -199,6 +199,7 @@
           <button type="button" class="seg-btn" data-sub="pool">🏊 Pool</button>
           <button type="button" class="seg-btn" data-sub="xpeng">🚗 Xpeng</button>
           <button type="button" class="seg-btn" data-sub="music">🎵 Musik</button>
+          <button type="button" class="seg-btn" data-sub="automation">🔁 Automation</button>
         </div>
         <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
@@ -232,6 +233,8 @@
       <div class="sh-pane xp-pane" id="xpengPane" hidden></div>
       <!-- Underfanen Musik (music.js): Sonos via Homey, søgning i Apple Music via Pi-tjenesten sonos-search -->
       <div class="sh-pane mu-pane" id="musicPane" hidden></div>
+      <!-- Underfanen Automation (automation.js): regler, der styrer enheder i Homey -->
+      <div class="sh-pane" id="automationPane" hidden></div>
     </section>
 
     <section class="card card-wheel" aria-labelledby="h-wheel">
@@ -758,6 +761,7 @@
   <script src="shopping.js"></script>
   <script src="tilbud.js"></script>
   <script src="energy.js"></script>
+  <script src="automation.js"></script>
   <script src="insight.js"></script>
   <script src="fluidra.js"></script>
   <script src="mower.js"></script>
