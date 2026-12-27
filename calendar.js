@@ -467,11 +467,6 @@
       }
       return out.slice(0, max);
     },
-    // Alle aftaler på én dag (0 = i dag), hele dage først: { e, idx, color }
-    day(offset = 0) {
-      const d = addDays(new Date(new Date().setHours(0, 0, 0, 0)), offset);
-      return eventsOn(d).sort((a, b) => (b.allDay - a.allDay) || (a.s - b.s)).map((e) => ({ e, idx: events.indexOf(e), color: colorOf(e.calendar) }));
-    },
     // Næste aftale med klokkeslæt i dag eller i morgen: { e, idx, day, color, mins } (minutter til den starter)
     next() {
       const now = new Date(); const today = new Date(now); today.setHours(0, 0, 0, 0); const end = addDays(today, 2);
@@ -480,6 +475,11 @@
     },
     cook: cookInfo,
     waste: () => { const a = wasteAlert(); return a && !a.done ? { ...a, text: typesText(a.types) } : null; },
+    // Tømning på én dag (1 = i morgen), uanset om det er tid at sætte ud: { text, done } eller null
+    wasteOn(offset = 0) {
+      const t = new Date(new Date().setHours(0, 0, 0, 0)); const d = addDays(t, offset); const types = wasteDays(t).get(d.getTime());
+      return types ? { text: typesText(types), done: putout.has(dayKey(d)) } : null;
+    },
     showWaste: () => wasteDetail(),
     count: () => { const t = new Date(); t.setHours(0, 0, 0, 0); return eventsOn(t).length; },
     meal(offset = 0) { const t = addDays(new Date(new Date().setHours(0, 0, 0, 0)), offset); return eventsOn(t, true).map((e) => e.title).join(', '); },
