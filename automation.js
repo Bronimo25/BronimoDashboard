@@ -96,7 +96,7 @@
       logs = {};
       (l.data || []).forEach((x) => { const list = (logs[x.automation_id] = logs[x.automation_id] || []); if (list.length < 6) list.push(x); });
     }
-    render();
+    render(); checkOutage();
   }
   async function store(id, value) {
     const { error: e } = await window.sb.from('automations').update(value).eq('id', id);
@@ -120,6 +120,44 @@
     saving.set(a.id, p);
   }
 
+  /* ---------- Advarsel på Hjem, når UniFi-temperaturen mangler (Runes ønske 27. dec) ---------- */
+  // Vises én gang pr. udfald på hver skærm. Luk huskes med tidspunktet for sidste måling, så et nyt udfald giver en ny popup.
+  const WARN_KEY = 'bronimo.unifi.advarsel.ok';
+  let warned = null; // udfaldet, popup'en på skærmen handler om
+  // Udfaldet lige nu, eller null. Kører automationen ikke selv, ved vi ikke noget om temperaturen.
+  function outage(list, now = Date.now()) {
+    const a = (list || []).find((x) => x.kind === 'fan' && x.enabled && x.state && x.state.fresh === false && now - Date.parse(x.state.at) <= STALE_MS);
+    return a ? { id: String(a.state.temp_at || 'aldrig'), since: a.state.temp_at, fan: a.state.on === true } : null;
+  }
+  // Hvor er det gået galt? status er rækken 'status' fra unifi_data, som Pi'en skriver hvert minut.
+  function cause(status, now = Date.now()) {
+    if (!status || !status.at) return ['Protect kan ikke tjekkes', 'Der er ingen status fra UniFi.'];
+    if (now - Date.parse(status.at) > STALE_MS) return ['Protect kan ikke tjekkes', `Raspberry Pi'en har ikke meldt ind siden ${when(status.at)}. Tjek, at den er tændt og på nettet.`];
+    if ((status.errors || []).some((e) => /^Protect: /.test(e))) return ['Protect er ikke online', 'UniFi-konsollen svarer ikke. Tjek, at den er tændt, eller genstart den.'];
+    return ['Temperaturen fra UniFi mangler', 'Protect er online, men sender ingen temperatur.'];
+  }
+  async function checkOutage() {
+    const o = outage(rows); const dlg = $('#detail');
+    if (warned && (!o || o.id !== warned)) { warned = null; if (dlg.open && $('#detailBody .au-warn')) dlg.close(); }
+    if (!o || warned || localStorage.getItem(WARN_KEY) === o.id) return;
+    const free = () => $('main.grid').dataset.tab === 'hjem' && !document.hidden && !document.body.classList.contains('locked') && $('#night').hidden && !document.querySelector('dialog[open]');
+    if (!free()) return; // prøver igen, når Hjem vises, og hvert minut
+    const { data } = await window.sb.from('unifi_data').select('data').eq('key', 'status').maybeSingle();
+    if (!free() || warned) return;
+    warned = o.id;
+    const [title, text] = cause(data && data.data);
+    window.Dash.detail(`⚠️ ${esc(title)}`, `<div class="lm au-warn"><p>${esc(text)}</p>
+      <p>${o.since ? `Sidste temperatur kom ${esc(when(o.since))}. ` : ''}${o.fan ? 'Rack-blæseren kører imens.' : 'Rack-blæseren er slukket.'}</p>
+      <div class="lm-row"><button type="button" class="pill-btn" data-au-warn>📹 Åbn Protect</button></div></div>`);
+  }
+  $('#detail').addEventListener('close', () => { if (warned && $('#detailBody .au-warn')) { localStorage.setItem(WARN_KEY, warned); $('#detailBody').innerHTML = ''; } });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-au-warn]'); if (!b) return;
+    $('#detail').close();
+    window.Dash.showTab('protect');
+  });
+  document.addEventListener('dash:tab', () => checkOutage());
+
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   function apply(el, a) {
     const k = el.dataset.au; const c = a.config;
@@ -140,15 +178,15 @@
 
   window.Auth.onReady(() => {
     ready = true;
-    if (shown) load();
-    window.sb.channel('automations').on('postgres_changes', { event: '*', schema: 'public', table: 'automations' }, () => { if (shown && !document.hidden) load(); }).subscribe();
+    load();
+    window.sb.channel('automations').on('postgres_changes', { event: '*', schema: 'public', table: 'automations' }, () => { if (!document.hidden) load(); }).subscribe();
   });
   window.Automation = {
     show() { shown = true; render(); load(); },
     hide() { shown = false; },
-    status: fanStatus,
+    status: fanStatus, outage, cause,
   };
   window.addEventListener('homey-updated', render);
-  document.addEventListener('visibilitychange', () => { if (shown && !document.hidden) load(); });
-  setInterval(render, 60000); // så "kører ikke" også vises, når der ikke kommer noget nyt
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  setInterval(() => { render(); checkOutage(); }, 60000); // så "kører ikke" også vises, når der ikke kommer noget nyt
 })();
