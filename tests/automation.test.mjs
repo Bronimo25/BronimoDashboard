@@ -68,6 +68,7 @@ test('temperaturen mangler: først efter 10 minutter kører den for en sikkerhed
   await at(t, '2026-12-28T23:00', 45);
   await at(t, '2026-12-28T23:10', null); assert.equal(w.on, false);
   await at(t, '2026-12-28T23:11', null); assert.equal(w.on, true); assert.equal(w.row.state.reason, 'notemp');
+  w.on = false; await at(t, '2026-12-28T23:11:30', null); assert.equal(w.on, true, 'slukkes den, mens temperaturen mangler, tændes den igen');
   await at(t, '2026-12-28T23:12', 45); assert.equal(w.on, false);
   w.row.config.run_without_temp = false;
   await at(t, '2026-12-28T23:40', null); assert.equal(w.on, false);
@@ -94,4 +95,18 @@ test('kun cron-nøglen eller en tilladt bruger får adgang', async () => {
   reset({ allowed: false });
   assert.equal((await call('forkert')).status, 403);
   assert.equal((await call('')).status, 403);
+});
+
+test('advarsel på Hjem: kun når temperaturen mangler, og med den rigtige årsag', async () => {
+  const { load } = await import('./browser.mjs');
+  const A = load(['automation.js']).window.Automation;
+  const now = Date.parse('2026-12-28T12:00:00Z'); const ago = (m) => new Date(now - m * 6e4).toISOString();
+  const row = (state, o = {}) => [{ kind: 'fan', enabled: true, state: { at: ago(1), temp_at: ago(12), on: true, fresh: false, ...state }, ...o }];
+  assert.equal(A.outage(row({}), now).id, ago(12));
+  assert.equal(A.outage(row({ fresh: true }), now), null);
+  assert.equal(A.outage(row({}, { enabled: false }), now), null);
+  assert.equal(A.outage(row({ at: ago(9) }), now), null, 'kører automationen ikke, ved vi intet om temperaturen');
+  assert.equal(A.cause({ at: ago(1), errors: ['Protect: HTTP 500'] }, now)[0], 'Protect er ikke online');
+  assert.match(A.cause({ at: ago(12), errors: ['Protect: HTTP 500'] }, now)[1], /Raspberry Pi'en/);
+  assert.match(A.cause({ at: ago(1), errors: ['RTSPS for kamera x: y'] }, now)[1], /online, men/);
 });

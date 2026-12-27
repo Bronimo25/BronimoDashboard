@@ -47,6 +47,6 @@ export function decideFan(cfg: FanConfig, prev: FanState, reading: { temp: numbe
 }
 
 // Der sendes kun noget til stikket, når reglens svar skifter. Så får et manuelt tryk lov at stå til næste skifte.
-// Undtagelsen er varmen: er der for varmt, tændes blæseren altid igen.
+// Undtagelsen er køling, der ikke må udeblive: er der for varmt, eller kendes temperaturen ikke, tændes blæseren altid igen.
 export const mustSet = (want: boolean, reason: Reason, prevWant: boolean | null | undefined, on: boolean) =>
-  want !== on && (want !== prevWant || reason === 'temp');
+  want !== on && (want !== prevWant || reason === 'temp' || reason === 'notemp');

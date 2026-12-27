@@ -1851,6 +1851,8 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .au-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .9rem; }
 .au-log li { display: flex; gap: 12px; } .au-log time { color: var(--muted); min-width: 9.5em; } .au-log b { min-width: 4.5em; } .au-log span { color: var(--muted); }
 .au-card .ins-head { flex-wrap: nowrap; }
+.au-warn p { margin: 0; font-size: 1.25rem; line-height: 1.45; }
+@media (min-width: 769px) { #detail:has(.au-warn) { width: calc(46rem * var(--scale)); } }
 @media (max-width: 768px) { .au-log time { min-width: 0; flex: 0 0 7.6em; } .au-log b { min-width: 3.9em; } }
 
 /* ---------- Smarthome-underfaner: 💡 Smarthome / 📊 Insight / 🏊 Pool (insight.js, 10. dec) ---------- */
