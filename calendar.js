@@ -295,13 +295,14 @@
 
   // Månedskalender i popuppen (Runes ønske 14. dec): uger som rækker med ugenummer, aftaler som farvede linjer i hver dag,
   // madplanen nederst i dagen og den valgte dags aftaler i en kolonne til højre. ‹ › skifter måned.
+  // Knapperne øverst slår personer til og fra, kun mens popuppen er åben; kalendere skjult under ⚙️ starter slået fra.
   const dkey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); return Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7); };
   const monthCache = new Map(); // gridStart -> parsed events
-  const mv = { month: null, sel: null, list: [] };
+  const mv = { month: null, sel: null, list: [], off: new Set(), note: '' };
   function onDay(list, day, meals = false) {
     const next = addDays(day, 1);
-    return list.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !isWaste(ev) && !hidden.has(ev.calendar)) && (ev.allDay
+    return list.filter((ev) => (meals ? isMeal(ev) : !isMeal(ev) && !isWaste(ev) && !mv.off.has(ev.calendar)) && (ev.allDay
       ? ev.s <= day && (ev.e > day || sameDay(ev.s, day))
       : ev.s < next && (ev.e > day || sameDay(ev.s, day))))
       .sort((x, y) => (y.allDay - x.allDay) || (x.s - y.s));
@@ -310,16 +311,15 @@
   async function monthEvents(start) {
     const k = dkey(start);
     if (monthCache.has(k)) return monthCache.get(k);
-    let list = events;
+    let list;
     try {
       const data = await call({ path: `kalender?from=${k}&days=42` });
-      if (data && data.events) {
-        list = data.events.map(parse);
-        // Ældre udgave af funktionen kender ikke "from": læg de allerede hentede aftaler til, så intet forsvinder.
-        const seen = new Set(list.map((e) => `${e.calendar}|${e.title}|${e.start}`));
-        list = list.concat(events.filter((e) => !seen.has(`${e.calendar}|${e.title}|${e.start}`)));
-      }
-    } catch { /* brug det, vi har */ }
+      if (!data || !data.events) return null;
+      list = data.events.map(parse);
+      // Ældre udgave af funktionen kender ikke "from": læg de allerede hentede aftaler til, så intet forsvinder.
+      const seen = new Set(list.map((e) => `${e.calendar}|${e.title}|${e.start}`));
+      list = list.concat(events.filter((e) => !seen.has(`${e.calendar}|${e.title}|${e.start}`)));
+    } catch { return null; } // gemmes ikke, så næste bladring prøver igen
     monthCache.set(k, list);
     setTimeout(() => monthCache.delete(k), 10 * 60 * 1000);
     return list;
@@ -328,8 +328,6 @@
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const m = mv.month; const start = gridStartOf(m);
     const weeks = Math.ceil(((new Date(m.getFullYear(), m.getMonth() + 1, 0) - start) / 86400000 + 1) / 7);
-    const MAX = 4;
-    mv.list = list;
     let cells = '';
     for (let w = 0; w < weeks; w++) {
       cells += `<div class="mc-wk">${isoWeek(addDays(start, w * 7))}</div>`;
@@ -337,16 +335,15 @@
         const d = addDays(start, w * 7 + i);
         const evs = onDay(list, d);
         const meal = onDay(list, d, true).map((e) => e.title).join(', ');
-        const lines = evs.slice(0, MAX).map((e) => `<div class="mc-ev${e.allDay ? ' all' : ''}" style="--c:${esc(colorOf(e.calendar))}">${e.allDay ? '' : `<span class="mc-t">${esc(sameDay(e.s, d) ? fmtTime(e.s) : '…')}</span>`}<span class="mc-n">${esc(e.title)}</span></div>`).join('');
-        const more = evs.length > MAX ? `<div class="mc-more">+${evs.length - MAX} mere</div>` : '';
+        const lines = evs.map((e) => `<div class="mc-ev${e.allDay ? ' all' : ''}" style="--c:${esc(colorOf(e.calendar))}">${e.allDay ? '' : `<span class="mc-t">${esc(sameDay(e.s, d) ? fmtTime(e.s) : '…')}</span>`}<span class="mc-n">${esc(e.title)}</span></div>`).join('');
         const cls = ['mc-day', d.getMonth() !== m.getMonth() ? 'out' : '', sameDay(d, today) ? 'today' : '', d < today ? 'past' : '', mv.sel && sameDay(d, mv.sel) ? 'sel' : '', i >= 5 ? 'we' : ''].filter(Boolean).join(' ');
-        cells += `<button type="button" class="${cls}" data-mday="${dkey(d)}"><span class="mc-num">${d.getDate()}</span>${lines}${more}${meal ? `<span class="mc-meal">🍽️ ${esc(meal)}</span>` : ''}</button>`;
+        cells += `<button type="button" class="${cls}" data-mday="${dkey(d)}"><span class="mc-num">${d.getDate()}</span>${lines}${evs.length ? '<div class="mc-more" hidden></div>' : ''}${meal ? `<span class="mc-meal">🍽️ ${esc(meal)}</span>` : ''}</button>`;
       }
     }
     const sel = mv.sel || today;
     const sl = onDay(list, sel);
     const selMeal = onDay(list, sel, true).map((e) => e.title).join(', ');
-    const side = `<div class="mc-side"><div class="mc-side-h">${esc(cap(sel.toLocaleDateString(LOCALE, { weekday: 'long' })))}<small>${esc(sel.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }))}</small></div>
+    const side = `<div class="mc-side" data-day="${dkey(sel)}"><div class="mc-side-h">${esc(cap(sel.toLocaleDateString(LOCALE, { weekday: 'long' })))}<small>${esc(sel.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }))}</small></div>
       ${selMeal ? `<div class="mc-side-meal">🍽️ ${esc(selMeal)}</div>` : ''}
       ${sl.length ? sl.map((e) => `<div class="event" data-mev="${list.indexOf(e)}" style="--c:${esc(colorOf(e.calendar))}">
         <span class="event-time">${esc(e.allDay ? 'Hele dagen' : sameDay(e.s, sel) ? `${fmtTime(e.s)}–${fmtTime(e.e)}` : 'Fortsat')}</span>
@@ -354,19 +351,47 @@
     const head = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'].map((n) => `<div class="mc-h">${n}</div>`).join('');
     return `<div class="mc"><div class="mc-grid" style="--weeks:${weeks}"><div class="mc-h"></div>${head}${cells}</div>${side}</div>`;
   }
+  function chipsHtml() {
+    const names = calendars.map((c) => c.name).filter((n) => !special(n));
+    return names.length < 2 ? '' : `<div class="chips wrap mc-cals">${names.map((n) => `<button type="button" class="chip" data-mcal="${esc(n)}" aria-pressed="${!mv.off.has(n)}"><span class="cal-dot" style="background:${esc(colorOf(n))}"></span>${esc(n)}</button>`).join('')}
+      ${mv.off.size ? '<button type="button" class="chip mc-all" data-mcal="">Vis alle</button>' : ''}<span class="mc-note" role="status">${esc(mv.note)}</span></div>`;
+  }
+  // Så mange aftaler, som der er plads til i dagen; resten står som "+N mere" (og altid i kolonnen for den valgte dag)
+  function fitDays() {
+    $('#detailBody').querySelectorAll('.mc-day').forEach((day) => {
+      const more = day.querySelector('.mc-more'); if (!more) return;
+      const lines = [...day.querySelectorAll('.mc-ev')];
+      lines.forEach((l) => { l.hidden = false; }); more.hidden = true;
+      for (let n = lines.length - 1; n >= 0 && day.scrollHeight > day.clientHeight + 1; n--) {
+        lines[n].hidden = true; more.hidden = false; more.textContent = `+${lines.length - n} mere`;
+      }
+    });
+  }
+  function drawMonth() {
+    const side = $('#detailBody .mc-side'); const top = side ? side.scrollTop : 0; const day = side && side.dataset.day;
+    $('#detailBody').innerHTML = `<div class="mc-wrap">${chipsHtml()}${monthHtml(mv.list)}</div>`;
+    const now = $('#detailBody .mc-side'); if (now.dataset.day === day) now.scrollTop = top;
+    fitDays();
+    requestAnimationFrame(fitDays); // emoji.js bytter emojis til billeder lige efter, og de fylder lidt mere
+  }
+  window.addEventListener('resize', () => { if ($('#detail').matches('.detail-month[open]')) fitDays(); });
   async function showMonth() {
     const m = mv.month;
     const nav = `<span class="mc-nav"><button type="button" class="pill-btn" data-mnav="-1" aria-label="Forrige måned">‹</button><b>${esc(cap(m.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })))}</b><button type="button" class="pill-btn" data-mnav="1" aria-label="Næste måned">›</button><button type="button" class="pill-btn" data-mnav="0">I dag</button></span>`;
     const title = `📅 Kalender ${nav}`;
     const k = dkey(gridStartOf(m));
-    if (!monthCache.has(k)) detail(title, `<div class="mc-wrap">${monthHtml(events)}</div>`);
+    if (!monthCache.has(k)) { mv.list = events; mv.note = 'Henter aftaler…'; detail(title, ''); drawMonth(); }
     const list = await monthEvents(gridStartOf(m));
-    if (!$('#detail').open || dkey(gridStartOf(mv.month)) !== k) return;
-    detail(title, `<div class="mc-wrap">${monthHtml(list)}</div>`);
+    // Lukket, bladret videre eller en aftale åbnet imens: rør ikke popuppen
+    if (!$('#detail').matches('.detail-month[open]') || dkey(gridStartOf(mv.month)) !== k) return;
+    mv.list = list || events;
+    mv.note = list ? '' : 'Måneden kunne ikke hentes helt. Tryk på ‹ eller › for at prøve igen.';
+    detail(title, ''); drawMonth();
   }
   function agendaDetail() {
     const t = new Date(); t.setHours(0, 0, 0, 0);
     mv.month = new Date(t.getFullYear(), t.getMonth(), 1); mv.sel = t;
+    mv.off = new Set(hidden);
     $('#detail').classList.add('detail-month');
     showMonth();
   }
@@ -381,10 +406,16 @@
       mv.sel = n ? (mv.month.getMonth() === t.getMonth() && mv.month.getFullYear() === t.getFullYear() ? t : mv.month) : t;
       showMonth(); return;
     }
+    const cal = e.target.closest('[data-mcal]');
+    if (cal) {
+      const n = cal.dataset.mcal;
+      if (!n) mv.off.clear(); else if (!mv.off.delete(n)) mv.off.add(n);
+      drawMonth(); return;
+    }
     const ev = e.target.closest('[data-mev]');
     if (ev && mv.list[Number(ev.dataset.mev)]) { $('#detail').classList.remove('detail-month'); eventDetail(mv.list[Number(ev.dataset.mev)]); return; }
     const day = e.target.closest('[data-mday]');
-    if (day) { const [y, mo, d] = day.dataset.mday.split('-').map(Number); mv.sel = new Date(y, mo - 1, d); $('#detailBody').innerHTML = `<div class="mc-wrap">${monthHtml(mv.list)}</div>`; }
+    if (day) { const [y, mo, d] = day.dataset.mday.split('-').map(Number); mv.sel = new Date(y, mo - 1, d); drawMonth(); }
   });
 
   function mealsDetail() {
@@ -680,7 +711,7 @@
   }
 
   // Visning: I dag / 3 dage / Uge. Standard vælges under ⚙️, og kortet vender tilbage til den efter 5 min.
-  const calSegs = () => document.querySelectorAll('.card-calendar .seg-btn');
+  const calSegs = () => document.querySelectorAll('.card-calendar .seg-btn[data-view]');
   function setView(v) {
     view = v;
     calSegs().forEach((b) => b.classList.toggle('active', b.dataset.view === v));
