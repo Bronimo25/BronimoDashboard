@@ -2513,6 +2513,10 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .td-item.done .td-t { text-decoration: line-through; color: var(--muted); }
 .td-t { flex: 1; min-width: 0; text-align: left; font-size: .98rem; font-weight: 600; color: var(--text); line-height: 1.25; overflow-wrap: anywhere; padding: 2px 0; }
 .td-sub { font-weight: 500; color: var(--muted); font-size: .8rem; margin-left: 6px; }
+.td-note { display: block; margin-top: 1px; font-size: .84rem; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-note-in { flex: none; width: 100%; min-height: var(--touch); max-height: 40vh; padding: 14px 22px; border-radius: 18px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; font-size: 1.1rem; line-height: 1.35; resize: none; outline: none; }
+.td-note-in:focus { border-color: var(--accent); }
+.td-note-in:read-only { color: var(--muted); }
 .td-due { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); white-space: nowrap; }
 .td-due.today { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
 .td-due.late { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
@@ -3402,7 +3406,7 @@ dialog,
   .cal-col .event-title { font-size: 1.2rem; }
   .meal-day { font-size: .98rem; }
   .meal:not(.today) .meal-dish { font-size: 1.2rem; }
-  .shop-name { font-size: 1.15rem; } .td-item .td-t { font-size: 1.1rem; }
+  .shop-name { font-size: 1.15rem; } .td-item .td-t { font-size: 1.1rem; } .td-note { font-size: .96rem; }
   .wx-text { font-size: 1.15rem; }
   .wx-hl, .wx-meta { font-size: .98rem; }
   .wx-h { font-size: .95rem; } .wx-h .wd-name { font-size: .9rem; } .wx-h .wd-rain { font-size: .82rem; }

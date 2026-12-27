@@ -1,5 +1,6 @@
 // ☑️ Todo på Hjem: åbne opgaver fra todo-appen (todo.bronimo.dk) i de lister, der er slået til,
-// plus månedens opgaver fra årshjulet. Tryk på cirklen = klaret, tryk på teksten = ret, ＋ = ny.
+// plus månedens opgaver fra årshjulet. En note står som én grå linje under opgaven.
+// Tryk på cirklen = klaret, tryk på teksten = læs hele noten og ret, ＋ = ny.
 // Tabeller: todo_lists, todo_sections, todo_items (+ aarshjul_tasks/aarshjul_done). Live via Realtime.
 (() => {
   'use strict';
@@ -50,7 +51,7 @@
         if (!t.active || !(t.months || []).includes(m) || !occursIn(t, y)) continue;
         const dn = aarDone.find((x) => x.task_id === t.id && x.year === y && x.month === m);
         if (back > 0 && (dn || (t.created_at && new Date(t.created_at) >= new Date(y, m, 1)))) continue;
-        out.push({ id: `aar:${t.id}:${y}:${m}`, aar: true, late: back > 0, month: m, title: `${t.emoji || ''} ${t.title}`.trim(), assignee: t.assignee || null, done_at: dn ? dn.created_at : null });
+        out.push({ id: `aar:${t.id}:${y}:${m}`, aar: true, late: back > 0, month: m, title: `${t.emoji || ''} ${t.title}`.trim(), note: t.note, assignee: t.assignee || null, done_at: dn ? dn.created_at : null });
       }
     }
     return out;
@@ -87,9 +88,10 @@
     const done = !!it.done_at;
     const d = !done && !it.aar && it.due ? dueTxt(it.due) : null;
     const sub = it.aar && it.late ? `<span class="td-sub">fra ${MONTHS[it.month - 1]}</span>` : it.repeat ? '<span class="td-sub">🔁</span>' : '';
+    const note = (it.note || '').trim();
     return `<div class="td-item${done ? ' done' : ''}" data-id="${esc(it.id)}">
       <button type="button" class="td-cb" data-act="check" aria-label="Klaret"></button>
-      <button type="button" class="td-t" data-act="edit">${esc(it.title)}${sub}</button>
+      <button type="button" class="td-t" data-act="edit">${esc(it.title)}${sub}${note ? `<span class="td-note">${esc(note)}</span>` : ''}</button>
       ${d ? `<span class="td-due ${d.cls}">${esc(d.text)}</span>` : ''}${avatar(it.assignee)}</div>`;
   }
   function render() {
@@ -147,29 +149,38 @@
 
   /* ---------- Tilføj / ret ---------- */
   const dlg = $('#todoDialog');
-  let edit = null; // { id?, title, assignee, due, list_id, section_id, aar }
+  // Notefeltet laves her, så det også er der, når skærmen har en ældre index.html i cachen
+  const noteEl = document.createElement('textarea');
+  noteEl.id = 'todoNote'; noteEl.className = 'td-note-in'; noteEl.rows = 1; noteEl.setAttribute('aria-label', 'Note');
+  $('#todoText').after(noteEl);
+  const fitNote = () => { noteEl.style.height = 'auto'; noteEl.style.height = `${noteEl.scrollHeight + noteEl.offsetHeight - noteEl.clientHeight}px`; }; // hele noten kan læses
+  noteEl.addEventListener('input', fitNote);
+  let edit = null; // { id?, title, note, assignee, due, list_id, section_id, aar }
   const plainLists = () => lists.filter((l) => l.kind === 'list');
   function openEditor(id) {
     if (id && id.startsWith('aar:')) {
       const t = aarTasks.find((x) => x.id === id.split(':')[1]); if (!t) return;
-      edit = { aar: t.id, title: `${t.emoji || ''} ${t.title}`.trim(), assignee: t.assignee || null };
+      edit = { aar: t.id, title: `${t.emoji || ''} ${t.title}`.trim(), note: t.note, assignee: t.assignee || null };
     } else if (id) {
       const it = items.find((i) => i.id === id); if (!it) return;
-      edit = { id, title: it.title, assignee: it.assignee, due: it.due, list_id: it.list_id, section_id: it.section_id, repeat: it.repeat, repeat_every: it.repeat_every };
+      edit = { id, title: it.title, note: it.note, assignee: it.assignee, due: it.due, list_id: it.list_id, section_id: it.section_id, repeat: it.repeat, repeat_every: it.repeat_every };
     } else {
       const last = localStorage.getItem('bronimo.todo.list');
       const l = plainLists().find((x) => x.id === last) || plainLists().find((x) => x.visible) || plainLists()[0];
       if (!l) { status = 'Opret først en liste i todo-appen.'; render(); return; }
-      edit = { title: '', assignee: null, due: null, list_id: l.id, section_id: null, repeat: null, repeat_every: 1 };
+      edit = { title: '', note: null, assignee: null, due: null, list_id: l.id, section_id: null, repeat: null, repeat_every: 1 };
     }
     $('#todoDlgTitle').textContent = edit.aar ? '📆 Årshjulsopgave' : edit.id ? '✏️ Ret opgave' : '📋 Ny opgave';
     $('#todoText').value = edit.title; $('#todoText').disabled = !!edit.aar;
+    // Årshjulets note kan læses her, men rettes under Årshjul
+    noteEl.value = edit.note || ''; noteEl.readOnly = !!edit.aar; noteEl.hidden = !!edit.aar && !edit.note;
+    noteEl.placeholder = 'Note, fx hvor tingene ligger';
     $('#todoDel').hidden = !edit.id; $('#todoDel').textContent = 'Slet'; delete $('#todoDel').dataset.sure;
     // Luk = gem (fælles regel): en eksisterende opgave gemmes, når dialogen lukkes. En ny kræver "Tilføj" (eller Enter).
     $('#todoSave').hidden = !!(edit.id || edit.aar);
-    edit.orig = edit.aar ? { assignee: edit.assignee } : edit.id ? { title: edit.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id, repeat: edit.repeat, repeat_every: edit.repeat_every } : null;
+    edit.orig = edit.aar ? { assignee: edit.assignee } : edit.id ? { title: edit.title, note: edit.note, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id, repeat: edit.repeat, repeat_every: edit.repeat_every } : null;
     drawEditor(); hint();
-    dlg.showModal();
+    dlg.showModal(); fitNote();
     if (!edit.id && !edit.aar) setTimeout(() => $('#todoText').focus(), 50);
   }
   function chips(key, opts) {
@@ -230,7 +241,7 @@
       r = await sb().from('aarshjul_tasks').update({ assignee: edit.assignee }).eq('id', edit.aar);
     } else {
       if (!title && !edit.id) { dlg.close(); return; } // tomt ark tilføjer ingenting
-      const row = { title: title || orig.title, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id, repeat: edit.repeat, repeat_every: edit.repeat_every || 1 };
+      const row = { title: title || orig.title, note: noteEl.value.trim() || null, assignee: edit.assignee, due: edit.due, list_id: edit.list_id, section_id: edit.section_id, repeat: edit.repeat, repeat_every: edit.repeat_every || 1 };
       if (orig && Object.keys(row).every((k) => (row[k] ?? null) === (orig[k] ?? null))) { dlg.close(); return; }
       if (orig) { const iid = edit.id; undo = async () => { const u = await sb().from('todo_items').update({ ...orig, updated_at: new Date().toISOString() }).eq('id', iid); if (u.error) throw u.error; load(); }; }
       localStorage.setItem('bronimo.todo.list', edit.list_id);

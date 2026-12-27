@@ -62,7 +62,7 @@
   const TYPES = new Set(['text', 'password', 'email', 'search', 'number']);
   document.addEventListener('focusin', (e) => {
     const t = e.target;
-    if (!(t instanceof HTMLInputElement) || !TYPES.has(t.type) || t.dataset.nokb !== undefined || native()) return;
+    if (!(t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && TYPES.has(t.type))) || t.dataset.nokb !== undefined || native()) return;
     const host = t.closest('dialog') || t.closest('.login-card') || document.body;
     if (el.parentElement !== host) host.appendChild(el);
     // Værdien er sat fra kode, så browseren sender selv ingen change, når man går direkte til næste felt
