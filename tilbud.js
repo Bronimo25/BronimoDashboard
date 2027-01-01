@@ -326,12 +326,18 @@
     return new Date(meta.fetched_at).toLocaleString(LOCALE, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   }
 
+  // Kæder, vi henter, men som prej ikke har tilbud for lige nu. De vises stadig, så butikken ikke bare forsvinder.
+  const emptyChains = () => Object.keys((meta && meta.counts) || {}).filter((slug) => CHAINS[slug] && meta.counts[slug].total === 0
+    && !offers.some((o) => storeOf(o) === CHAINS[slug].store));
+  const RETRY_TEXT = 'Vi prøver igen flere gange om dagen.';
+
   function renderTab() {
     const grid = $('#tbGrid'); if (!grid) return;
     // Én knap pr. butik (bilkatogo og bilka er begge "Bilka"), i fast rækkefølge
     const chains = [];
+    const empty = emptyChains();
     Object.keys(CHAINS).forEach((slug) => {
-      if (offers.some((o) => o.chain_slug === slug) && !chains.some(([s2]) => CHAINS[s2].store === CHAINS[slug].store)) chains.push([slug, CHAINS[slug]]);
+      if ((offers.some((o) => o.chain_slug === slug) || empty.includes(slug)) && !chains.some(([s2]) => CHAINS[s2].store === CHAINS[slug].store)) chains.push([slug, CHAINS[slug]]);
     });
     // Tallene på chippene tager højde for de andre filtre: butikstal = med de valgte kategorier og omvendt
     const forChains = bySearch(offers.filter(inCats));
@@ -356,8 +362,13 @@
     $('#tbSort').innerHTML = SORTS.map(([k, l]) => `<button type="button" class="seg-btn${view.sort === k ? ' active' : ''}" data-tb-sort="${k}">${l}</button>`).join('');
     const list = filtered();
     const picked = [view.cats.size ? [...view.cats].map((k) => CATS[k]).join(' + ') : '', [...view.chains].join(' + ')].filter(Boolean).join(' · ');
-    $('#tbCount').textContent = offers.length ? `${list.length} tilbud${picked ? ` · ${picked}` : ''} · hentet ${fetchedLabel()}` : '';
+    $('#tbCount').textContent = offers.length ? `${list.length} tilbud${picked ? ` · ${picked}` : ''} · hentet ${fetchedLabel()}${empty.length ? ` · ingen fra ${empty.map((c) => CHAINS[c].name).join(' og ')} lige nu` : ''}` : '';
     if (!offers.length) { grid.innerHTML = `<div class="cal-empty">${meta && meta.last_error ? `Tilbud kunne ikke hentes: ${esc(meta.last_error)}` : 'Ingen tilbud endnu. De hentes hver morgen kl. 6.'}</div>`; return; }
+    const waiting = empty.filter((c) => view.chains.has(CHAINS[c].store));
+    if (waiting.length && waiting.length === view.chains.size) {
+      grid.innerHTML = `<div class="cal-empty">${esc(waiting.map((c) => CHAINS[c].name).join(' og '))} har ingen tilbud hos Prej lige nu. ${RETRY_TEXT} <button type="button" class="pill-btn" data-tb-reset="1">✕ Nulstil filtre</button></div>`;
+      return;
+    }
     grid.innerHTML = list.length ? list.slice(0, view.limit).map((o) => cardHtml(o)).join('')
       + (list.length > view.limit ? `<button type="button" class="pill-btn tb-moreall" data-tb-more="1">Vis flere (${list.length - view.limit})</button>` : '')
       : `<div class="cal-empty">${view.q.trim() ? `Ingen tilbud matcher "${esc(view.q)}"` : 'Ingen tilbud'}${view.cats.size || view.chains.size ? ' med de valgte filtre. <button type="button" class="pill-btn" data-tb-reset="1">✕ Nulstil filtre</button>' : '.'}</div>`;

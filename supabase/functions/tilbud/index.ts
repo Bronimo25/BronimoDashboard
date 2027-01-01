@@ -5,6 +5,7 @@
 // Nøglen ligger som edge-function-secret "prej_api_key" og sendes aldrig til browseren.
 //
 //   POST { action:'refresh', force? }  -> henter, hvis dagens data mangler (cron eller allowed user)
+//   POST { action:'retry' }            -> henter kun de kæder, der var tomme i dag (pg_cron, job "tilbud-retry")
 //   POST { action:'reparse' }          -> bygger tilbud_offers igen ud fra dagens rå svar (0 kald)
 //   POST { action:'status' }           -> status og dagens forbrug af kald
 //   POST { action:'probe', path, params } -> ét enkelt kald til /offers eller /products (kun cron-nøgle), svar i tilbud_raw
@@ -15,6 +16,7 @@ const DAILY_MAX = 24; // af 25, så prej aldrig svarer 429
 const ALLOWED_ORIGINS = ['https://home.bronimo.dk', 'https://dosmor.bronimo.dk', 'http://localhost:8000', 'http://localhost:8765'];
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 
+const danishDay = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Copenhagen' });
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 function cors(req: Request) {
@@ -74,22 +76,35 @@ async function replaceChain(slug: string, offers: any[], asOf: string | null) {
   return rows.length;
 }
 
+// Svarer prej med nul tilbud, kan det være et hul hos dem (fx Netto 19.-27. dec 2026). Så beholdes de
+// tilbud, der stadig gælder ifølge deres egen slutdato, og resten ryddes. Returnerer antallet, der blev beholdt.
+async function keepValid(slug: string) {
+  const { error } = await admin.from('tilbud_offers').delete().eq('chain_slug', slug).or(`offer_ends.is.null,offer_ends.lt.${danishDay()}`);
+  if (error) throw new Error('Kunne ikke rydde gamle tilbud');
+  const { count } = await admin.from('tilbud_offers').select('id', { count: 'exact', head: true }).eq('chain_slug', slug);
+  return count ?? 0;
+}
+
 async function getMeta() {
   const { data, error } = await admin.from('tilbud_meta').select('*').eq('id', 1).single();
   if (error) throw new Error('Kunne ikke læse tilbudsopsætningen');
   return data as { chains: string[]; categories: Record<string, string[]>; max_pages: number; fetched_at: string | null; as_of: string | null; counts: any; last_error: string | null };
 }
 
-async function refresh(force: boolean) {
+// Med retry hentes kun de kæder, prej ikke havde tilbud for ved dagens hentning. Det koster ét kald pr. tom kæde.
+async function refresh(force: boolean, retry = false) {
   const meta = await getMeta();
-  if (!force && meta.fetched_at && meta.fetched_at.slice(0, 10) === utcDay() && !meta.last_error) return { skipped: 'Allerede hentet i dag' };
+  const fetchedToday = !!meta.fetched_at && meta.fetched_at.slice(0, 10) === utcDay();
+  const chains = retry ? meta.chains.filter((c) => meta.counts?.[c]?.total === 0 && !meta.counts[c].error) : meta.chains;
+  if (retry && (!fetchedToday || !chains.length)) return { skipped: 'Ingen tomme kæder at prøve igen' };
+  if (!retry && !force && fetchedToday && !meta.last_error) return { skipped: 'Allerede hentet i dag' };
   const key = Deno.env.get('prej_api_key') || Deno.env.get('PREJ_API_KEY');
   if (!key) return { error: 'Ingen API-nøgle (secret prej_api_key mangler)' };
   const counts: Record<string, any> = { ...(meta.counts || {}) };
   let asOf: string | null = null;
   let lastError: string | null = null;
   // Kæderne hentes i den valgte rækkefølge. En kæde med kategorier (fx bilkatogo) hentes kun i de kategorier.
-  for (const slug of meta.chains) {
+  for (const slug of chains) {
     const offers: any[] = [];
     const cats: (string | null)[] = Array.isArray(meta.categories?.[slug]) && meta.categories[slug].length ? meta.categories[slug] : [null];
     let total = 0;
@@ -112,7 +127,7 @@ async function refresh(force: boolean) {
         total += catTotal ?? got;
         if (catTotal !== null && got < catTotal) partial = true;
       }
-      counts[slug] = { total, got: await replaceChain(slug, offers, asOf), ...(partial ? { partial: true } : {}) };
+      counts[slug] = { total, got: offers.length ? await replaceChain(slug, offers, asOf) : await keepValid(slug), ...(partial ? { partial: true } : {}) };
     } catch (e) {
       lastError = `${slug}: ${(e as Error).message}`;
       // Gem det, vi nåede, hvis der kom noget; ellers behold gårsdagens tilbud for kæden
@@ -120,6 +135,12 @@ async function refresh(force: boolean) {
       counts[slug] = { ...(counts[slug] || { total, got: 0 }), error: (e as Error).message };
       if (/kvote|nøglen/.test((e as Error).message)) break;
     }
+  }
+  if (retry) {
+    // fetched_at flyttes kun, når der kom noget nyt, så skærmene ikke henter alt igen uden grund
+    const found = chains.some((c) => counts[c]?.total > 0);
+    await admin.from('tilbud_meta').update({ counts, ...(found ? { fetched_at: new Date().toISOString(), as_of: asOf } : {}) }).eq('id', 1);
+    return { retried: chains, found, counts, last_error: lastError, calls_used: await callsUsed() };
   }
   // Kæder, der ikke længere er valgt, ryddes
   if (meta.chains.length) await admin.from('tilbud_offers').delete().not('chain_slug', 'in', `(${meta.chains.map((c) => `"${c}"`).join(',')})`);
@@ -143,7 +164,7 @@ async function reparse() {
   }
   const counts: Record<string, unknown> = { ...(meta.counts || {}) };
   for (const [slug, e] of Object.entries(by)) {
-    const got = await replaceChain(slug, e.offers, e.asOf);
+    const got = e.offers.length ? await replaceChain(slug, e.offers, e.asOf) : await keepValid(slug);
     counts[slug] = { total: e.total, got, ...(e.total !== null && e.offers.length < e.total ? { partial: true } : {}) };
   }
   await admin.from('tilbud_meta').update({ counts }).eq('id', 1);
@@ -171,6 +192,7 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     if (body.action === 'refresh') return reply(await refresh(body.force === true));
+    if (body.action === 'retry') return reply(await refresh(false, true));
     if (body.action === 'reparse') return reply(await reparse());
     if (body.action === 'probe' && isCron && ['/offers', '/products'].includes(body.path)) {
       const key = Deno.env.get('prej_api_key') || Deno.env.get('PREJ_API_KEY');
