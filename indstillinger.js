@@ -49,7 +49,7 @@
   });
   $('#hjMode').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b && S()) S().setTheme(b.dataset.v); });
   $('#hjPynt').addEventListener('change', (e) => { Holiday.set({ pynt: e.target.checked }); decorate(); });
-  $('#hjLiv').addEventListener('change', (e) => { Holiday.set({ liv: e.target.checked }); decorate(); });
+  $('#hjLiv').addEventListener('change', (e) => { Holiday.set({ liv: e.target.checked }); decorate(); clearTimeout(quietT); deco.classList.remove('rolig'); }); // vis det med det samme
   document.addEventListener('dash:settings', render);
 
   /* ---------- Pynten: kæde i toppen, hat på ugedagen, figurer i bunden og drys ----------
@@ -75,6 +75,15 @@
     root.style.setProperty('--hat', `url("data:image/svg+xml,${encodeURIComponent(H.svg(H.H[t.hat]).replace('<svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${hh}"`))}")`);
     root.style.setProperty('--hat-w', `${(w / hh).toFixed(3)}`);
   }
+  // Drysset holder pause, mens nogen bruger siden. Når noget bevæger sig bag kortene, skal Safari tegne hvert kort for sig,
+  // og så blev hvert faneskift 3-4 gange langsommere.
+  const QUIET_MS = 8000;
+  let quietT = null;
+  function quiet() {
+    if (!deco.classList.contains('rolig')) deco.classList.add('rolig');
+    clearTimeout(quietT); quietT = setTimeout(() => deco.classList.remove('rolig'), QUIET_MS);
+  }
+  ['pointerdown', 'wheel', 'keydown', 'dash:tab'].forEach((n) => document.addEventListener(n, quiet, { capture: true, passive: true }));
   window.addEventListener('bronimo:hoejtid', () => { decorate(); render(); });
   window.addEventListener('bronimo:theme', render);
   let timer; window.addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(decorate, 200); });

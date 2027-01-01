@@ -44,8 +44,9 @@
   --btn2-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-fill) 48%, var(--line)), 0 1px 2px rgba(40,50,110,.06);
   /* Dybde, tre trin: fliser inde i et kort, selve kortene, og det der ligger ovenpå (popups, ark, beskeder).
      Brug altid disse i stedet for egne skygger. En ring eller stribe lægges til med komma: inset …, var(--shadow-tile) */
-  --shadow-tile: 0 1px 2px rgba(40,50,110,.12), 0 1px 4px rgba(40,50,110,.09);
-  --shadow-soft: inset 0 1px 0 rgba(255,255,255,.7), 0 1px 3px rgba(40,50,110,.09), 0 8px 20px rgba(40,50,110,.12), 0 22px 46px rgba(40,50,110,.10);
+  /* Højst to lag og 24 px sløring: Safari tegner alle skygger om ved hvert faneskift, og de var det tungeste på siden */
+  --shadow-tile: 0 1px 3px rgba(40,50,110,.17);
+  --shadow-soft: 0 1px 3px rgba(40,50,110,.1), 0 10px 24px rgba(40,50,110,.14);
   --shadow-pop: 0 4px 12px rgba(30,40,90,.14), 0 24px 70px rgba(30,40,90,.32);
   /* --scale styrer størrelsen på det hele (sættes under ⚙️ → Størrelse) */
   --scale: 1;
@@ -69,8 +70,8 @@
   --btn-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 2px rgba(0,0,0,.4), 0 2px 5px rgba(0,0,0,.25);
   --btn2: color-mix(in srgb, var(--accent-fill) 13%, var(--card));
   --btn2-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-fill) 24%, var(--card)), 0 1px 2px rgba(0,0,0,.25);
-  --shadow-tile: inset 0 1px 0 rgba(255,255,255,.05), 0 1px 2px rgba(0,0,0,.28), 0 3px 8px rgba(0,0,0,.2);
-  --shadow-soft: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35), 0 8px 20px rgba(0,0,0,.28), 0 22px 46px rgba(0,0,0,.24);
+  --shadow-tile: inset 0 1px 0 rgba(255,255,255,.05), 0 2px 5px rgba(0,0,0,.34);
+  --shadow-soft: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35), 0 10px 24px rgba(0,0,0,.34);
   --shadow-pop: inset 0 1px 0 rgba(255,255,255,.09), 0 4px 12px rgba(0,0,0,.4), 0 24px 70px rgba(0,0,0,.6);
 }
 
@@ -3560,6 +3561,7 @@ body { isolation: isolate; }
 .hj-deco .blink { animation: hj-b 2.4s ease-in-out infinite alternate; } .hj-deco g:nth-child(3n) .blink { animation-delay: -1.2s; } .hj-deco g:nth-child(3n+1) .blink { animation-delay: -2s; }
 @keyframes hj-b { from { opacity: .5; } }
 .hj-deco.calm .blink { animation: none; }
+.hj-deco.rolig .hj-fald { display: none; } .hj-deco.rolig .blink { animation: none; } /* siden er i brug, se indstillinger.js */
 /* Natte- og hvileskærmen dækker det hele, så bevægelsen holder pause */
 body:has(:is(#night, #rest):not([hidden])) .hj-deco * { animation-play-state: paused; }
 /* Hatten på ugedagen */

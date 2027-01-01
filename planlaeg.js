@@ -507,7 +507,10 @@
   }
 
   // Det der ikke er plads til, skjules bag "+N mere" (trykket åbner dagen)
+  let fitted = ''; // pladsen, der sidst blev målt til: samme plads og samme indhold skal ikke måles om ved hvert faneskift
+  const fitAgain = () => { if (fitted !== `${card.clientWidth}x${card.clientHeight}`) fitRows(); };
   function fitRows() {
+    fitted = `${card.clientWidth}x${card.clientHeight}`;
     card.querySelectorAll('.pl-rows').forEach((el) => {
       const old = el.querySelector('.pl-more'); if (old) old.remove();
       const rows = [...el.children]; rows.forEach((r) => { r.hidden = false; });
@@ -516,7 +519,7 @@
       for (let n = rows.length - 1; n >= 0 && el.scrollHeight > el.clientHeight + 1; n--) { rows[n].hidden = true; more.textContent = `+${rows.length - n} mere`; }
     });
   }
-  document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') requestAnimationFrame(fitRows); });
+  document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') fitAgain(); });
   window.addEventListener('resize', () => { clearTimeout(fitRows.t); fitRows.t = setTimeout(fitRows, 150); });
 
   function renderMain() {
@@ -648,8 +651,9 @@
       + [...people.map((p) => p.name), KIDS.name].map((n) => `<span>${esc(n)}</span><div class="yl" style="--c:${esc(colorOf(n))}">${months.slice(1).map((m) => `<u style="left:${pct(m)}%"></u>`).join('')}<em style="left:${pct(t)}%"></em>${lane(n)}</div>`).join('') + '</div>';
     sizeYear();
   }
-  function sizeYear() { const l = $('#freeYear').querySelector('.yl'); if (l) $('#freeYear').style.setProperty('--yw', `${l.clientWidth}px`); }
-  document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') requestAnimationFrame(sizeYear); });
+  let yearW = -1;
+  function sizeYear() { const l = $('#freeYear').querySelector('.yl'); if (l && l.clientWidth !== yearW) { yearW = l.clientWidth; $('#freeYear').style.setProperty('--yw', `${yearW}px`); } }
+  document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') sizeYear(); });
   window.addEventListener('resize', sizeYear);
   const freeListDlg = $('#freeList');
   function openFreeList() { $('#freeListBody').innerHTML = $('#freeBody').innerHTML; freeListDlg.showModal(); }

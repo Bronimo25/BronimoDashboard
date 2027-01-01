@@ -155,6 +155,9 @@
 
   /* ---------- Placering ---------- */
   const css = document.createElement('style'); css.id = 'layCss'; document.head.appendChild(css);
+  // Kun når noget er ændret: et nyt stylesheet får browseren til at regne hele siden om
+  const setCss = (text) => { if (css.textContent !== text) css.textContent = text; };
+  const memo = new Map(); // fane -> { sig, css, rects }: placeringen fra sidste besøg, så et faneskift ikke skal måle forfra
   const shownEl = (e) => { const s = getComputedStyle(e); if (s.display === 'none' || e.hidden) return false; const r = e.getBoundingClientRect(); return r.width > 3 && r.height > 3; };
   // De kort, der er på siden lige nu (uden dem, man selv har skjult)
   function present(tab = tabNow()) {
@@ -196,21 +199,36 @@
       if (!p.sc.head) { out += `\n${R}{display:flex!important;flex-direction:column!important}`; if (wraps) out += `\n${wraps}{display:contents!important}`; }
       out += order.map((k, i) => `\n${R} ${k}{order:${i + 1}!important}`).join('');
     }
-    css.textContent = out + extra;
+    setCss(out + extra);
   }
   const isTiled = (tab = tabNow()) => !small() && !!S.trees[tab];
-  function apply({ anim = false } = {}) {
+  function apply({ anim = false, keepMemo = false } = {}) {
+    if (!keepMemo) memo.clear(); // noget er flyttet, eller skærmen har fået ny størrelse
     if (kindNow !== kind()) { kindNow = kind(); S = readLocal(); drawMenu(); fetchRow(); }
     const tab = tabNow();
     document.body.classList.toggle('lay-lock', !!S.lock);
-    css.textContent = (S.hid[tab] || []).map((h) => `${scopeOf(tab).root} ${h.key}{display:none!important}`).join('\n');
+    setCss((S.hid[tab] || []).map((h) => `${scopeOf(tab).root} ${h.key}{display:none!important}`).join('\n'));
     const p = present(tab); if (!p) { handles(); return; }
     if (anim) { document.body.classList.add('lay-anim'); setTimeout(() => document.body.classList.remove('lay-anim'), 360); }
     rules(p, small() ? null : current(p), small() && S.lists[tab] ? listNow(p) : null);
     sig = sigOf(p);
+    memo.set(tab, { sig, css: css.textContent, rects });
     watch(p.root);
     window.dispatchEvent(new Event('layout-applied')); // Smarthome måler kortene igen (fitHome i app.js)
     setTimeout(handles, anim ? 340 : 0);
+  }
+  // Faneskift: er kortene og pladsen som ved sidste besøg, bruges placeringen igen
+  function openTab() {
+    const tab = tabNow(); const m = kindNow === kind() && memo.get(tab);
+    if (m) {
+      setCss(m.css); const p = present(tab);
+      if (p && sigOf(p) === m.sig) {
+        rects = m.rects; sig = m.sig; watch(p.root);
+        window.dispatchEvent(new Event('layout-applied')); setTimeout(handles, 0);
+        return;
+      }
+    }
+    apply({ keepMemo: true });
   }
   // Efter en ændring tegner graferne sig i deres nye størrelse
   const settle = () => setTimeout(() => window.dispatchEvent(new Event('resize')), 340);
@@ -518,7 +536,7 @@
   /* ---------- Start ---------- */
   let rz = null;
   window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!H && !sizing) apply(); }, 120); });
-  document.addEventListener('dash:tab', () => { closePop(); apply(); });
+  document.addEventListener('dash:tab', () => { closePop(); openTab(); });
   window.Layout = {
     tree, toast, pop, apply, handles, tiled: isTiled, menu, drawMenu,
     busy: () => !!(H && H.up) || !!sizing || Date.now() < noClick,
