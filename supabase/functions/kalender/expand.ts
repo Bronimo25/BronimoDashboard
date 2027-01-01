@@ -4,6 +4,7 @@ export type CalEvent = {
   title: string; start: string; end: string; allDay: boolean;
   location?: string; calendar: string; color: string;
   uid?: string; recurring?: boolean;
+  rid?: string; // hvilken gang i en serie (bruges, når kun den ene skal rettes eller slettes)
 };
 
 export function expandIcs(ICAL: any, ics: string, from: Date, to: Date, calendar: string, color: string): CalEvent[] {
@@ -24,7 +25,7 @@ export function expandIcs(ICAL: any, ics: string, from: Date, to: Date, calendar
   }
 
   const out: CalEvent[] = [];
-  const push = (ev: any, s: any, e: any) => {
+  const push = (ev: any, s: any, e: any, rid?: string) => {
     const start: Date = s.toJSDate();
     const end: Date = e ? e.toJSDate() : start;
     if (end <= from && !(s.isDate && end.getTime() === start.getTime() && start >= from)) return;
@@ -38,6 +39,7 @@ export function expandIcs(ICAL: any, ics: string, from: Date, to: Date, calendar
       calendar, color,
       uid: ev.uid || undefined,
       recurring: ev.isRecurring ? (ev.isRecurring() || ev.isRecurrenceException()) : undefined,
+      rid,
     });
   };
 
@@ -49,7 +51,7 @@ export function expandIcs(ICAL: any, ics: string, from: Date, to: Date, calendar
     while ((next = it.next()) && guard++ < 50000) {
       const d = ev.getOccurrenceDetails(next);
       if (d.startDate.toJSDate() >= to) break;
-      push(d.item, d.startDate, d.endDate);
+      push(d.item, d.startDate, d.endDate, next.toString());
     }
   }
   return out.sort((a, b) => a.start.localeCompare(b.start));

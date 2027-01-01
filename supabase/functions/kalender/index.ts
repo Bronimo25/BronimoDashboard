@@ -11,8 +11,12 @@
 //   POST { action:'clear' }      -> sletter oplysningerne
 //   POST { action:'create', calendar, event:{ title, start, end?, allDay?, location? } } -> { uid }
 //        (start/end: "2026-12-12T16:00" i dansk tid, eller "2026-12-12" for heldag)
-//   POST { action:'update', calendar, uid, event:{ …kun det der ændres } } -> { uid }
-//   POST { action:'delete', calendar, uid } -> { ok }   (kun enkeltstående aftaler, ikke serier)
+//   POST { action:'update', calendar, uid, event:{ …kun det der ændres }, to?, scope?, rid? } -> { uid, rid? }
+//        (to: flyt til den kalender. location:null fjerner stedet)
+//   POST { action:'delete', calendar, uid, scope?, rid? } -> { ok }
+//        Gentagne aftaler kræver scope: 'one' (kun gangen rid), 'following' (kun slet) eller 'all'.
+//        Ved scope 'all' er start/end klokkeslæt ("16:30"), for datoen følger gentagelsen.
+//   GET  …&fresh=1               -> spring den fælles cache over (lige efter en rettelse)
 //   POST { action:'feed_add', url, name? }          -> abonnér på et ICS/webcal-link (fx Outlook), testes først
 //   POST { action:'feed_update', id, on?, name? }   -> slå til/fra eller omdøb
 //   POST { action:'feed_remove', id }               -> fjern abonnementet
@@ -21,7 +25,7 @@ import ICAL from 'npm:ical.js@2.1.0';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { expandIcs } from './expand.ts';
 import { CalDav, type DavCalendar } from './caldav.ts';
-import { createEvent, deleteEvent, updateEvent, validate } from './write.ts';
+import { createEvent, deleteEvent, updateEvent, validate, type Scope } from './write.ts';
 import { gatherEvents, MAX_DAYS, overlaps, rangeShot, resetCache, snapshot, windowRange, type Snapshot } from './cache.ts';
 import { calName, fetchIcs, loadFeeds, nextColor, normalizeUrl, publicFeed, saveFeeds, trimIcs, type Feed } from './feeds.ts';
 
@@ -153,13 +157,19 @@ Deno.serve(async (req) => {
         const cal = cals.find((c) => c.name.trim().toLowerCase() === want);
         if (!cal) return reply({ error: `Fandt ingen kalender ved navn "${body.calendar}". Kalendere: ${cals.map((c) => c.name).join(', ')}` }, 400);
         const uid = typeof body.uid === 'string' ? body.uid.slice(0, 300) : '';
+        const scope = ['one', 'following', 'all'].includes(body.scope) ? body.scope : undefined;
+        const opts: Scope = { scope, rid: typeof body.rid === 'string' ? body.rid.slice(0, 40) : undefined };
+        if (body.to) {
+          opts.to = cals.find((c) => c.name.trim().toLowerCase() === String(body.to).trim().toLowerCase());
+          if (!opts.to) return reply({ error: `Fandt ingen kalender ved navn "${body.to}"` }, 400);
+        }
         let out: unknown;
         if (body.action === 'create') {
           const err = validate(body.event); if (err) return reply({ error: err }, 400);
           out = await createEvent(dav, cal, body.event);
         } else if (!uid) return reply({ error: 'Mangler uid' }, 400);
-        else if (body.action === 'update') out = await updateEvent(ICAL, dav, cal, uid, body.event || {});
-        else { await deleteEvent(ICAL, dav, cal, uid); out = { ok: true }; }
+        else if (body.action === 'update') out = await updateEvent(ICAL, dav, cal, uid, body.event || {}, opts);
+        else { await deleteEvent(ICAL, dav, cal, uid, opts); out = { ok: true }; }
         resetCache();
         return reply(out);
       }
@@ -177,6 +187,7 @@ Deno.serve(async (req) => {
     }
     if (!creds && !active.length) return reply({ configured: false, events: [], errors: [] });
 
+    if (url.searchParams.get('fresh') === '1') resetCache(); // en anden kopi af funktionen kan have skrevet
     // ?from=YYYY-MM-DD&days=N (op til MAX_DAYS dage fra en vilkårlig dag); ellers fra i går.
     const fromParam = url.searchParams.get('from') || '';
     const hasFrom = /^\d{4}-\d{2}-\d{2}$/.test(fromParam);
