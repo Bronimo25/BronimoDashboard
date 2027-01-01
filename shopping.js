@@ -53,15 +53,15 @@
     let html = '';
     Object.keys(groups).sort((a, b) => catPos(a) - catPos(b)).forEach((g) => {
       const c = catOf(g);
-      html += `<li class="shop-group">${esc(c ? c.emoji : '📦')} ${esc(g)}</li>`;
-      groups[g].sort((a, b) => (b.urgent - a.urgent) || a.name.localeCompare(b.name, LOCALE))
-        .forEach((it) => { html += itemHtml(it); });
+      html += secHtml(`${esc(c ? c.emoji : '📦')} ${esc(g)}`, groups[g].sort((a, b) => (b.urgent - a.urgent) || a.name.localeCompare(b.name, LOCALE)));
     });
-    if (done.length) html += '<li class="shop-group">✓ Købt i dag</li>' + done.map(itemHtml).join('');
+    if (done.length) html += secHtml('✓ Købt i dag', done);
     list.innerHTML = html;
     if (window.Tilbud && window.Tilbud.refreshCart) window.Tilbud.refreshCart();
   }
 
+  // Hver sektion er ét gråt kort, som i Todo (.ls-sec i styles.css)
+  const secHtml = (title, its) => `<li class="ls-sec"><div class="shop-group">${title}</div><ul>${its.map(itemHtml).join('')}</ul></li>`;
   const itemHtml = (it) => `<li class="shop-item${it.checked ? ' done' : ''}${it.urgent ? ' urgent' : ''}" data-id="${esc(it.id)}">
       <span class="check">${it.checked ? '✓' : ''}</span>
       <span class="shop-name">${it.urgent && !it.checked ? '❗ ' : ''}${qtyHtml(it.qty)}${esc(it.name)}</span>

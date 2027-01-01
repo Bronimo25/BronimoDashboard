@@ -47,6 +47,11 @@ test('todo: noten står under opgaven', async () => {
   const html = await todoCard({ todo_lists: [LIST], todo_items: [item({ note: 'Skriv på sedlen ved klassen' })] });
   assert.match(html, /Skolesedler.*<span class="td-note">Skriv på sedlen ved klassen<\/span><\/button>/);
 });
+test('todo: hver sektion er ét kort med sine opgaver', async () => {
+  const html = await todoCard({ todo_lists: [LIST, { ...LIST, id: 'l2', name: 'Far' }], todo_items: [item(), item({ id: 'i2' }), item({ id: 'i3', list_id: 'l2' })] });
+  const secs = html.split('<div class="ls-sec">').slice(1).map((s) => s.split('class="td-item').length - 1);
+  assert.deepEqual(secs, [2, 1]);
+});
 test('todo: ingen notelinje uden note', async () => {
   const html = await todoCard({ todo_lists: [LIST], todo_items: [item(), item({ id: 'i2', note: ' \n ' })] });
   assert.match(html, /Skolesedler/); assert.doesNotMatch(html, /td-note/);

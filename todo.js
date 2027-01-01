@@ -94,6 +94,8 @@
       <button type="button" class="td-t" data-act="edit">${esc(it.title)}${sub}${note ? `<span class="td-note">${esc(note)}</span>` : ''}</button>
       ${d ? `<span class="td-due ${d.cls}">${esc(d.text)}</span>` : ''}${avatar(it.assignee)}</div>`;
   }
+  // Hver sektion er ét gråt kort, som i Indkøb (.ls-sec i styles.css)
+  const secHtml = (title, its, cls = '') => `<div class="ls-sec"><div class="td-sec${cls}">${title}</div>${its.map(row).join('')}</div>`;
   function render() {
     const el = $('#todo');
     if (!ready) { el.innerHTML = `<div class="cal-empty">${esc(status)}</div>`; return; }
@@ -107,14 +109,14 @@
     const now = open.filter((i) => i.due === t);
     const used = new Set([...late, ...now].map((i) => i.id));
     let html = '';
-    if (late.length) html += `<div class="td-sec late">Forsinket</div>${late.map(row).join('')}`;
-    if (now.length) html += `<div class="td-sec">I dag</div>${now.sort(sortIt).map(row).join('')}`;
+    if (late.length) html += secHtml('Forsinket', late, ' late');
+    if (now.length) html += secHtml('I dag', now.sort(sortIt));
     for (const l of shown) {
       const rest = l.kind === 'aarshjul'
         ? aar.filter((i) => !i.late && (!i.done_at || justDone.has(i.id)))
         : open.filter((i) => i.list_id === l.id && !used.has(i.id)).sort((a, b) => secPos(a) - secPos(b) || sortIt(a, b));
       if (!rest.length) continue;
-      html += `<div class="td-sec">${esc(l.emoji)} ${esc(l.name)}${l.kind === 'aarshjul' ? ` · ${MONTHS[new Date().getMonth()]}` : ''}</div>${rest.map(row).join('')}`;
+      html += secHtml(`${esc(l.emoji)} ${esc(l.name)}${l.kind === 'aarshjul' ? ` · ${MONTHS[new Date().getMonth()]}` : ''}`, rest);
     }
     el.innerHTML = html || '<div class="cal-empty">Intet på listerne 🎉<br>Tryk ＋ for at tilføje.</div>';
     document.dispatchEvent(new CustomEvent('imorgen:render')); // opgaver med frist i morgen (imorgen.js)
