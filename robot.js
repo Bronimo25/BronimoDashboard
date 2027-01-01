@@ -360,7 +360,7 @@
       if (a === 'pause') demo.paused = true;
       if (a === 'resume') demo.paused = false;
       if (a === 'stop' || a === 'dock') { demo.cleaning = false; demo.paused = false; demo.dock = a === 'dock'; }
-      flash(note ? 'Eksempel: intet blev sendt' : 'Eksempel: forbind Homey under ⚙️', 'info', 4000);
+      flash(note ? 'Eksempel: intet blev sendt' : 'Eksempel: forbind Homey under ⚙️ Indstillinger', 'info', 4000);
       return;
     }
     busy = a; render();

@@ -344,7 +344,7 @@
     render();
   }
   on('priceResSeg', 'click', (e) => { const b = e.target.closest('.seg-btn'); if (b) { cfg.res = b.dataset.res; saveSettings(); } });
-  on('settingsBtn', 'click', fillSettings);
+  document.addEventListener('dash:settings', fillSettings);
 
   // ---- Homey Energi-rapporter: forbrug og kr. pr. enhed for dag/uge/måned/år ----
   const PERIODS = [['day', 'Dag'], ['week', 'Uge'], ['month', 'Måned'], ['year', 'År']];
@@ -690,7 +690,7 @@
       <div class="pd-grid-head"><span>Time for time · kr/kWh${hours[0] && hours[0].q.length > 1 ? ' · gns. af timens 4 kvarterer, søjlerne viser kvartererne' : ''}</span>
         <span class="pd-legend"><i class="lg best"></i> billigste 3 timer <i class="lg now"></i> nu</span></div>
       <div class="pd-grid">${tiles}</div>
-      <div class="dt-sub">Pris fra Homey Energi: ${esc(costText())} kr/kWh · ${esc(costs.area)} · kvarter/time vælges under ⚙️</div>`;
+      <div class="dt-sub">Pris fra Homey Energi: ${esc(costText())} kr/kWh · ${esc(costs.area)} · kvarter/time vælges under ⚙️ Indstillinger</div>`;
     window.Dash.detail('⚡ Strømpris', body);
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-pday]'); if (b) pricesDetail(Number(b.dataset.pday)); });

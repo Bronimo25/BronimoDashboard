@@ -1,4 +1,4 @@
-// Skærmtastatur til tekstfelter på touchskærmen (dansk). Vises nederst i den dialog,
+// Skærmtastatur til tekstfelter på touchskærmen (dansk). Vises nederst i den dialog (eller på siden Indstillinger),
 // hvor et tekstfelt får fokus, og skriver i feltet, som om man tastede.
 (() => {
   'use strict';
@@ -63,7 +63,7 @@
   document.addEventListener('focusin', (e) => {
     const t = e.target;
     if (!(t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && TYPES.has(t.type))) || t.dataset.nokb !== undefined || native()) return;
-    const host = t.closest('dialog') || t.closest('.login-card') || document.body;
+    const host = t.closest('dialog') || t.closest('.login-card') || t.closest('.set-page') || document.body;
     if (el.parentElement !== host) host.appendChild(el);
     // Værdien er sat fra kode, så browseren sender selv ingen change, når man går direkte til næste felt
     const prev = target;

@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="styles.css">
   <script>try{var s=localStorage.getItem("bronimo.scale");if(s)document.documentElement.style.setProperty("--scale",s/100)}catch(e){}</script>
   <script src="bronimo-settings.js" data-default-theme="light"></script>
+  <script src="hoejtider.js"></script>
   <script src="theme.js"></script>
 </head>
 <body class="locked">
@@ -51,6 +52,7 @@
       <button class="tab" data-tab="music">🎵 Musik</button>
       <button class="tab" data-tab="automation">🔁 Automation</button>
       <button class="tab" data-tab="protect">📹 Protect</button>
+      <button class="tab" data-tab="indstillinger">⚙️ Indstillinger</button>
     </nav>
     <div class="clock" id="clock"><div id="time" class="time">--:--</div></div>
     <div class="home-quick" id="homeQuick">
@@ -63,7 +65,6 @@
       <div class="weather" id="weather"></div>
       <button class="icon-btn asst-btn" id="asstBtn" aria-label="Tal med assistenten" hidden>🎙️</button>
       <button class="icon-btn lay-btn" id="layBtn" aria-label="Tilpas siden" title="Tilpas siden">•••</button>
-      <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
       <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
     </div>
   </header>
@@ -213,7 +214,7 @@
         <button type="button" class="pill-btn" data-ib="done">Færdig</button>
       </div>
       <div class="card-body sh-sections" id="home"></div>
-      <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
+      <div class="placeholder-note" id="homeNote">Eksempeldata · forbind Homey Pro under ⚙️ Indstillinger</div>
       <!-- Siderne Insight og Pool (insight.js). Strømpris og Forbrug (#energy, energy.js) står øverst på Insight. -->
       <div class="sh-pane" id="insightPane" hidden>
         <div class="ins-top"><div class="energy" id="energy"></div><div class="ins-side" id="insightSide"></div></div>
@@ -297,6 +298,265 @@
       <div class="card-body" id="gPr"></div>
       <div class="g-cv g-prfoot" id="gPrFoot"></div>
     </section>
+
+    <!-- Siden Indstillinger (indstillinger.js). Hver indstilling er et kort; data-side er fanen, det hører til. -->
+    <div class="set-page settings" id="settings" data-side="tema">
+      <div class="set-head"><h1>Indstillinger</h1><div class="set-tabs" id="setTabs" role="tablist"><button type="button" role="tab" class="seg-btn" data-side="tema">Tema</button><button type="button" role="tab" class="seg-btn" data-side="skaerm">Skærm</button><button type="button" role="tab" class="seg-btn" data-side="hvile">Hvile og nat</button><button type="button" role="tab" class="seg-btn" data-side="assistent">Assistent</button><button type="button" role="tab" class="seg-btn" data-side="kalender">Kalender og mad</button><button type="button" role="tab" class="seg-btn" data-side="hjem">Hjem og strøm</button><button type="button" role="tab" class="seg-btn" data-side="forbindelser">Forbindelser</button></div></div>
+      <div class="set-scroll">
+        <div class="set-grid">
+          <div class="set-themes" data-side="tema" id="hjThemes" role="group" aria-label="Højtidstema"></div>
+          <section class="set-card set-line" data-side="tema">
+            <h2>🌓 Lyst eller mørkt</h2>
+      <p class="hint" id="hjModeHint">Hvert tema findes i begge.</p>
+      <div class="seg" id="hjMode"><button type="button" class="seg-btn" data-v="light">Lyst</button><button type="button" class="seg-btn" data-v="dark">Mørkt</button><button type="button" class="seg-btn" data-v="auto">Auto</button></div>
+          </section>
+          <section class="set-card set-line" data-side="tema">
+            <h2>🎉 Figurer og pynt</h2>
+      <p class="hint">Slå fra, hvis I kun vil have farverne.</p>
+      <label class="sw-tog"><input type="checkbox" role="switch" id="hjPynt" aria-label="Figurer og pynt"><i></i></label>
+          </section>
+          <section class="set-card set-line" data-side="tema">
+            <h2>❄️ Bevægelse</h2>
+      <p class="hint">Sne, konfetti og blinkende lys.</p>
+      <label class="sw-tog"><input type="checkbox" role="switch" id="hjLiv" aria-label="Bevægelse"><i></i></label>
+          </section>
+          <section class="set-card" data-side="skaerm">
+            <h2>👤 Grundindstillinger</h2>
+      <p class="hint" id="accountInfo"></p>
+      <div id="baseSettings" class="base-settings"></div>
+          </section>
+          <section class="set-card" data-side="skaerm">
+            <h2>🔎 Størrelse</h2>
+      <div class="scale-row">
+        <span class="hint">Mindre</span>
+        <input type="range" id="scaleRange" min="70" max="140" step="5" value="100">
+        <span class="hint">Større</span>
+        <b id="scaleVal">100%</b>
+      </div>
+          </section>
+          <section class="set-card" data-side="skaerm">
+            <h2>🎨 <span id="themeTitle">Farver</span></h2>
+      <p class="hint" id="themeHoliday" hidden></p>
+      <p class="hint">Vælg et færdigt forslag eller dine egne farver. Teksten skifter selv mellem mørk og lys, så den altid kan læses. Gemmes på denne skærm.</p>
+      <div class="theme-presets" id="themePresets"></div>
+      <div class="theme-row"><span class="hint">Baggrund</span><div class="swatches" id="themeBg"></div></div>
+      <div class="theme-row"><span class="hint">Kort</span><div class="swatches" id="themeCard"></div></div>
+      <div class="settings-actions">
+        <p class="hint" id="themeWarn"></p>
+        <button type="button" class="pill-btn" id="themeReset" style="margin-left:auto">Nulstil farver</button>
+      </div>
+          </section>
+          <section class="set-card" data-side="hvile">
+            <h2>🌙 Natteskærm</h2>
+      <p class="hint">Om natten dæmpes skærmen til et ur efter 2 minutter uden berøring. Tryk for at vække den.</p>
+      <div class="settings-actions">
+        <span class="hint">Fra kl.</span>
+        <button type="button" class="pill-btn" id="nightFromMinus">−</button><b id="nightFromVal">23</b><button type="button" class="pill-btn" id="nightFromPlus">+</button>
+        <span class="hint">til kl.</span>
+        <button type="button" class="pill-btn" id="nightToMinus">−</button><b id="nightToVal">06</b><button type="button" class="pill-btn" id="nightToPlus">+</button>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="nightOn" checked><span>Slået til</span></label>
+      </div>
+          </section>
+          <section class="set-card" data-side="hvile">
+            <h2>🖼️ Hvileskærm om dagen</h2>
+      <p class="hint">Viser ur, vejr, næste aftale og aftensmad i stort, når ingen har rørt skærmen et stykke tid. Tryk for at komme tilbage.</p>
+      <div class="settings-actions">
+        <span class="hint">Efter</span>
+        <button type="button" class="pill-btn" id="restMinus" aria-label="Kortere tid">−</button><b id="restVal">10 min</b><button type="button" class="pill-btn" id="restPlus" aria-label="Længere tid">+</button>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="restOn" checked><span>Slået til</span></label>
+      </div>
+          </section>
+          <section class="set-card set-wide" data-side="assistent">
+            <h2>🎙️ Stemmeassistent</h2>
+      <p class="hint">Tal med en AI-assistent, der kan styre Homey, læse kalender og madplan, skrive på indkøbslisten, se strømpris og bil og huske ting. Tryk på 🎙️ i toppen for at tale. ElevenLabs hører og taler dansk, Claude tænker. Lyd sendes kun, mens en samtale er i gang. Slås til pr. skærm. Danske stemmer tilføjes i ElevenLabs under Voices → Voice Library (søg "Danish").</p>
+      <div class="settings-actions">
+        <span class="hint" id="asstKeyStatus" style="flex:1"></span>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="asstOn"><span>Slået til</span></label>
+      </div>
+      <div id="asstMore" hidden>
+        <div class="settings-actions">
+          <label style="flex:1">Navn<input id="asstName" type="text" maxlength="30" placeholder="Bronimo" spellcheck="false"></label>
+          <label style="flex:1">Hjerne
+            <select id="asstBrain">
+              <option value="opus">Claude Opus 5.6 (klogest)</option>
+              <option value="sonnet">Claude Sonnet 5.6 (hurtigere og billigere)</option>
+              <option value="haiku">Claude Haiku 5.5 (hurtigst og billigst)</option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <label style="flex:1">Stemme (ElevenLabs)
+            <select id="asstVoice"><option value="">Første stemme i kontoen</option></select>
+          </label>
+          <button type="button" class="pill-btn" id="asstTry" style="align-self:flex-end">▶ Prøv stemmen</button>
+        </div>
+        <div class="settings-actions">
+          <span class="hint" style="flex:1">Lyt efter vækkeordet "Hey Jarvis" (kun køkkenskærmen, kræver mikrofon og tjenesten pi/wakeword)</span>
+          <label class="pick" style="margin-left:auto"><input type="checkbox" id="asstWake"><span>Vækkeord</span></label>
+        </div>
+        <p class="hint" id="asstWakeStatus"></p>
+        <p class="hint" id="asstUsage"></p>
+        <h4>Det husker assistenten</h4>
+        <div id="asstMemory"></div>
+      </div>
+          </section>
+          <section class="set-card" data-side="kalender">
+            <h2>📅 Kalender</h2>
+      <div class="settings-actions">
+        <span class="hint">Standardvisning</span>
+        <div class="seg" id="calDefaultSeg"><button type="button" class="seg-btn" data-view="today">I dag</button><button type="button" class="seg-btn" data-view="three">3 dage</button><button type="button" class="seg-btn" data-view="week">Uge</button></div>
+      </div>
+      <div class="settings-actions">
+        <span class="hint">Skjul aftaler, der er slut (heldagsaftaler vises altid)</span>
+        <label class="pick" style="margin-left:auto"><input type="checkbox" id="calHidePast" checked><span>Slået til</span></label>
+      </div>
+          </section>
+          <section class="set-card" data-side="kalender">
+            <h2>🍽️ Aftensmad</h2>
+      <div class="settings-actions">
+        <span class="hint">Vi spiser kl.</span>
+        <button type="button" class="pill-btn" id="dinnerMinus" aria-label="Tidligere">−</button><b id="dinnerVal">18.00</b><button type="button" class="pill-btn" id="dinnerPlus" aria-label="Senere">+</button>
+      </div>
+          </section>
+          <section class="set-card" data-side="kalender">
+            <h2>🛒 Indkøbslister</h2>
+      <p class="hint">Tryk for at vælge, hvilke lister fra indkøbsappen der vises i Indkøb på dashboardet. Nye lister vises automatisk.</p>
+      <div class="chips" id="shopListPick"></div>
+          </section>
+          <section class="set-card" data-side="kalender" id="calPickerWrap" hidden>
+            <h2>👨‍👩‍👧‍👦 Viste kalendere</h2>
+      <p class="hint">Vælg hvilke kalendere der vises på skærmen.</p>
+        <div class="device-picker" id="calPicker"></div>
+          </section>
+          <section class="set-card" data-side="hjem">
+            <h2>⛅ Vejr</h2>
+      <div class="settings-actions">
+        <input id="weatherCity" type="text" placeholder="By, fx Odense" autocomplete="off">
+        <button type="button" class="pill-btn" id="weatherFind">Søg</button>
+        <button type="button" class="pill-btn" id="weatherGeo">Brug skærmens placering</button>
+      </div>
+      <div class="chips" id="weatherHits"></div>
+      <p class="hint" id="weatherMsg"></p>
+          </section>
+          <section class="set-card" data-side="hjem">
+            <h2>⚡ Strømpris</h2>
+      <p class="hint" id="priceFormula"></p>
+      <div class="settings-actions">
+        <span class="hint">Vis priser pr.</span>
+        <div class="seg" id="priceResSeg"><button type="button" class="seg-btn" data-res="quarter">Kvarter</button><button type="button" class="seg-btn" data-res="hour">Time</button></div>
+      </div>
+          </section>
+          <section class="set-card" data-side="hjem" id="insideTempWrap" hidden>
+            <h2>🌡️ Temperatur inde</h2>
+      <p class="hint">Vælg sensoren, som "Temperatur inde" vises fra. Standard er bevægelsessensoren.</p>
+        <div class="chips" id="insideTempPick"></div>
+          </section>
+          <section class="set-card" data-side="hjem" id="devicePickerWrap" hidden>
+            <h2>💡 Enheder på dashboardet</h2>
+      <details class="set-more"><summary class="pill-btn">Vælg enheder</summary>
+      <p class="hint">Fjern fluebenet ved enheder, der ikke skal vises under Smarthome.</p>
+        <div class="device-picker" id="devicePicker"></div>
+      </details>
+          </section>
+          <section class="set-card" data-side="forbindelser">
+            <h2>🏠 Homey Pro</h2>
+      <div class="settings-status" id="homeyMsg"></div>
+      <details class="set-more"><summary class="pill-btn">Opsætning</summary>
+      <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey (og Homeys egen cloud, hvis du er hjemmefra).</p>
+      <label>IP-adresse på Homey
+        <input id="homeyAddress" type="text" inputmode="decimal" placeholder="fx 192.168.1.50" spellcheck="false">
+      </label>
+      <label>Homey-ID (til brug hjemmefra)
+        <input id="homeyCloudId" type="text" placeholder="Findes under tools.developer.homey.app → System" spellcheck="false" autocapitalize="off">
+      </label>
+      <p class="hint">Med Homey-ID virker Smarthome også uden for hjemmenettet, via Homeys cloud. Hjemme bruges altid den hurtige lokale forbindelse. ID'et (Cloud ID) står på <a href="https://tools.developer.homey.app/tools/system" target="_blank" rel="noopener">tools.developer.homey.app → System</a>, og findes ofte automatisk, når du forbinder hjemme.</p>
+      <label>API-nøgle
+        <input id="homeyToken" type="password" placeholder="Indsæt nøglen fra my.homey.app" spellcheck="false">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="homeyConnect">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="homeyForget">Glem Homey</button>
+      </div>
+      </details>
+          </section>
+          <section class="set-card" data-side="forbindelser">
+            <h2>📅 Apple-kalender</h2>
+      <div class="settings-status" id="calMsg"></div>
+      <details class="set-more"><summary class="pill-btn">Opsætning</summary>
+      <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
+      <label>Apple-ID
+        <input id="calUser" type="text" inputmode="email" placeholder="navn@icloud.com" spellcheck="false" autocomplete="off">
+      </label>
+      <label>App-specifik adgangskode
+        <input id="calPass" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" spellcheck="false" autocomplete="new-password">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="calSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="calClear">Fjern</button>
+      </div>
+      </details>
+          </section>
+          <section class="set-card" data-side="forbindelser">
+            <h2>💼 Arbejdskalendere (Outlook)</h2>
+      <div class="feed-list" id="feedList"></div>
+      <div class="settings-status" id="feedMsg"></div>
+      <details class="set-more"><summary class="pill-btn">Tilføj kalender</summary>
+      <p class="hint">Abonnér på en kalender med et link, fx jeres Outlook-arbejdskalendere. I Outlook på nettet: ⚙️ Indstillinger → Kalender → Delte kalendere → Publicer en kalender → vælg kalender og "Kan se alle detaljer" → Publicer → kopiér <b>ICS</b>-linket. Linket gemmes krypteret i Supabase og vises ikke igen. Aftalerne kan kun ses her, ikke rettes, og opdateres ca. hvert 10. minut (Outlook selv kan være op til et par timer om at opdatere linket).</p>
+      <div class="settings-actions">
+        <label style="flex:1">Navn<input id="feedName" type="text" maxlength="40" placeholder="Fx Rune arbejde" spellcheck="false" autocomplete="off"></label>
+        <label style="flex:2">Link (ICS eller webcal)<input id="feedUrl" type="text" inputmode="url" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" spellcheck="false" autocomplete="off"></label>
+        <button type="button" class="add-btn wide" id="feedAdd" style="align-self:flex-end;flex:none">Tilføj</button>
+      </div>
+      </details>
+          </section>
+          <section class="set-card" data-side="forbindelser">
+            <h2>🎒 Aula</h2>
+      <p class="hint">Skole-kortet hentes af Raspberry Pi'en med jeres MitID-login. Når login er udløbet, kan du logge ind igen herfra: der vises en QR-kode, som du scanner og godkender i MitID-appen.</p>
+      <div class="settings-actions">
+        <span class="hint" id="aulaSetStatus" style="flex:1">Henter status…</span>
+        <button type="button" class="add-btn wide" id="aulaLogin" style="flex:none;white-space:nowrap">Log ind på Aula med MitID</button>
+      </div>
+          </section>
+          <section class="set-card" data-side="forbindelser">
+            <h2>🏊 Fluidra Pool (varmepumpe)</h2>
+      <div class="settings-status" id="fluidraMsg"></div>
+      <details class="set-more"><summary class="pill-btn">Opsætning</summary>
+      <p class="hint">Samme login som i Fluidra Pool-appen. Det gemmes krypteret i Supabase og kan ikke læses igen herfra. Fluidra har intet officielt API, så det kan holde op med at virke, hvis de ændrer appen.</p>
+      <label>Email
+        <input id="fluidraUser" type="text" inputmode="email" placeholder="navn@eksempel.dk" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </label>
+      <label>Adgangskode
+        <input id="fluidraPass" type="password" spellcheck="false" autocomplete="new-password">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="fluidraSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="fluidraClear">Fjern</button>
+      </div>
+      </details>
+          </section>
+          <section class="set-card" data-side="forbindelser">
+            <h2>🌱 Navimow (robotklipper)</h2>
+      <div class="settings-status" id="navimowMsg"></div>
+      <details class="set-more"><summary class="pill-btn">Opsætning</summary>
+      <p class="hint">Brug helst en ekstra Navimow-konto, som klipperen er delt med. Bruger du din egen, kan appen på telefonen blive logget ud. Adgangskoden bruges kun til at logge ind og gemmes ikke. Navimow har intet officielt API med havekort, så det kan holde op med at virke, hvis de ændrer appen.</p>
+      <label>Email
+        <input id="navimowUser" type="text" inputmode="email" placeholder="navn@eksempel.dk" spellcheck="false" autocomplete="off" autocapitalize="off">
+      </label>
+      <label>Adgangskode
+        <input id="navimowPass" type="password" spellcheck="false" autocomplete="new-password">
+      </label>
+      <label>Serienummer (kun hvis klipperen ikke bliver fundet)
+        <input id="navimowSerial" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters">
+      </label>
+      <div class="settings-actions">
+        <button type="button" class="add-btn wide" id="navimowSave">Forbind og gem</button>
+        <button type="button" class="pill-btn" id="navimowClear">Fjern</button>
+      </div>
+      </details>
+          </section>
+        </div>
+      </div>
+    </div>
   </main>
 
   <div class="cam-full" id="camFull" hidden>
@@ -564,200 +824,6 @@
     </div>
   </dialog>
 
-  <dialog id="settings" class="settings">
-    <form method="dialog" class="settings-inner" id="settingsForm" autocomplete="off">
-      <div class="card-head">
-        <h2>⚙️ Indstillinger</h2>
-        <button class="pill-btn" value="close" formnovalidate>Luk</button>
-      </div>
-      <h3>Grundindstillinger</h3>
-      <p class="hint" id="accountInfo"></p>
-      <div id="baseSettings" class="base-settings"></div>
-      <h3>Størrelse</h3>
-      <div class="scale-row">
-        <span class="hint">Mindre</span>
-        <input type="range" id="scaleRange" min="70" max="140" step="5" value="100">
-        <span class="hint">Større</span>
-        <b id="scaleVal">100%</b>
-      </div>
-      <h3 id="themeTitle">Farver</h3>
-      <p class="hint">Vælg et færdigt forslag eller dine egne farver. Teksten skifter selv mellem mørk og lys, så den altid kan læses. Gemmes på denne skærm.</p>
-      <div class="theme-presets" id="themePresets"></div>
-      <div class="theme-row"><span class="hint">Baggrund</span><div class="swatches" id="themeBg"></div></div>
-      <div class="theme-row"><span class="hint">Kort</span><div class="swatches" id="themeCard"></div></div>
-      <div class="settings-actions">
-        <p class="hint" id="themeWarn"></p>
-        <button type="button" class="pill-btn" id="themeReset" style="margin-left:auto">Nulstil farver</button>
-      </div>
-      <h3>Vejr</h3>
-      <div class="settings-actions">
-        <input id="weatherCity" type="text" placeholder="By, fx Odense" autocomplete="off">
-        <button type="button" class="pill-btn" id="weatherFind">Søg</button>
-        <button type="button" class="pill-btn" id="weatherGeo">Brug skærmens placering</button>
-      </div>
-      <div class="chips" id="weatherHits"></div>
-      <p class="hint" id="weatherMsg"></p>
-      <h3>Natteskærm</h3>
-      <p class="hint">Om natten dæmpes skærmen til et ur efter 2 minutter uden berøring. Tryk for at vække den.</p>
-      <div class="settings-actions">
-        <span class="hint">Fra kl.</span>
-        <button type="button" class="pill-btn" id="nightFromMinus">−</button><b id="nightFromVal">23</b><button type="button" class="pill-btn" id="nightFromPlus">+</button>
-        <span class="hint">til kl.</span>
-        <button type="button" class="pill-btn" id="nightToMinus">−</button><b id="nightToVal">06</b><button type="button" class="pill-btn" id="nightToPlus">+</button>
-        <label class="pick" style="margin-left:auto"><input type="checkbox" id="nightOn" checked><span>Slået til</span></label>
-      </div>
-      <h3>Hvileskærm om dagen</h3>
-      <p class="hint">Viser ur, vejr, næste aftale og aftensmad i stort, når ingen har rørt skærmen et stykke tid. Tryk for at komme tilbage.</p>
-      <div class="settings-actions">
-        <span class="hint">Efter</span>
-        <button type="button" class="pill-btn" id="restMinus" aria-label="Kortere tid">−</button><b id="restVal">10 min</b><button type="button" class="pill-btn" id="restPlus" aria-label="Længere tid">+</button>
-        <label class="pick" style="margin-left:auto"><input type="checkbox" id="restOn" checked><span>Slået til</span></label>
-      </div>
-      <h3>Aftensmad</h3>
-      <div class="settings-actions">
-        <span class="hint">Vi spiser kl.</span>
-        <button type="button" class="pill-btn" id="dinnerMinus" aria-label="Tidligere">−</button><b id="dinnerVal">18.00</b><button type="button" class="pill-btn" id="dinnerPlus" aria-label="Senere">+</button>
-      </div>
-      <h3>Strømpris</h3>
-      <p class="hint" id="priceFormula"></p>
-      <div class="settings-actions">
-        <span class="hint">Vis priser pr.</span>
-        <div class="seg" id="priceResSeg"><button type="button" class="seg-btn" data-res="quarter">Kvarter</button><button type="button" class="seg-btn" data-res="hour">Time</button></div>
-      </div>
-      <h3>Kalender</h3>
-      <div class="settings-actions">
-        <span class="hint">Standardvisning</span>
-        <div class="seg" id="calDefaultSeg"><button type="button" class="seg-btn" data-view="today">I dag</button><button type="button" class="seg-btn" data-view="three">3 dage</button><button type="button" class="seg-btn" data-view="week">Uge</button></div>
-      </div>
-      <div class="settings-actions">
-        <span class="hint">Skjul aftaler, der er slut (heldagsaftaler vises altid)</span>
-        <label class="pick" style="margin-left:auto"><input type="checkbox" id="calHidePast" checked><span>Slået til</span></label>
-      </div>
-      <h3>Indkøbslister</h3>
-      <p class="hint">Tryk for at vælge, hvilke lister fra indkøbsappen der vises i Indkøb på dashboardet. Nye lister vises automatisk.</p>
-      <div class="chips" id="shopListPick"></div>
-      <h3>🎙️ Stemmeassistent</h3>
-      <p class="hint">Tal med en AI-assistent, der kan styre Homey, læse kalender og madplan, skrive på indkøbslisten, se strømpris og bil og huske ting. Tryk på 🎙️ i toppen for at tale. ElevenLabs hører og taler dansk, Claude tænker. Lyd sendes kun, mens en samtale er i gang. Slås til pr. skærm. Danske stemmer tilføjes i ElevenLabs under Voices → Voice Library (søg "Danish").</p>
-      <div class="settings-actions">
-        <span class="hint" id="asstKeyStatus" style="flex:1"></span>
-        <label class="pick" style="margin-left:auto"><input type="checkbox" id="asstOn"><span>Slået til</span></label>
-      </div>
-      <div id="asstMore" hidden>
-        <div class="settings-actions">
-          <label style="flex:1">Navn<input id="asstName" type="text" maxlength="30" placeholder="Bronimo" spellcheck="false"></label>
-          <label style="flex:1">Hjerne
-            <select id="asstBrain">
-              <option value="opus">Claude Opus 5.6 (klogest)</option>
-              <option value="sonnet">Claude Sonnet 5.6 (hurtigere og billigere)</option>
-              <option value="haiku">Claude Haiku 5.5 (hurtigst og billigst)</option>
-            </select>
-          </label>
-        </div>
-        <div class="settings-actions">
-          <label style="flex:1">Stemme (ElevenLabs)
-            <select id="asstVoice"><option value="">Første stemme i kontoen</option></select>
-          </label>
-          <button type="button" class="pill-btn" id="asstTry" style="align-self:flex-end">▶ Prøv stemmen</button>
-        </div>
-        <div class="settings-actions">
-          <span class="hint" style="flex:1">Lyt efter vækkeordet "Hey Jarvis" (kun køkkenskærmen, kræver mikrofon og tjenesten pi/wakeword)</span>
-          <label class="pick" style="margin-left:auto"><input type="checkbox" id="asstWake"><span>Vækkeord</span></label>
-        </div>
-        <p class="hint" id="asstWakeStatus"></p>
-        <p class="hint" id="asstUsage"></p>
-        <h3>Det husker assistenten</h3>
-        <div id="asstMemory"></div>
-      </div>
-      <h3>Apple-kalender</h3>
-      <p class="hint">Brug en app-specifik adgangskode fra appleid.apple.com. Den gemmes krypteret i Supabase og kan ikke læses igen herfra.</p>
-      <label>Apple-ID
-        <input id="calUser" type="text" inputmode="email" placeholder="navn@icloud.com" spellcheck="false" autocomplete="off">
-      </label>
-      <label>App-specifik adgangskode
-        <input id="calPass" type="password" placeholder="xxxx-xxxx-xxxx-xxxx" spellcheck="false" autocomplete="new-password">
-      </label>
-      <div class="settings-actions">
-        <button type="button" class="add-btn wide" id="calSave">Forbind og gem</button>
-        <button type="button" class="pill-btn" id="calClear">Fjern</button>
-      </div>
-      <div class="settings-status" id="calMsg"></div>
-      <div id="calPickerWrap" hidden>
-        <p class="hint">Vælg hvilke kalendere der vises på skærmen.</p>
-        <div class="device-picker" id="calPicker"></div>
-      </div>
-      <h3>Arbejdskalendere (Outlook)</h3>
-      <p class="hint">Abonnér på en kalender med et link, fx jeres Outlook-arbejdskalendere. I Outlook på nettet: ⚙️ Indstillinger → Kalender → Delte kalendere → Publicer en kalender → vælg kalender og "Kan se alle detaljer" → Publicer → kopiér <b>ICS</b>-linket. Linket gemmes krypteret i Supabase og vises ikke igen. Aftalerne kan kun ses her, ikke rettes, og opdateres ca. hvert 10. minut (Outlook selv kan være op til et par timer om at opdatere linket).</p>
-      <div class="settings-actions">
-        <label style="flex:1">Navn<input id="feedName" type="text" maxlength="40" placeholder="Fx Rune arbejde" spellcheck="false" autocomplete="off"></label>
-        <label style="flex:2">Link (ICS eller webcal)<input id="feedUrl" type="text" inputmode="url" placeholder="https://outlook.office365.com/owa/calendar/…/calendar.ics" spellcheck="false" autocomplete="off"></label>
-        <button type="button" class="add-btn wide" id="feedAdd" style="align-self:flex-end;flex:none">Tilføj</button>
-      </div>
-      <div class="settings-status" id="feedMsg"></div>
-      <div class="feed-list" id="feedList"></div>
-      <h3>Aula</h3>
-      <p class="hint">Skole-kortet hentes af Raspberry Pi'en med jeres MitID-login. Når login er udløbet, kan du logge ind igen herfra: der vises en QR-kode, som du scanner og godkender i MitID-appen.</p>
-      <div class="settings-actions">
-        <span class="hint" id="aulaSetStatus" style="flex:1">Henter status…</span>
-        <button type="button" class="add-btn wide" id="aulaLogin" style="flex:none;white-space:nowrap">Log ind på Aula med MitID</button>
-      </div>
-      <h3>Fluidra Pool (varmepumpe)</h3>
-      <p class="hint">Samme login som i Fluidra Pool-appen. Det gemmes krypteret i Supabase og kan ikke læses igen herfra. Fluidra har intet officielt API, så det kan holde op med at virke, hvis de ændrer appen.</p>
-      <label>Email
-        <input id="fluidraUser" type="text" inputmode="email" placeholder="navn@eksempel.dk" spellcheck="false" autocomplete="off" autocapitalize="off">
-      </label>
-      <label>Adgangskode
-        <input id="fluidraPass" type="password" spellcheck="false" autocomplete="new-password">
-      </label>
-      <div class="settings-actions">
-        <button type="button" class="add-btn wide" id="fluidraSave">Forbind og gem</button>
-        <button type="button" class="pill-btn" id="fluidraClear">Fjern</button>
-      </div>
-      <div class="settings-status" id="fluidraMsg"></div>
-      <h3>Navimow (robotklipper)</h3>
-      <p class="hint">Brug helst en ekstra Navimow-konto, som klipperen er delt med. Bruger du din egen, kan appen på telefonen blive logget ud. Adgangskoden bruges kun til at logge ind og gemmes ikke. Navimow har intet officielt API med havekort, så det kan holde op med at virke, hvis de ændrer appen.</p>
-      <label>Email
-        <input id="navimowUser" type="text" inputmode="email" placeholder="navn@eksempel.dk" spellcheck="false" autocomplete="off" autocapitalize="off">
-      </label>
-      <label>Adgangskode
-        <input id="navimowPass" type="password" spellcheck="false" autocomplete="new-password">
-      </label>
-      <label>Serienummer (kun hvis klipperen ikke bliver fundet)
-        <input id="navimowSerial" type="text" spellcheck="false" autocomplete="off" autocapitalize="characters">
-      </label>
-      <div class="settings-actions">
-        <button type="button" class="add-btn wide" id="navimowSave">Forbind og gem</button>
-        <button type="button" class="pill-btn" id="navimowClear">Fjern</button>
-      </div>
-      <div class="settings-status" id="navimowMsg"></div>
-      <h3>Homey Pro</h3>
-      <p class="hint">Oplysningerne gemmes krypteret i Supabase, så alle skærme husker dem efter login. De sendes kun til jeres Homey (og Homeys egen cloud, hvis du er hjemmefra).</p>
-      <label>IP-adresse på Homey
-        <input id="homeyAddress" type="text" inputmode="decimal" placeholder="fx 192.168.1.50" spellcheck="false">
-      </label>
-      <label>Homey-ID (til brug hjemmefra)
-        <input id="homeyCloudId" type="text" placeholder="Findes under tools.developer.homey.app → System" spellcheck="false" autocapitalize="off">
-      </label>
-      <p class="hint">Med Homey-ID virker Smarthome også uden for hjemmenettet, via Homeys cloud. Hjemme bruges altid den hurtige lokale forbindelse. ID'et (Cloud ID) står på <a href="https://tools.developer.homey.app/tools/system" target="_blank" rel="noopener">tools.developer.homey.app → System</a>, og findes ofte automatisk, når du forbinder hjemme.</p>
-      <label>API-nøgle
-        <input id="homeyToken" type="password" placeholder="Indsæt nøglen fra my.homey.app" spellcheck="false">
-      </label>
-      <div class="settings-actions">
-        <button type="button" class="add-btn wide" id="homeyConnect">Forbind og gem</button>
-        <button type="button" class="pill-btn" id="homeyForget">Glem Homey</button>
-      </div>
-      <div class="settings-status" id="homeyMsg"></div>
-      <div id="insideTempWrap" hidden>
-        <h3>Temperatur inde</h3>
-        <p class="hint">Vælg sensoren, som "Temperatur inde" vises fra. Standard er bevægelsessensoren.</p>
-        <div class="chips" id="insideTempPick"></div>
-      </div>
-      <div id="devicePickerWrap" hidden>
-        <h3>Vis på dashboardet</h3>
-        <p class="hint">Fjern fluebenet ved enheder, der ikke skal vises under Smarthome.</p>
-        <div class="device-picker" id="devicePicker"></div>
-      </div>
-    </form>
-  </dialog>
 
   <script src="emoji.js"></script>
   <script src="emoji-picker.js"></script>
@@ -798,6 +864,7 @@
   <script src="kb.js"></script>
   <script src="assistant.js"></script>
   <script src="beskeder.js"></script>
+  <script src="indstillinger.js"></script>
   <script src="mobile.js"></script>
 </body>
 </html>

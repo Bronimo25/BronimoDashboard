@@ -3469,6 +3469,124 @@ main.grid .card, .device, #tabs .tab, .m-tab, .m-more-btn { -webkit-touch-callou
 /* Et højt kort med støvsuger eller klipper: indholdet bliver øverst i stedet for at strække sig */
 .robot-slot > .rb { align-content: start; }
 
+/* ---------- Siden Indstillinger (index.html #settings, indstillinger.js, 1. jan 2027) ---------- */
+.grid:not([data-tab="indstillinger"]) > .set-page { display: none; }
+.grid[data-tab="indstillinger"] > :not(.set-page) { display: none !important; }
+.grid[data-tab="indstillinger"] { display: flex; flex-direction: column; }
+.set-page { flex: 1; min-height: 0; width: auto; max-height: none; display: flex; flex-direction: column; gap: var(--gap); background: none; box-shadow: none; border-radius: 0; color: var(--text); }
+.set-head { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem 1.6rem; padding: 0 8px; }
+.set-head h1 { margin: 0; font-size: 2rem; letter-spacing: -.01em; color: var(--on-bg, var(--text)); }
+.set-tabs { display: flex; flex-wrap: wrap; gap: .3rem; padding: .4rem; border-radius: 1.7rem; background: var(--card); box-shadow: var(--shadow-soft); }
+.set-tabs .seg-btn { min-height: var(--touch); padding: 0 1.4rem; font-size: 1.1rem; }
+/* Plads til skyggerne, så de ikke skæres af i rullefladen */
+.set-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: -6px -20px 0; padding: 6px 20px 40px; }
+.set-scroll::-webkit-scrollbar { display: none; }
+.set-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--gap); align-items: start; }
+.set-grid > * { grid-column: span 2; }
+.set-grid > :not(.on), .set-card[hidden] { display: none !important; }
+.set-grid > .set-themes { grid-column: 1 / -1; }
+.set-grid > .set-wide { grid-column: span 4; }
+.set-card { display: flex; flex-direction: column; gap: 14px; padding: 1.4rem 1.6rem; border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow-soft); }
+.set-card h2 { margin: 0; font-size: 1.35rem; font-weight: 650; }
+.set-card h4 { margin: 12px 0 0; font-size: 1.15rem; }
+.set-card .settings-actions { flex-wrap: wrap; }
+.set-card .settings-actions > .pill-btn { min-width: var(--touch); min-height: var(--touch); }
+.set-card input[type=text], .set-card input[type=password] { width: 100%; min-width: 0; }
+.set-card .settings-actions > input[type=text] { flex: 1 1 12rem; }
+.set-card .settings-actions > label { min-width: 12rem; }
+.set-card .chips { flex-wrap: wrap; overflow: visible; }
+.set-card .settings-status:empty { display: none; }
+.set-card :is(#homeyMsg, #fluidraMsg, #navimowMsg):empty { display: block; color: var(--muted); }
+.set-card :is(#homeyMsg, #fluidraMsg, #navimowMsg):empty::before { content: "Ikke sat op, eller ingen kontakt lige nu"; }
+.set-card #asstMore { display: flex; flex-direction: column; gap: 14px; } .set-card #asstMore[hidden] { display: none; }
+.set-more { margin-top: auto; }
+.set-more[open] { display: flex; flex-direction: column; gap: 14px; }
+.set-more > summary { display: inline-flex; align-items: center; width: max-content; min-height: var(--touch); list-style: none; cursor: pointer; }
+.set-more > summary::-webkit-details-marker { display: none; }
+.set-more > summary::after { content: "▾"; margin-left: .6em; } .set-more[open] > summary::after { content: "▴"; }
+.set-more[open] > * + * { margin-top: 14px; }
+.set-page > .osk { margin: 0 8px; }
+.set-line { align-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 1.2rem; padding: 1.1rem 1.6rem; }
+.set-line > :last-child { grid-column: 2; grid-row: 1 / 3; }
+.set-line h2 { font-size: 1.2rem; }
+.set-line .seg-btn { min-height: var(--touch); }
+/* Til/fra-kontakt */
+.settings .sw-tog { position: relative; display: block; width: 62px; height: 36px; cursor: pointer; }
+.sw-tog input { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.sw-tog i { position: absolute; inset: 0; border-radius: 99px; background: color-mix(in srgb, var(--muted) 62%, var(--card)); transition: background .2s; }
+.sw-tog i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.28); transition: transform .2s var(--ease); }
+.sw-tog input:checked + i { background: #4fa676; } .sw-tog input:checked + i::after { transform: translateX(26px); }
+.sw-tog input:focus-visible + i { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* Temakortene viser temaets egne farver */
+.set-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
+.hj-card { position: relative; display: flex; flex-direction: column; min-height: 14rem; padding: 1.3rem 1.5rem; overflow: hidden; text-align: left; border-radius: var(--radius); box-shadow: var(--shadow-soft);
+  background: radial-gradient(90% 120% at 0 0, var(--h1), transparent), radial-gradient(90% 120% at 100% 100%, var(--h2), transparent), var(--hb); transition: scale .18s var(--ease); }
+.hj-card:active { scale: .97; }
+.hj-card b { font-size: 1.45rem; }
+.hj-card > span { margin-top: .25rem; font-size: 1.1rem; line-height: 1.35; color: color-mix(in srgb, var(--text) 78%, var(--hb)); }
+.hj-card > .hj-figs { display: flex; align-items: flex-end; gap: 1.1rem; height: 5.6rem; margin-top: auto; font-size: 4rem; line-height: 1; }
+.hj-figs svg { flex: 0 1 auto; max-width: 24%; height: 100%; }
+.hj-card.on { box-shadow: inset 0 0 0 4px var(--hf), var(--shadow-soft); }
+.hj-check { display: none; position: absolute; right: 1.1rem; top: 1.1rem; width: 2.3rem; height: 2.3rem; border-radius: 50%; background: var(--hf); color: var(--ho); } .hj-card.on .hj-check { display: block; }
+.hj-check svg { display: block; width: 100%; }
+
+/* ---------- Højtidspynt (indstillinger.js). Ligger bag kortene og kan ikke trykkes på ---------- */
+:root { --snor: #7d869b; --sne: #fff; --flag: #4c4378; }
+:root.theme-dark { --snor: #8d95a8; --flag: #9a8bd0; }
+:root:not([data-holiday="standard"])[data-holiday] body { background: radial-gradient(60vw 55vh at 12% 0, var(--g1), transparent), radial-gradient(55vw 55vh at 100% 0, var(--g2), transparent), var(--bg); background-attachment: fixed; }
+body { isolation: isolate; }
+.hj-deco { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.hj-deco[hidden], body.locked .hj-deco { display: none; }
+.hj-kaede { position: absolute; left: 0; top: env(safe-area-inset-top); height: 44px; } .hj-kaede svg { display: block; }
+.hj-scene { position: absolute; inset: auto 0 0; height: 60vh; --h: 1.6rem; --fs: .54; }
+.hj-scene .jord { position: absolute; inset: auto 0 0; width: 100%; height: calc(var(--h) + 1.6rem); }
+.hj-scene .fig { position: absolute; bottom: var(--h); overflow: visible; }
+.hj-scene .midt { display: none; }
+.hj-fald i { position: absolute; top: -40px; width: calc(1.5rem * var(--s)); opacity: .75; animation: hj-f var(--t) linear var(--d) infinite; }
+.hj-fald svg { display: block; width: 100%; animation: hj-s calc(var(--t) / 3) ease-in-out infinite alternate; }
+@keyframes hj-f { to { transform: translate3d(calc(var(--v) * 5vw), calc(100vh + 80px), 0); } }
+@keyframes hj-s { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+.hj-deco .blink { animation: hj-b 2.4s ease-in-out infinite alternate; } .hj-deco g:nth-child(3n) .blink { animation-delay: -1.2s; } .hj-deco g:nth-child(3n+1) .blink { animation-delay: -2s; }
+@keyframes hj-b { from { opacity: .5; } }
+.hj-deco.calm .blink { animation: none; }
+/* Natte- og hvileskærmen dækker det hele, så bevægelsen holder pause */
+body:has(:is(#night, #rest):not([hidden])) .hj-deco * { animation-play-state: paused; }
+/* Hatten på ugedagen */
+.hj-on .dayhead .weekday { position: relative; width: max-content; }
+.hj-on .dayhead .weekday::after { content: ""; position: absolute; left: calc(100% - .28em); bottom: calc(100% - .62em); height: .74em; width: calc(.74em * var(--hat-w, 1)); background: var(--hat) center / contain no-repeat; transform: rotate(14deg); transform-origin: 20% 100%; }
+@media (min-width: 769px) {
+  body.hj-on { padding-top: calc(var(--gap) + 24px); }
+  /* 16 menupunkter: lidt smallere, så figurerne kan stå ved siden af menuen */
+  .tab { flex-basis: 7.9rem; width: 7.9rem; }
+  body:has(.grid[data-tab="indstillinger"]) .hj-scene { --h: calc(var(--dock) + var(--gap)); --fs: 1.25; }
+  body:has(.grid[data-tab="indstillinger"]) .hj-scene .midt { display: block; }
+  .set-scroll { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+}
+/* Lave skærme (iPad): små figurer, så de ikke står bag temakortene */
+@media (min-width: 769px) and (max-height: 900px) {
+  body:has(.grid[data-tab="indstillinger"]) .hj-scene { --fs: .54; }
+  .hj-card { min-height: 10.5rem; padding: 1rem 1.2rem; } .hj-card > .hj-figs { height: 4rem; }
+}
+@media (min-width: 769px) and (max-width: 1000px) {
+  .set-themes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .set-grid > *, .set-grid > .set-wide { grid-column: span 3; } .set-grid > .set-line { grid-column: 1 / -1; }
+}
+@media (max-width: 768px) {
+  body.hj-on { padding-top: calc(env(safe-area-inset-top) + 42px); }
+  .hj-scene, body:has(.grid[data-tab="indstillinger"]) .hj-scene { --h: calc(env(safe-area-inset-bottom) + 62px); --fs: .46; }
+  .hj-scene .midt { display: block; } .hj-scene .fig:nth-of-type(3n) { display: none; }
+  .set-page { display: block; overflow: visible; }
+  .set-head { padding: 0 2px; margin-bottom: 12px; } .set-head h1 { font-size: 1.7rem; }
+  .set-tabs { border-radius: 22px; } .set-tabs .seg-btn { padding: 0 13px; font-size: 1.05rem; }
+  .set-scroll { overflow: visible; margin: 0; padding: 0 0 100px; }
+  .set-grid { display: flex; flex-direction: column; }
+  .set-themes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hj-card { min-height: 10.6rem; padding: 14px; } .hj-card b { font-size: 1.2rem; } .hj-card > span { font-size: .95rem; } .hj-card > .hj-figs { height: 4rem; gap: 8px; font-size: 3rem; }
+  .set-card { padding: 14px 16px; }
+  .set-card .settings-actions > label:not(.pick) { flex: 1 1 100% !important; }
+}
+@media (prefers-reduced-motion: reduce) { .hj-deco * { animation: none !important; } .hj-fald { display: none; } }
+
 /* Ret og opret kalenderaftaler (kalender-rediger.js, Runes ønske 1. jan 2027) */
 .card-calendar .card-head .add-open { margin-left: 0; }
 .ev-dialog .settings-inner { gap: 14px; }

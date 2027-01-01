@@ -335,7 +335,7 @@
     },
     async vejr() {
       const d = window.Weather && window.Weather.data;
-      if (!d) return { fejl: 'Vejret er ikke hentet. Vælg by under ⚙️ → Vejr.' };
+      if (!d) return { fejl: 'Vejret er ikke hentet. Vælg by under Indstillinger → Hjem og strøm.' };
       const wmo = (c) => window.Weather.wmo(c)[1];
       const c = d.current || {}, dl = d.daily || {};
       return {
@@ -799,7 +799,7 @@
   }
 
   async function renderMemory() {
-    const el = $('#asstMemory'); if (!el || !$('#settings').open) return;
+    const el = $('#asstMemory'); if (!el || window.Dash.tab() !== 'indstillinger') return;
     const { data, error } = await sb().from('assistant_memory').select('id,text,created_by,created_at').order('created_at');
     if (error) { el.innerHTML = '<p class="hint">Hukommelsen er ikke sat op i Supabase endnu.</p>'; return; }
     el.innerHTML = (data || []).length
@@ -869,7 +869,7 @@
       await sb().from('assistant_memory').delete().eq('id', b.dataset.forget);
       renderMemory();
     });
-    $('#settingsBtn').addEventListener('click', () => { if (window.Auth.user) renderSettings(); });
+    document.addEventListener('dash:settings', () => { if (window.Auth.user) renderSettings(); });
     window.Auth.onReady(() => { renderButton(); wakeConnect(); });
   }
 

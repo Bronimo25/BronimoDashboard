@@ -149,13 +149,13 @@
       const card = actionCards.find((c) => c && (c.id === id || ((c.uri === appUri || c.ownerUri === appUri) && (c.id === cardId || String(c.id).endsWith(`:${cardId}`)))));
       if (card) { uri = card.uri || card.ownerUri || appUri; id = card.id; }
     } catch (e) {
-      if (e instanceof AuthError) { const err = new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows, og sæt den ind under ⚙️.'); err.flowDenied = true; throw err; }
+      if (e instanceof AuthError) { const err = new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows, og sæt den ind under ⚙️ Indstillinger.'); err.flowDenied = true; throw err; }
       // Ellers prøver vi bare med det forventede id.
     }
     try {
       return await request(cfg, `/api/manager/flow/flowcardaction/${pathPart(uri)}/${pathPart(id)}/run`, { method: 'POST', body: JSON.stringify({ args }) });
     } catch (e) {
-      if (e instanceof AuthError) { const err = new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows, og sæt den ind under ⚙️.'); err.flowDenied = true; throw err; }
+      if (e instanceof AuthError) { const err = new Error('API-nøglen må ikke køre Flow-kort. Lav en ny nøgle i Homey med adgang til Flows, og sæt den ind under ⚙️ Indstillinger.'); err.flowDenied = true; throw err; }
       if (/fejl 404/.test(e.message)) { actionCards = null; const err = new Error(`Fandt ikke kortet "${cardId}" i Homey. Er appen opdateret?`); err.flowDenied = true; throw err; }
       throw e;
     }

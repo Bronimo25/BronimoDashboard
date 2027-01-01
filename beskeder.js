@@ -171,7 +171,7 @@
   }
   window.Beskeder = { deviceMessages, messages, night };
 
-  const busy = () => document.body.classList.contains('locked') || document.querySelector('dialog[open]') || window.Dash.kept() || (window.Layout && window.Layout.busy())
+  const busy = () => document.body.classList.contains('locked') || document.querySelector('dialog[open]') || window.Dash.tab() === 'indstillinger' || window.Dash.kept() || (window.Layout && window.Layout.busy())
     || ['#night', '#camFull', '#asstPanel', '#iconBar'].some((s) => { const el = $(s); return el && !el.hidden; });
   let shown = '';
   function tick() {

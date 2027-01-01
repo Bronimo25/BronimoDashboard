@@ -18,16 +18,18 @@ python3 -m http.server 8000
 
 ## Opsætning
 - `config.js` – Supabase URL og offentlig nøgle. Ingen hemmeligheder her: repoet er offentligt.
-- Homey Pro sættes op på skærmen under ⚙️: IP-adresse og API-nøgle (my.homey.app → Indstillinger → API-nøgler, med adgang til at se og styre enheder). Gemmes krypteret i Supabase Vault (rpc homey_get_config/homey_set_config, kun allowed_users) med en lokal kopi i localStorage og kaldes via `https://<ip-med-bindestreger>.homey.homeylocal.com`.
+- Homey Pro sættes op på skærmen under ⚙️ Indstillinger → Forbindelser: IP-adresse og API-nøgle (my.homey.app → Indstillinger → API-nøgler, med adgang til at se og styre enheder). Gemmes krypteret i Supabase Vault (rpc homey_get_config/homey_set_config, kun allowed_users) med en lokal kopi i localStorage og kaldes via `https://<ip-med-bindestreger>.homey.homeylocal.com`.
 - GitHub Pages: Settings → Pages → deploy fra `main` / root. Domænet er `home.bronimo.dk` (se `CNAME`).
 
 ## Opbygning
 Ingen build: filerne i roden er siden.
 - `index.html`, `styles.css` – hele siden og al styling. Mobil-CSS ligger i blokke med `@media (max-width: 768px)`.
-- `app.js` – ur, faner, ⚙️ og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
+- `app.js` – ur, faner og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
 - Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `kalender-rediger.js` (ret, opret og slet aftaler), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `imorgen.js` (I morgen-kortet fra kl. 12: vejr, aftensmad og det, der skal huskes; aftalerne står i kalenderen), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `mower.js` (robotklipper), `protect.js` (kameraer), `assistant.js` (stemme).
 - `layout.js` – træk og slip på alle sider: kort, enheder og menupunkter. Layoutet gemmes i tabellen `homey_layout` (rækkerne `ui-stor`, `ui-staaende` og `ui-mobil:<navn>`). En ny side kan flyttes uden videre, når dens kort er `.card` direkte i `main.grid`; ellers tilføjes den i `SCOPES`. Et nyt menupunkt skal stå i `#tabs` (index.html) og i `TABS` (mobile.js).
 - `mobile.js` – mobilens layout (bundbjælke, I dag-kort). Gør ingenting på køkkenskærmen.
+- `indstillinger.js` – siden ⚙️ Indstillinger: faner, temavælger og pynten på alle sider. En ny indstilling er en `.set-card` med `data-side` i index.html. Felter fyldes ved hændelsen `dash:settings`, som sendes, hver gang siden åbnes.
+- `hoejtider.js` – højtidstemaerne: tegninger, farver og datoer. Valget ligger pr. skærm i localStorage (`bronimo.hoejtid`), og `theme.js` lægger farverne på.
 - `beskeder.js` – beskedlinjen i toppen på store skærme, hvileskærmen om dagen og kortene på natteskærmen.
 - Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `emoji*.js`.
 - `sw.js` – offline-cache. Nye filer skal med i `ASSETS`, og `CACHE`-nummeret hæves ved ændringer (testene fanger glemte filer).
