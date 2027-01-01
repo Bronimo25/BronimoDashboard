@@ -267,6 +267,7 @@
   };
   const colorOf = (name) => window.People.color(name, (calendars.find((c) => c.name === name) || {}).color);
 
+  let shown = null; // aftalen i popuppen
   function eventDetail(e) {
     let when;
     if (e.allDay) {
@@ -281,7 +282,9 @@
       <div class="dt-row"><span>🕒</span><div>${esc(when)}</div></div>
       ${e.location ? `<div class="dt-row"><span>📍</span><div>${esc(e.location)}</div></div>` : ''}
       <div class="dt-row"><span class="cal-dot" style="background:${esc(colorOf(e.calendar))}"></span><div>${esc(e.calendar)}</div></div>
-    </div>`);
+      ${e.recurring ? '<div class="dt-row"><span>🔁</span><div>Gentages</div></div>' : ''}
+    </div>${window.CalEdit ? window.CalEdit.footer(e) : ''}`);
+    shown = e;
   }
 
   // Månedskalender i popuppen (Runes ønske 14. dec): uger som rækker med ugenummer, aftaler som farvede linjer i hver dag,
@@ -338,7 +341,8 @@
       ${selMeal ? `<div class="mc-side-meal">🍽️ ${esc(selMeal)}</div>` : ''}
       ${sl.length ? sl.map((e) => `<div class="event" data-mev="${list.indexOf(e)}" style="--c:${esc(colorOf(e.calendar))}">
         <span class="event-time">${esc(e.allDay ? 'Hele dagen' : sameDay(e.s, sel) ? `${fmtTime(e.s)}–${fmtTime(e.e)}` : 'Fortsat')}</span>
-        <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}<div class="event-loc">${esc(e.calendar)}</div></span></div>`).join('') : '<div class="cal-empty">Ingen aftaler.</div>'}</div>`;
+        <span class="event-title">${esc(e.title)}${e.location ? `<div class="event-loc">${esc(e.location)}</div>` : ''}<div class="event-loc">${esc(e.calendar)}</div></span></div>`).join('') : '<div class="cal-empty">Ingen aftaler.</div>'}
+      ${window.CalEdit ? '<button type="button" class="add-open mc-add" data-mnew>＋ Ny aftale</button>' : ''}</div>`;
     const head = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'].map((n) => `<div class="mc-h">${n}</div>`).join('');
     return `<div class="mc"><div class="mc-grid" style="--weeks:${weeks}"><div class="mc-h"></div>${head}${cells}</div>${side}</div>`;
   }
@@ -388,7 +392,9 @@
   }
   $('#detail').addEventListener('close', () => $('#detail').classList.remove('detail-month'));
   document.addEventListener('click', (e) => {
+    if (e.target.closest('#detail [data-ev-edit]')) { if (shown) window.CalEdit.edit(shown); return; }
     if (!e.target.closest('#detail.detail-month')) return;
+    if (e.target.closest('[data-mnew]')) { window.CalEdit.create(mv.sel); return; }
     const nav = e.target.closest('[data-mnav]');
     if (nav) {
       const n = Number(nav.dataset.mnav);
@@ -508,6 +514,11 @@
     count: () => { const t = new Date(); t.setHours(0, 0, 0, 0); return eventsOn(t).length; },
     meal(offset = 0) { const t = addDays(new Date(new Date().setHours(0, 0, 0, 0)), offset); return eventsOn(t, true).map((e) => e.title).join(', '); },
     open(i) { if (events[i]) eventDetail(events[i]); },
+    show: (e) => eventDetail(e), // en aftale fra Planlæg
+    color: (n) => colorOf(n),
+    isFeed: (n) => calendars.some((c) => c.name === n && c.feed),
+    // Efter en rettelse: hent uden om den fælles cache, og glem de måneder, der er bladret i
+    changed() { monthCache.clear(); return load({ fresh: true }); },
     agenda: () => agendaDetail(),
     get status() { return status; },
   };
@@ -545,10 +556,10 @@
     loading = doLoad(opts).finally(() => { loading = null; });
     return loading;
   }
-  async function doLoad({ quiet = false } = {}) {
+  async function doLoad({ quiet = false, fresh = false } = {}) {
     if (!quiet && !goodAt) window.Dash.cardStatus('cal', 'loading');
     try {
-      const data = await call({ path: 'kalender?days=31' }); // 31 dage, så næste tømning altid er med
+      const data = await call({ path: `kalender?days=31${fresh ? '&fresh=1' : ''}` }); // 31 dage, så næste tømning altid er med
       if (!data.configured) {
         events = []; calendars = []; goodAt = 0;
         localStorage.removeItem(CACHE_KEY);

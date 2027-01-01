@@ -95,8 +95,10 @@
     }
   } catch { /* ignorer */ }
 
+  let freshNext = false; // lige efter en rettelse hentes der uden om den fælles cache
   async function invoke(from, days, retry = true) {
-    const { data, error } = await sb().functions.invoke(`kalender?from=${iso(from)}&days=${days}`, { method: 'GET' });
+    const fresh = freshNext ? '&fresh=1' : ''; freshNext = false;
+    const { data, error } = await sb().functions.invoke(`kalender?from=${iso(from)}&days=${days}${fresh}`, { method: 'GET' });
     if (error) {
       const st = error.context && error.context.status;
       if (retry && (!st || st >= 500)) { await new Promise((r) => setTimeout(r, 2500)); return invoke(from, days, false); }
@@ -554,6 +556,7 @@
   const dayDlg = $('#dayDialog');
   let dayOpen = null;
   function openDay(k) { dayOpen = k; drawDay(); if (!dayDlg.open) dayDlg.showModal(); }
+  const evKey = (e) => esc(`${e.calendar}|${e.uid || e.title}|${e.start}`);
   function laneHtml(evs, d, h0, h1, conf) {
     const at = (h) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
     const a = at(h0); const span = at(h1) - a;
@@ -563,7 +566,7 @@
     const n = Math.max(1, ends.length); const hot = hotSet(d, conf);
     return placed.map(({ e, c }) => {
       const y = pos(e.s); const b = pos(e.e); const short = e.e - e.s < 50 * 60000;
-      return `<div class="pl-ev${short ? ' short' : e.e - e.s < 75 * 60000 ? ' mid' : ''}${hot.has(e) ? ' hot' : ''}" style="--c:${esc(colorOf(e.who))};top:${y}%;height:max(1.7rem, calc(${b - y}% - 2px));left:${c / n * 100}%;width:calc(${100 / n}% - 3px)"><span class="ti">${esc(e.title)}</span><span class="t">${timeTxt(e, d)}${e.location ? `<span class="lo"> · ${esc(e.location)}</span>` : ''}</span></div>`;
+      return `<div data-pev="${evKey(e)}" class="pl-ev${short ? ' short' : e.e - e.s < 75 * 60000 ? ' mid' : ''}${hot.has(e) ? ' hot' : ''}" style="--c:${esc(colorOf(e.who))};top:${y}%;height:max(1.7rem, calc(${b - y}% - 2px));left:${c / n * 100}%;width:calc(${100 / n}% - 3px)"><span class="ti">${esc(e.title)}</span><span class="t">${timeTxt(e, d)}${e.location ? `<span class="lo"> · ${esc(e.location)}</span>` : ''}</span></div>`;
     }).join('');
   }
   function drawDay() {
@@ -576,7 +579,7 @@
     const h0 = Math.min(H0, ...timed.map((e) => (e.s < d ? 0 : e.s.getHours())));
     const h1 = Math.max(H1, ...timed.map((e) => (e.e >= n ? 24 : e.e.getHours() + (e.e.getMinutes() ? 1 : 0))));
     const now = new Date(); const meal = mealOn(d);
-    $('#dayBody').innerHTML = `<div class="pl-dt" style="--h:${h1 - h0}"><div></div>${cols.map((c) => `<div class="pl-dt-h"><div>${c.top}</div>${c.all.map((e) => row(e, d, e.who, false)).join('')}</div>`).join('')}`
+    $('#dayBody').innerHTML = `<div class="pl-dt" style="--h:${h1 - h0}"><div></div>${cols.map((c) => `<div class="pl-dt-h"><div>${c.top}</div>${c.all.map((e) => row(e, d, e.who, false).replace('<div ', `<div data-pev="${evKey(e)}" `)).join('')}</div>`).join('')}`
       + `<div class="pl-axis">${Array.from({ length: h1 - h0 + 1 }, (_, i) => ((h0 + i) % 2 ? '' : `<span style="top:${i / (h1 - h0) * 100}%">${String(h0 + i).padStart(2, '0')}</span>`)).join('')}</div>`
       + cols.map((c) => `<div class="pl-lane">${laneHtml(c.evs, d, h0, h1, conf)}${iso(now) === dayOpen && now.getHours() >= h0 && now.getHours() < h1 ? `<i class="pl-now" style="top:${(now.getHours() + now.getMinutes() / 60 - h0) / (h1 - h0) * 100}%"></i>` : ''}</div>`).join('') + '</div>';
     $('#dayFoot').innerHTML = `<div class="pl-dt-car">🚗 <b>Bil</b>${carSeg(d, conf)}</div>${meal ? `<div class="pl-dt-meal">🍽️ ${esc(meal)}</div>` : ''}`;
@@ -956,6 +959,8 @@
       else quickCar(k, who);
       return;
     }
+    const pe = e.target.closest('[data-pev]');
+    if (pe) { const hit = allEvents().find((x) => `${x.calendar}|${x.uid || x.title}|${x.start}` === pe.dataset.pev); if (hit) window.Calendar.show(hit); return; }
     const ok = e.target.closest('[data-ok]');
     if (ok) { okConflicts.add(ok.dataset.ok); localStorage.setItem(OK_KEY, JSON.stringify([...okConflicts].slice(-60))); render(); return; }
     const pc = e.target.closest('[data-place]'); if (pc) { openPlace(pc.dataset.place); return; }
@@ -979,7 +984,7 @@
   $('#planSetBtn').addEventListener('click', openSettings);
   $('#freeAdd').addEventListener('click', () => openFree(null));
 
-  window.Planlaeg = { reload: () => loadEvents(true), timeTxt, kidOf };
+  window.Planlaeg = { reload: (fresh) => { if (fresh) { for (const r of ranges.values()) r.at = 0; freshNext = true; } return loadEvents(true); }, timeTxt, kidOf };
 
   window.Auth.onReady(() => {
     loadDb(); loadEvents();

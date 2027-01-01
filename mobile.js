@@ -50,7 +50,7 @@
     // "I dag"-kort øverst på Hjem
     const today = document.createElement('section');
     today.className = 'card card-mtoday'; today.id = 'mToday'; today.setAttribute('aria-label', 'I dag');
-    today.innerHTML = `<div class="mt-head"><h2>☀️ I dag</h2><button type="button" class="mt-all" data-mt="agenda">Kalender ›</button></div>
+    today.innerHTML = `<div class="mt-head"><h2>☀️ I dag</h2><button type="button" class="mt-all" data-mt="newev">＋ Aftale</button><button type="button" class="mt-all" data-mt="agenda">Kalender ›</button></div>
       <div id="mtNext"></div><div class="mt-quick" id="mtQuick"></div><div id="mtRobot" hidden></div><div class="mt-rest" id="mtRest"></div>`;
     grid().insertBefore(today, grid().firstElementChild);
     placeRobot();
@@ -88,6 +88,7 @@
       else if (a === 'q-todo') $('#todoAdd').click();
       else if (a === 'q-light') { const b = $('#lightsQuick .rq-btn'); if (b) b.click(); }
       else if (a === 'q-robot') { robotOpen = !robotOpen; renderQuick(); }
+      else if (a === 'newev' && window.CalEdit) window.CalEdit.create();
       else if (a === 'agenda' && window.Calendar && window.Calendar.agenda) window.Calendar.agenda();
     }, true);
 
