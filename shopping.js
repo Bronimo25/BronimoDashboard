@@ -261,6 +261,35 @@
     return { item: row };
   }
 
+  // 🏷️ ved en vare -> et tilbud valgt (Rune 1. jan): tilbuddet erstatter den vare, man trykkede på, i stedet for at
+  // lægge en ny på. Samme række rettes, så antal og ❗ følger med. Egen kategori og note beholdes; kun "Andet" og
+  // noten om et tidligere tilbud (🏷️ fra Dosmor) skiftes.
+  async function replaceItem(id, o) {
+    const it = items.find((x) => x.id === id && !x.checked);
+    if (!it) return { gone: true };
+    const other = items.find((x) => x !== it && x.list_id === it.list_id && !x.checked && x.name.toLowerCase() === o.name.toLowerCase());
+    if (other) return { dup: true, item: other };
+    const write = async (patch) => {
+      const row = items.find((x) => x.id === id) || it; // Realtime kan have skiftet rækken ud imens
+      const old = Object.fromEntries(Object.keys(patch).map((k) => [k, row[k] ?? null]));
+      Object.assign(row, patch); recent.set(id, Date.now()); render();
+      const { error } = await sb().from('shopping_items').update(patch).eq('id', id);
+      if (error) { Object.assign(row, old); render(); throw error; }
+      return old;
+    };
+    const keepCat = it.category && it.category !== 'Andet';
+    const from = it.name;
+    try {
+      const old = await write({
+        name: o.name, store: o.store, price: o.price ?? null, category: keepCat ? it.category : (o.category || 'Andet'),
+        note: String(it.note || '').startsWith('🏷️') ? null : (it.note ?? null),
+      });
+      if (window.BronimoSheet) BronimoSheet.saved(() => write(old), `${from} → ${from.toLowerCase() === o.name.toLowerCase() ? '' : `${o.name}, `}${o.store || 'tilbud'} ✓`);
+      return { item: it };
+    } catch { return null; }
+  }
+  const openItem = (id) => items.find((x) => x.id === id && !x.checked) || null;
+
   /* ---------- Tilføj-popup (uden fysisk tastatur) ---------- */
   let catalog = [];
   let stores = [];
@@ -508,7 +537,7 @@
   // Til stemmeassistenten
   // Står varen (ukrydset) på den viste liste? Bruges af kurven på tilbudskortene.
   const has = (name) => items.some((x) => x.list_id === listId && !x.checked && x.name.toLowerCase() === String(name).trim().toLowerCase());
-  window.Shopping = { addItem, has, render: () => render() };
+  window.Shopping = { addItem, replaceItem, openItem, has, render: () => render() };
 
   render();
   window.Auth.onReady((user) => {

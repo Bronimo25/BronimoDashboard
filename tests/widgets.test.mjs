@@ -186,3 +186,39 @@ test('smarthome: beskeden "Ingen forbindelse" må ikke ramme kort for enheder ud
   // Kortene har klassen "offline" (.device.offline). En løs .offline-regel flytter dem ud af gitteret.
   assert.doesNotMatch(read('styles.css'), /(^|[\s,{}(])\.offline\b/m);
 });
+
+// Indkøbslisten med en attrap af Supabase; updates samler det, der skrives til databasen
+async function shopList(items, error = null) {
+  const updates = []; let undo = null;
+  const query = (data) => { const q = { then: (ok) => ok({ data, error: null }) }; for (const k of ['select', 'order']) q[k] = () => q; return q; };
+  const tables = { shopping_lists: [{ id: 'l1', name: 'Indkøb', position: 0 }], shopping_items: items.map((x) => ({ list_id: 'l1', qty: '', checked: false, category: 'Andet', note: null, ...x })) };
+  const channel = { on: () => channel, subscribe() {} };
+  const { window, $ } = load(['shopping.js'], { win: {
+    sb: { from: (t) => Object.assign(query(tables[t] || []), { update: (patch) => ({ eq: async (_k, id) => { updates.push({ id, ...patch }); return { error }; } }) }), channel: () => channel },
+    BronimoSheet: { saved: (fn) => { undo = fn; } }, Auth: { onReady: (fn) => fn({ displayName: 'Rune' }) },
+  }, globals: { BronimoSheet: { saved: (fn) => { undo = fn; } }, setTimeout: () => 0 } });
+  await new Promise((r) => { setImmediate(r); });
+  return { S: window.Shopping, updates, html: () => $('#shopping').innerHTML, undo: () => undo() };
+}
+const RUGBROED = { name: 'Bagernes Bedste Rugbrød', store: 'Rema 1000', price: 12, category: 'Brød & bageri' };
+test('indkøb: et tilbud erstatter varen, også når navnet er det samme, og kan fortrydes', async () => {
+  const L = await shopList([{ id: 'a', name: 'Bagernes Bedste Rugbrød', store: 'Netto', price: 15, qty: '2' }]);
+  assert.ok((await L.S.replaceItem('a', RUGBROED)).item);
+  assert.deepEqual(L.updates, [{ id: 'a', ...RUGBROED, note: null }], 'samme række rettes, og antallet røres ikke');
+  assert.match(L.html(), /Rema 1000/); assert.doesNotMatch(L.html(), /Netto/); assert.match(L.html(), /2 x/);
+  await L.undo();
+  assert.match(L.html(), /Netto/); assert.equal(L.updates[1].price, 15);
+});
+test('indkøb: egen kategori og note beholdes, når et tilbud erstatter varen', async () => {
+  const L = await shopList([{ id: 'a', name: 'Leverpostej', category: 'Pålæg', note: 'den grove' }, { id: 'b', name: 'Ost', note: '🏷️ Gammel ost · 400 g' }]);
+  await L.S.replaceItem('a', { name: 'Stryhns', store: 'Netto', price: 10, category: 'Mejeri & æg' });
+  assert.equal(L.updates[0].category, 'Pålæg'); assert.equal(L.updates[0].note, 'den grove'); assert.equal(L.updates[0].name, 'Stryhns');
+  await L.S.replaceItem('b', { name: 'Klovborg', store: 'Netto', price: 30 });
+  assert.equal(L.updates[1].note, null, 'noten om det gamle tilbud passer ikke længere');
+});
+test('indkøb: erstatning giver ikke dubletter, og en fejl ruller tilbage', async () => {
+  const L = await shopList([{ id: 'a', name: 'Rugbrød', store: 'Netto' }, { id: 'b', name: RUGBROED.name }]);
+  assert.ok((await L.S.replaceItem('a', RUGBROED)).dup); assert.equal(L.updates.length, 0);
+  const F = await shopList([{ id: 'a', name: 'Rugbrød', store: 'Netto' }], { message: 'nej' });
+  assert.equal(await F.S.replaceItem('a', RUGBROED), null); assert.match(F.html(), /Netto/);
+});
