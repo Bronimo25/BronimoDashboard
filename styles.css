@@ -2607,6 +2607,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .ym { position: relative; height: 1.3rem; } .ym span { position: absolute; color: var(--muted); font-weight: 550; }
 .yl { position: relative; height: 2rem; background: var(--card-2); border-radius: 9px; } .yl u { position: absolute; top: 0; bottom: 0; width: 3px; background: var(--card); } .yl em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--accent); }
 .yb { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 7px; color: var(--muted); font-weight: 600; font-size: .95rem; white-space: nowrap; }
+.yb::before { content: ""; position: absolute; inset: -3px -10px; } /* korte ferier er smalle, så trykfeltet er bredere */
 .yb i { display: block; height: 100%; min-width: 5px; border-radius: 7px; background: var(--c); box-shadow: var(--shadow-tile); }
 @media (min-width: 769px) { #freeBody { display: none; } .card-free { gap: 6px; } }
 /* Fri og ferie */
@@ -2615,7 +2616,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .ff-sub { font-size: .9rem; font-weight: 700; color: var(--muted); margin: 12px 2px 6px; text-transform: uppercase; letter-spacing: .04em; }
 .card-free .ff { background: var(--card); color: var(--text); } .card-free .card-body { padding: 2px; }
 .ff { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--card-2); margin-bottom: 6px; text-align: left; }
-.ff:not([data-free]) { cursor: default; }
+.ff .go { font-size: 1.1rem; } .ff .go.lock { opacity: .6; }
 .ff .em { font-size: 1.4rem; } .ff .tx { flex: 1; min-width: 0; } .ff .ti { font-weight: 650; font-size: 1.02rem; } .ff .dt { color: var(--muted); font-size: .9rem; }
 .ff .src { font-size: .78rem; color: var(--muted); background: var(--card); border-radius: 999px; padding: 2px 8px; white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
 .ff-hint { color: var(--muted); font-size: .9rem; margin: 12px 2px 0; }

@@ -236,6 +236,6 @@
     const why = window.Calendar.isFeed(ev.calendar) ? 'Aftalen kommer fra en arbejdskalender (Outlook) og kan kun rettes dér.' : ev.recurring ? 'Den her gentagelse kan kun rettes i Apples kalender.' : '';
     return why ? `<p class="hint">${why}</p>` : '';
   }
-  window.CalEdit = { edit, create, footer, canEdit, pure: { fromEvent, moveStart, problem, diff, blank } };
+  window.CalEdit = { edit, create, footer, canEdit, saved, pure: { fromEvent, moveStart, problem, diff, blank } };
   const add = $('#calAdd'); if (add) add.addEventListener('click', () => create());
 })();

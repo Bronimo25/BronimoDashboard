@@ -145,20 +145,24 @@
   const isFreeEv = (e) => FREE_RE.test(e.title || '') && (e.allDay || (e.e - e.s) >= 6 * 3600 * 1000);
   const onDay = (e, d) => { const n = addDays(d, 1); return e.s < n && (e.e > d || (e.allDay && iso(e.s) === iso(d))); };
 
+  const rawKey = (e) => `${e.calendar}|${e.uid || e.title}|${e.start}`;
+  const evBy = (k) => allEvents().find((e) => rawKey(e) === k);
+
   // Fri/ferie-perioder: egne (plan_free), fra personens kalendere og skoleferie o.l. fra andre kalendere
   function freePeriods() {
     const out = [];
     for (const f of free) {
       const who = f.person === 'Begge' ? people.map((p) => p.name) : [f.person];
-      for (const w of who) out.push({ person: w, kind: f.kind, title: f.title || (f.kind === 'ferie' ? 'Ferie' : 'Fri'), a: fromIso(f.start_date), b: fromIso(f.end_date), src: 'Tilføjet her', id: f.id });
+      for (const w of who) out.push({ person: w, kind: f.kind, title: f.title || (f.kind === 'ferie' ? 'Ferie' : 'Fri'), a: fromIso(f.start_date), b: fromIso(f.end_date), src: 'Tilføjet her', id: f.id, parts: [`f:${f.id}`] });
     }
     for (const e of allEvents()) {
       if (special(e.calendar) || !isFreeEv(e)) continue;
+      const parts = [`e:${rawKey(e)}`];
       const owner = ownerOf(e.calendar);
       const a = new Date(e.s); a.setHours(0, 0, 0, 0);
       const b = e.allDay ? addDays(e.e, -1) : (() => { const x = new Date(e.e); x.setHours(0, 0, 0, 0); return x; })();
-      if (owner) out.push({ person: owner.name, kind: VAC_RE.test(e.title) ? 'ferie' : 'fri', title: e.title, a, b: b < a ? a : b, src: e.calendar });
-      else if (e.allDay && VAC_RE.test(e.title)) out.push({ person: KIDS.name, kind: 'ferie', title: e.title, a, b: b < a ? a : b, src: e.calendar });
+      if (owner) out.push({ person: owner.name, kind: VAC_RE.test(e.title) ? 'ferie' : 'fri', title: e.title, a, b: b < a ? a : b, src: e.calendar, parts });
+      else if (e.allDay && VAC_RE.test(e.title)) out.push({ person: KIDS.name, kind: 'ferie', title: e.title, a, b: b < a ? a : b, src: e.calendar, parts });
     }
     // Ingen dubletter (Rune 14. dec): perioder for samme person, der overlapper, lægges sammen til én,
     // fx "Ferie" i både privat- og arbejdskalenderen eller tastet her. Ferie vinder over fri, kalenderens titel over den tastede.
@@ -166,6 +170,7 @@
     for (const p of out.sort((x, y) => x.person.localeCompare(y.person) || x.a - y.a)) {
       const m = merged.find((q) => q.person === p.person && q.a <= p.b && q.b >= p.a);
       if (!m) { merged.push({ ...p }); continue; }
+      m.parts = [...m.parts, ...p.parts];
       if (p.a < m.a) m.a = p.a;
       if (p.b > m.b) m.b = p.b;
       if (p.kind === 'ferie' && m.kind !== 'ferie') { m.kind = 'ferie'; m.title = p.title; if (!p.id) m.src = p.src; }
@@ -594,6 +599,40 @@
   if (window.BronimoSheet) BronimoSheet.drag(dayDlg, () => dayDlg.close());
 
   /* ---------- Fri og ferie ---------- */
+  // En periode kan være samlet af flere aftaler (parts). 'f:<id>' er tastet i Planlæg, 'e:<nøgle>' ligger i en kalender.
+  const isFeed = (cal) => calendars.some((c) => c.name === cal && c.feed);
+  const locked = (part) => { const e = part[0] === 'e' && evBy(part.slice(2)); return !!e && isFeed(e.calendar); };
+  function ffRow(parts, em, title, when, src, end) {
+    const lock = parts.every(locked);
+    return `<button type="button" class="ff" data-parts="${esc(JSON.stringify(parts))}"><span class="em">${em}</span><div class="tx"><div class="ti">${esc(title)}</div><div class="dt">${esc(when)}${lock ? ' · rettes i Outlook' : ''}</div></div><span class="src">${esc(src)}</span>${end}<span class="go${lock ? ' lock' : ''}" aria-hidden="true">${lock ? '🔒' : '✏️'}</span></button>`;
+  }
+  function openParts(el) {
+    const parts = JSON.parse(el.dataset.parts);
+    if (parts.length > 1) { pickPart(parts); return; }
+    const k = parts[0].slice(2);
+    if (parts[0][0] === 'f') { openFree(k); return; }
+    const e = evBy(k); if (!e) return;
+    if (window.CalEdit && window.CalEdit.canEdit(e)) window.CalEdit.edit(e); else window.Calendar.show(e);
+  }
+  // Ligger ferien flere steder (fx både privat og i Outlook), vælges der først, hvilken der skal rettes
+  const partDlg = document.createElement('dialog');
+  partDlg.className = 'settings car-dialog';
+  document.body.appendChild(partDlg);
+  function pickPart(parts) {
+    const rows = parts.map((x) => {
+      if (x[0] === 'f') { const f = free.find((r) => r.id === x.slice(2)); return f ? ffRow([x], f.kind === 'ferie' ? '🌴' : '😎', f.title || (f.kind === 'ferie' ? 'Ferie' : 'Fri'), rangeTxt(fromIso(f.start_date), fromIso(f.end_date)), 'Tilføjet her', '') : ''; }
+      const e = evBy(x.slice(2)); if (!e) return '';
+      const last = e.allDay && e.e > e.s ? addDays(e.e, -1) : e.e;
+      return ffRow([x], VAC_RE.test(e.title) ? '🌴' : '😎', e.title, rangeTxt(e.s, last), e.calendar, '');
+    }).join('');
+    partDlg.innerHTML = `<div class="settings-inner"><div class="card-head"><h2>Hvilken vil du rette?</h2><button type="button" class="pill-btn" data-close>Luk</button></div><p class="hint">Perioden er lagt sammen af flere aftaler.</p><div>${rows}</div></div>`;
+    partDlg.showModal();
+  }
+  partDlg.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-parts]');
+    if (e.target === partDlg || f || e.target.closest('[data-close]')) partDlg.close();
+    if (f) openParts(f);
+  });
   function renderFree() {
     const el = $('#freeBody');
     const periods = freePeriods();
@@ -623,9 +662,9 @@
     h += coming.length ? coming.map((p) => {
       const em = p.person === KIDS.name ? '🎒' : p.kind === 'ferie' ? '🌴' : '😎';
       const wdN = p.person !== KIDS.name && p.b > p.a ? ` · ${workdays(p.a, p.b)} arbejdsdage` : '';
-      return `<button type="button" class="ff"${p.id ? ` data-free="${esc(p.id)}"` : ''}><span class="em">${em}</span><div class="tx"><div class="ti">${p.person === KIDS.name ? '' : `${esc(p.person)}: `}${esc(p.title)}</div><div class="dt">${esc(rangeTxt(p.a, p.b))}${wdN}</div></div><span class="src">${esc(p.src)}</span>${dot(p.person)}</button>`;
+      return ffRow(p.parts, em, `${p.person === KIDS.name ? '' : `${p.person}: `}${p.title}`, `${rangeTxt(p.a, p.b)}${wdN}`, p.src, dot(p.person));
     }).join('') : '<div class="cal-empty">Ingen fri eller ferie fundet. Tryk ＋ Tilføj.</div>';
-    h += '<p class="ff-hint">Fri og ferie findes i jeres kalendere de næste 4 måneder (aftaler der hedder fx Ferie, Fri eller Afspadsering) og i skolens kalender. Ferie længere ude tilføjes med ＋. Tryk ⚙️ for at vælge, hvilke kalendere der er hvis.</p>';
+    h += '<p class="ff-hint">Tryk på en ferie for at rette den. Fri og ferie findes i jeres kalendere de næste 4 måneder (aftaler der hedder fx Ferie, Fri eller Afspadsering) og i skolens kalender. Ferie længere ude tilføjes med ＋. Tryk ⚙️ for at vælge, hvilke kalendere der er hvis.</p>';
     el.innerHTML = h;
     if ($('#freeList').open) $('#freeListBody').innerHTML = h;
   }
@@ -641,7 +680,7 @@
         const a = Math.max(0, pct(p.a)); const b = Math.min(100, pct(addDays(p.b, 1)));
         const room = (i + 1 < own.length ? pct(own[i + 1].a) : 100) - b;
         const label = room > p.title.length * 0.34 + 1 ? esc(p.title) : '';
-        return `<button type="button" class="yb" style="left:${a}%" ${p.id ? `data-free="${esc(p.id)}"` : 'data-freelist'} aria-label="${esc(`${name}: ${p.title}, ${rangeTxt(p.a, p.b)}`)}"><i style="width:calc(var(--yw) * ${(b - a) / 100})"></i>${label ? `<span>${label}</span>` : ''}</button>`;
+        return `<button type="button" class="yb" style="left:${a}%" data-parts="${esc(JSON.stringify(p.parts))}" aria-label="${esc(`${name}: ${p.title}, ${rangeTxt(p.a, p.b)}`)}"><i style="width:calc(var(--yw) * ${(b - a) / 100})"></i>${label ? `<span>${label}</span>` : ''}</button>`;
       }).join('');
     };
     const inDays = hero ? Math.round((hero[0] - t) / 86400000) : 0;
@@ -656,12 +695,12 @@
   document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') sizeYear(); });
   window.addEventListener('resize', sizeYear);
   const freeListDlg = $('#freeList');
-  function openFreeList() { $('#freeListBody').innerHTML = $('#freeBody').innerHTML; freeListDlg.showModal(); }
+  function openFreeList() { renderFree(); $('#freeListBody').innerHTML = $('#freeBody').innerHTML; freeListDlg.showModal(); }
   $('#freeListClose').addEventListener('click', () => freeListDlg.close());
   freeListDlg.addEventListener('click', (e) => {
-    const f = e.target.closest('[data-free]');
-    if (e.target === freeListDlg || f) freeListDlg.close();
-    if (f) openFree(f.dataset.free);
+    const f = e.target.closest('[data-parts]');
+    if (f) openParts(f); // listen bliver stående bagved og viser rettelsen
+    else if (e.target === freeListDlg) freeListDlg.close();
   });
   if (window.BronimoSheet) BronimoSheet.drag(freeListDlg, () => freeListDlg.close());
 
@@ -896,7 +935,7 @@
     freeDlg.close(); await loadDb();
     if (o && window.BronimoSheet) {
       const id = fEdit.id; const back = { person: o.person, kind: o.kind, title: o.title || null, start_date: o.start_date, end_date: o.end_date };
-      BronimoSheet.saved(async () => { const u = await sb().from('plan_free').update(back).eq('id', id); if (u.error) throw u.error; loadDb(); });
+      (window.CalEdit || BronimoSheet).saved(async () => { const u = await sb().from('plan_free').update(back).eq('id', id); if (u.error) throw u.error; loadDb(); });
     }
   }
   $('#freeSave').addEventListener('click', () => saveFree(true));
@@ -964,7 +1003,7 @@
       return;
     }
     const pe = e.target.closest('[data-pev]');
-    if (pe) { const hit = allEvents().find((x) => `${x.calendar}|${x.uid || x.title}|${x.start}` === pe.dataset.pev); if (hit) window.Calendar.show(hit); return; }
+    if (pe) { const hit = evBy(pe.dataset.pev); if (hit) window.Calendar.show(hit); return; }
     const ok = e.target.closest('[data-ok]');
     if (ok) { okConflicts.add(ok.dataset.ok); localStorage.setItem(OK_KEY, JSON.stringify([...okConflicts].slice(-60))); render(); return; }
     const pc = e.target.closest('[data-place]'); if (pc) { openPlace(pc.dataset.place); return; }
@@ -972,7 +1011,7 @@
     const ms = e.target.closest('[data-msel]'); if (ms) { anchor = fromIso(ms.dataset.msel); render(); return; }
     const dy = e.target.closest('[data-dayopen]'); if (dy) { openDay(dy.dataset.dayopen); return; }
     if (e.target.closest('[data-freelist]')) { openFreeList(); return; }
-    const f = e.target.closest('[data-free]'); if (f) { openFree(f.dataset.free); return; }
+    const f = e.target.closest('[data-parts]'); if (f) { openParts(f); return; }
   });
   // Tryk på batteriet: åbn 🚗 Xpeng
   function openXpeng() {
