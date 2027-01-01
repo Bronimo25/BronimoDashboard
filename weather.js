@@ -110,7 +110,7 @@
   function renderCard() {
     const el = $('#weatherCard');
     if (!el) return; // ældre index.html i cache
-    if (!place) { el.innerHTML = `<div class="wx-empty"><span class="wx-icon">${svg('partly')}</span> Vælg by under ⚙️ → Vejr</div>`; return; }
+    if (!place) { el.innerHTML = `<div class="wx-empty"><span class="wx-icon">${svg('partly')}</span> Vælg by under ⚙️ Indstillinger</div>`; return; }
     if (!data) {
       el.innerHTML = failed
         ? '<button type="button" class="wx-empty weather-err">⚠️ Vejret svarer ikke. Tryk for at prøve igen ↻</button>'
@@ -162,7 +162,7 @@
     document.dispatchEvent(new CustomEvent('dash:update')); // mobilens I dag-kort (mobile.js)
     const el = $('#weather');
     if (!place) {
-      el.innerHTML = `<span class="weather-now"><span class="weather-icon">${svg('partly')}</span><span class="weather-hint">Vælg by under ⚙️</span></span>`;
+      el.innerHTML = `<span class="weather-now"><span class="weather-icon">${svg('partly')}</span><span class="weather-hint">Vælg by under ⚙️ Indstillinger</span></span>`;
       return;
     }
     if (!data) {
@@ -225,14 +225,14 @@
       { timeout: 10000 },
     );
   });
-  $('#settingsBtn').addEventListener('click', () => {
+  document.addEventListener('dash:settings', () => {
     msg(place ? `Vejret vises for ${place.name}.` : 'Ingen by valgt endnu.');
   });
 
   // Tryk på vejret: samme stil som kortet på Hjem, men med 24 timer og 8 dage
   async function showDetail() {
     const title = place ? `⛅ Vejr · ${esc(place.name)}` : '⛅ Vejr';
-    if (!place) { window.Dash.detail(title, '<div class="cal-empty">Vælg en by under ⚙️ → Vejr.</div>'); return; }
+    if (!place) { window.Dash.detail(title, '<div class="cal-empty">Vælg en by under ⚙️ Indstillinger.</div>'); return; }
     window.Dash.detail(title, '<div class="cal-empty"><i class="spin"></i> Henter prognose…</div>');
     const u = new URL('https://api.open-meteo.com/v1/forecast');
     u.search = new URLSearchParams({

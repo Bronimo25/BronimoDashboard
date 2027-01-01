@@ -75,7 +75,7 @@
     if (state.configured === false) {
       tileEl.hidden = false; tileEl.className = 'ins-tile hp-tile hp-empty';
       tileEl.innerHTML = `<div class="ins-head"><h3>♨️ Varmepumpe</h3></div>
-        <div class="cal-empty">Forbind Fluidra Pool under ⚙️ for at se og styre varmepumpen.</div>`;
+        <div class="cal-empty">Forbind Fluidra Pool under ⚙️ Indstillinger for at se og styre varmepumpen.</div>`;
       return;
     }
     if (state.configured == null && !state.error) { tileEl.hidden = true; return; }

@@ -499,13 +499,13 @@
     const cfgOk = cfg() && cfg().token && devMap();
     if (sub === 'insight') {
       const el = $('#insight');
-      el.innerHTML = cfgOk ? insightHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ for at se grafer.</div>';
+      el.innerHTML = cfgOk ? insightHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ Indstillinger for at se grafer.</div>';
       const side = $('#insightSide');
       if (side) { side.innerHTML = cfgOk ? batteryTile() : ''; }
       drawCharts($('#insightPane'));
     } else if (sub === 'pool') {
       const el = $('#pool');
-      el.innerHTML = cfgOk ? poolHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ for at se poolen.</div>';
+      el.innerHTML = cfgOk ? poolHtml() : '<div class="cal-empty">Forbind Homey Pro under ⚙️ Indstillinger for at se poolen.</div>';
       if (window.Fluidra) window.Fluidra.mount(); // varmepumpekortet (fluidra.js) først i gitteret
       drawCharts(el);
     }

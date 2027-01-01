@@ -102,7 +102,7 @@
       if (retry && (!st || st >= 500)) { await new Promise((r) => setTimeout(r, 2500)); return invoke(from, days, false); }
       throw new Error('Kalenderen svarer ikke');
     }
-    if (!data.configured) throw new Error('Kalenderen er ikke sat op endnu (⚙️ på Hjem).');
+    if (!data.configured) throw new Error('Kalenderen er ikke sat op endnu (⚙️ Indstillinger).');
     if (data.errors && data.errors.length) throw new Error(`Kunne ikke hente: ${data.errors.join(', ')}`);
     return data;
   }

@@ -1,4 +1,4 @@
-// Farver: baggrund og kort vælges under ⚙️ → Farver og gemmes pr. skærm (localStorage, som Størrelse).
+// Farver: baggrund og kort vælges under Indstillinger → Skærm og gemmes pr. skærm (localStorage, som Størrelse).
 // Lyst og mørkt tema (Grundindstillinger, bronimo-settings.js) har hver sit farvesæt: Standard og Skifer som udgangspunkt.
 // Tekst, grå tekst, streger og lyse flader regnes ud fra farverne, så teksten altid kan læses.
 (function () {
@@ -80,9 +80,39 @@
     };
   }
 
+  /* ---------- Højtidstema (hoejtider.js) ----------
+     Valget gemmes på denne skærm: { valg: 'auto' | tema, pynt, liv }. Et tema lægger sine farver over dem, der er valgt herunder,
+     og rører dem ikke, så de er der igen, når temaet er Standard. */
+  const HOLIDAY_KEY = 'bronimo.hoejtid', BDAY_KEY = 'bronimo.foedselsdag';
+  const Hj = window.Hoejtider;
+  const ymd = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let holiday = { valg: 'auto', pynt: true, liv: true };
+  try { holiday = { ...holiday, ...JSON.parse(localStorage.getItem(HOLIDAY_KEY) || '{}') }; } catch (_) { /* ignorer */ }
+  const isBirthday = () => { try { return localStorage.getItem(BDAY_KEY) === ymd(); } catch (_) { return false; } };
+  const autoKey = () => (Hj ? Hj.idag(new Date(), isBirthday()) : 'standard');
+  const activeKey = () => (!Hj ? 'standard' : holiday.valg !== 'auto' && Hj.T[holiday.valg] ? holiday.valg : autoKey());
+  const EXTRA = ['--g1', '--g2', '--jord', '--accent-fill', '--on-accent', '--accent', '--tint-blue'];
+  // Farver for et tema. Accent som tekst er den mørke tone i lyst tema og den lyse i mørkt, så den kan læses på kortet.
+  function holidayVars(key, dark) {
+    const p = Hj.T[key][dark ? 'moerk' : 'lys'];
+    return { ...vars(p), '--g1': p.g1, '--g2': p.g2, '--jord': p.jord, '--accent-fill': p.fill, '--on-accent': p.on, '--accent': dark ? p.fill : p.on, '--tint-blue': mix(p.card, p.fill, dark ? 0.18 : 0.28) };
+  }
+
   let current = load();
   function apply(t) {
     const root = document.documentElement;
+    const key = activeKey();
+    if (root.dataset.holiday !== key) { root.dataset.holiday = key; window.dispatchEvent(new CustomEvent('bronimo:hoejtid', { detail: key })); }
+    if (key !== 'standard') {
+      const dark = darkMode(), h = holidayVars(key, dark);
+      for (const k in h) if (k !== 'color-scheme') root.style.setProperty(k, h[k]);
+      root.style.colorScheme = h['color-scheme'];
+      root.classList.toggle('theme-dark', dark);
+      const m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute('content', h['--bg']);
+      return;
+    }
+    EXTRA.forEach((k) => root.style.removeProperty(k));
     const v = vars(t);
     // Standardfarverne bruger styles.css' egne værdier uændret
     if (t.bg === DEFAULT.bg && t.card === DEFAULT.card) {
@@ -116,7 +146,7 @@
   // Skift mellem lyst og mørkt tema: brug det farvesæt, der hører til
   window.addEventListener('bronimo:theme', () => { current = load(); apply(current); render(); });
 
-  /* ---------- Vælgeren under ⚙️ ---------- */
+  /* ---------- Vælgeren under Indstillinger → Skærm ---------- */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function swatches(el, list, key) {
     const val = current[key];
@@ -140,6 +170,8 @@
     const fit = (c, isBg) => (isBg ? textOn(c) === LIGHT_TEXT : isDarkPal({ card: c })) === dark;
     swatches(document.getElementById('themeBg'), BG_SWATCHES.filter((c) => fit(c, true)), 'bg');
     swatches(document.getElementById('themeCard'), CARD_SWATCHES.filter((c) => fit(c, false)), 'card');
+    const note = document.getElementById('themeHoliday'), key = activeKey();
+    if (note) { note.hidden = key === 'standard'; if (key !== 'standard') note.textContent = `Temaet ${Hj.T[key].navn} er slået til. Farverne her bruges, når temaet er Standard.`; }
     const warn = document.getElementById('themeWarn');
     if (warn) {
       const close = contrast(current.bg, current.card) < 1.06;
@@ -202,5 +234,14 @@
     pastel,
   };
 
+  window.Holiday = {
+    get: () => ({ ...holiday }), active: activeKey, auto: autoKey, vars: holidayVars,
+    set(v) { holiday = { ...holiday, ...v }; try { localStorage.setItem(HOLIDAY_KEY, JSON.stringify(holiday)); } catch (_) { /* ignorer */ } apply(current); render(); },
+    // Datoen kan være skiftet, eller kalenderen er hentet (calendar.js). null = vides ikke endnu, behold det gemte.
+    refresh(birthday = null) {
+      try { if (birthday === true) localStorage.setItem(BDAY_KEY, ymd()); else if (birthday === false) localStorage.removeItem(BDAY_KEY); } catch (_) { /* ignorer */ }
+      if (activeKey() !== document.documentElement.dataset.holiday) { apply(current); render(); }
+    },
+  };
   window.Theme = { get: () => ({ ...current }), set: save, reset: () => save(defFor(darkMode())), contrast };
 })();
