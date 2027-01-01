@@ -185,11 +185,11 @@
     const bad = problem(f, scope);
     if (bad) { say(bad); $('#evDrop').hidden = false; return; }
     let r;
-    const ok = await busy('Gemmer i kalenderen…', async () => { r = await call({ action: 'update', calendar: orig.cal, uid: ev.uid, event, to, scope, rid: ev.rid }); });
+    const ok = await busy('Gemmer i kalenderen…', async () => { r = await call({ action: 'update', calendar: orig.cal, uid: ev.uid, at: ev.start, event, to, scope, rid: ev.rid }); });
     if (!ok) return;
     refresh();
     saved(async () => {
-      await call({ action: 'update', calendar: f.cal, uid: r.uid || ev.uid, event: diff(f, orig, scope), to: to ? orig.cal : undefined, scope, rid: r.rid || ev.rid });
+      await call({ action: 'update', calendar: f.cal, uid: r.uid || ev.uid, at: f.d1, event: diff(f, orig, scope), to: to ? orig.cal : undefined, scope, rid: r.rid || ev.rid });
       refresh();
     }, 'Gemt ✓');
   }
@@ -206,7 +206,7 @@
     if (!(await busy('Lægger aftalen i kalenderen…', async () => { r = await call({ action: 'create', calendar: f.cal, event }); }))) return;
     localStorage.setItem(LAST_KEY, f.cal);
     refresh();
-    saved(async () => { await call({ action: 'delete', calendar: f.cal, uid: r.uid }); refresh(); }, 'Tilføjet ✓');
+    saved(async () => { await call({ action: 'delete', calendar: f.cal, uid: r.uid, at: f.d1 }); refresh(); }, 'Tilføjet ✓');
   });
 
   /* ---------- Slet ---------- */
@@ -226,7 +226,7 @@
     const v = await ask(ev.recurring ? `"${ev.title}" gentages. Hvad skal slettes?` : `Slet "${ev.title}" ${when}?`,
       ev.recurring ? [['one', `Kun ${esc(when)}`], ['following', 'Denne og alle følgende'], ['all', 'Alle gange']] : [['x', 'Slet']]);
     if (!v) return;
-    const body = { action: 'delete', calendar: orig.cal, uid: ev.uid, ...(ev.recurring ? { scope: v, rid: ev.rid } : {}) };
+    const body = { action: 'delete', calendar: orig.cal, uid: ev.uid, at: ev.start, ...(ev.recurring ? { scope: v, rid: ev.rid } : {}) };
     if (await busy('Sletter…', () => call(body))) { refresh(); saved(null, 'Slettet'); }
   });
 
