@@ -247,22 +247,10 @@ input { -webkit-user-select: text; user-select: text; }
 
 /* Shopping */
 .add-btn { width: var(--touch); min-height: var(--touch); border-radius: 999px; background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); font-size: 2rem; font-weight: 700; }
-.shop-list { list-style: none; margin: 0; padding: 0; touch-action: pan-y; overscroll-behavior: contain; }
-.shop-item {
-  display: flex; align-items: center; gap: 14px;
-  min-height: calc(40px * var(--scale));
-  padding: 2px 4px;
-  border-bottom: 1px solid var(--line);
-  font-size: 1.1rem;
-}
-.shop-item .check {
-  position: relative; cursor: pointer;
-  width: calc(32px * var(--scale)); height: calc(32px * var(--scale)); flex: none;
-  border-radius: 10px; border: 3px solid var(--line);
-  display: grid; place-items: center; font-size: 1.5rem; color: var(--on-green);
-}
-.shop-item.done { color: var(--muted); text-decoration: line-through; }
-.shop-item.done .check { background: var(--green-fill); border-color: var(--green); }
+.shop-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; overscroll-behavior: contain; }
+.shop-item { display: flex; align-items: center; }
+.shop-item .check { position: relative; cursor: pointer; }
+.shop-item.done .shop-name { color: var(--muted); text-decoration: line-through; }
 .shop-item .check::before { content: ''; position: absolute; inset: -8px -10px; } /* større trykflade end selve boksen */
 .shop-item:not(.done) .shop-name { cursor: pointer; }
 .shop-empty { color: var(--muted); opacity: 0.6; padding: 12px 4px; }
@@ -383,11 +371,9 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .chip { min-height: calc(36px * var(--scale)); padding: 0 16px; border-radius: 999px; background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); font-weight: 600; white-space: nowrap; }
 .chip.active { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); }
 .chip b { margin-left: 4px; opacity: .8; }
-.shop-group { color: var(--muted); font-weight: 650; font-size: 0.95rem; padding: 10px 4px 2px; }
-.shop-name { flex: 1; }
 .shop-qty { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .shop-item.urgent .shop-name { color: var(--amber); }
-.shop-item.flash { background: var(--card-2); border-radius: 12px; }
+.shop-item.flash { background: var(--tint-amber); border-radius: 12px; }
 .event-loc { font-size: 0.9rem; color: var(--muted); font-weight: 400; }
 .cal-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 10px; vertical-align: middle; }
 
@@ -843,7 +829,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .chips-label { align-self: center; color: var(--muted); font-weight: 600; white-space: nowrap; margin-right: 2px; }
 .add-store-note { font-weight: 500; color: var(--muted); font-size: 1.1rem; }
 .add-store-note b { color: var(--text); }
-.shop-store { font-size: .85rem; color: var(--muted); background: var(--card-2); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+.shop-store { font-size: .85rem; color: var(--muted); background: var(--card); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
 
 /* Strømpris: kvarterer i grafen */
 .price-chart .now-line { stroke: #9aa3b5; stroke-width: 1.5; stroke-dasharray: 3 3; }
@@ -997,9 +983,6 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .mo-items { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(calc(28px * var(--scale)), 1fr); gap: 5px; overflow-y: auto; scrollbar-width: none; }
 .mo-item { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px; border-radius: 10px; background: var(--card); font-size: .98rem; font-weight: 600; color: var(--text); text-align: left; }
 .mo-item:active { transform: scale(.98); }
-.mo-check { flex: none; width: 1.15em; height: 1.15em; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--c) 78%, var(--text)); display: grid; place-items: center; font-size: .8em; color: var(--on-green); }
-.mo-item.done .mo-check { background: var(--green-fill); border-color: var(--green); }
-.mo-item.done .mo-check::after { content: "✓"; font-weight: 800; }
 .mo-item.done { background: var(--tint-green); }
 .mo-item.done .mo-text { text-decoration: line-through; color: var(--muted); }
 .mo-emoji { flex: none; font-size: 1.15rem; }
@@ -1431,10 +1414,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .yt-all { padding: 8px 12px; border-radius: 10px; background: var(--tint-green); color: var(--green); font-weight: 700; }
 .yt-item { display: flex; align-items: center; gap: 10px; min-height: calc(52px * var(--scale)); padding: 6px 12px; border-radius: 12px; background: var(--card-2); box-shadow: inset 5px 0 0 var(--c), var(--shadow-tile); font-size: 1.05rem; font-weight: 600; color: var(--text); text-align: left; }
 .yt-item:active { transform: scale(.985); }
-.yt-item .mo-check { width: 1.35em; height: 1.35em; }
 .yt-item.done { background: var(--tint-green); }
-.yt-item.done .mo-check { background: var(--green-fill); border-color: var(--green); }
-.yt-item.done .mo-check::after { content: "✓"; font-weight: 800; }
 .yt-item.done .mo-text { text-decoration: line-through; color: var(--muted); }
 .yt-item.flash { animation: ytflash 1.4s ease; }
 @keyframes ytflash { 25% { background: var(--tint-amber); } }
@@ -1574,9 +1554,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .sf-yes { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); }
 .sf-btn, .sf-more { background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); }
 .sf-acts .sf-no { margin-left: auto; }
-.sf-check { display: flex; gap: 12px; align-items: center; width: 100%; min-height: var(--touch); padding: 0; background: none; color: var(--text); text-align: left; font-size: 1.1rem; }
-.sf-check i { width: 30px; height: 30px; border-radius: 9px; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); font-style: normal; display: grid; place-items: center; flex: none; }
-.sf-check.on i { background: var(--green-fill); color: var(--on-green); box-shadow: none; }
+.sf-check { display: flex; gap: 12px; align-items: center; width: 100%; min-height: var(--touch); padding: 0; background: none; color: var(--text); text-align: left; font-size: 1.1rem; font-weight: 600; }
 .sf-check.on span { color: var(--muted); text-decoration: line-through; }
 .sf-check .sf-dot { margin-left: auto; }
 /* Forslag i det smalle Skole-kort på Hjem */
@@ -2476,18 +2454,23 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 /* ☑️ Todo (todo.js) */
 .card-todo { display: flex; flex-direction: column; min-height: 0; }
 .card-todo .card-head { min-height: 0; }
-.card-todo .card-head h2 { font-size: 1.2rem; white-space: nowrap; }
+.card-todo .card-head h2 { white-space: nowrap; }
+@media (max-width: 768px) { .card-todo .card-head h2 { font-size: 1.2rem; } }
 .td-add { padding: 0 14px; font-size: 1.45rem; line-height: 1; color: var(--on-accent); background: var(--btn-hi) var(--accent-fill); box-shadow: var(--btn-shadow); }
 .td-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding-bottom: 4px; }
-.td-sec { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 10px 2px 0; }
-.td-sec:first-child { margin-top: 0; }
+/* Fælles for alle lister, der krydses af (Runes valg 1. jan): ét gråt kort pr. sektion, samme runde cirkel og samme tekst.
+   Todo og Indkøb bruger det hele; Skoles pakkeliste, Morgen-checklisten og Årshjulet bruger cirklen. */
+.ls-sec { background: var(--card-2); border-radius: 18px; padding: 10px 10px 3px; min-width: 0; }
+.ls-sec ul { list-style: none; margin: 0; padding: 0; }
+.td-sec, .shop-group { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 2px 2px; }
 .td-sec.late { color: var(--red); }
-.td-item { display: flex; align-items: center; gap: 8px; min-height: calc(40px * var(--scale)); padding: 4px 8px 4px 6px; border-radius: 10px; background: var(--card-2); }
-.td-cb { flex: none; width: calc(26px * var(--scale)); height: calc(26px * var(--scale)); border-radius: 50%; border: 2px solid var(--muted); background: none; display: grid; place-items: center; color: var(--on-green); font-size: .8rem; }
-.td-item.done .td-cb { background: var(--green-fill); border-color: var(--green); }
-.td-item.done .td-cb::after { content: "✓"; font-weight: 800; }
+.td-item, .shop-item { display: flex; align-items: center; gap: 10px; min-height: calc(42px * var(--scale)); padding: 4px 2px; }
+:is(.td-item, .shop-item) + :is(.td-item, .shop-item) { border-top: 1px solid var(--line); }
+.td-cb, .shop-item .check, .sf-check i, .mo-check { flex: none; box-sizing: border-box; width: var(--tick, calc(26px * var(--scale))); height: var(--tick, calc(26px * var(--scale))); border-radius: 50%; border: 2px solid var(--muted); background: none; display: grid; place-items: center; color: var(--on-green); font-size: .8rem; font-style: normal; font-weight: 800; }
+.td-item.done .td-cb, .shop-item.done .check, .sf-check.on i, :is(.mo-item, .yt-item).done .mo-check { background: var(--green-fill); border-color: var(--green); }
+.td-item.done .td-cb::after, :is(.mo-item, .yt-item).done .mo-check::after { content: "✓"; }
 .td-item.done .td-t { text-decoration: line-through; color: var(--muted); }
-.td-t { flex: 1; min-width: 0; text-align: left; font-size: .98rem; font-weight: 600; color: var(--text); line-height: 1.25; overflow-wrap: anywhere; padding: 2px 0; }
+.td-t, .shop-name { flex: 1; min-width: 0; text-align: left; font-size: .98rem; font-weight: 600; color: var(--text); line-height: 1.25; overflow-wrap: anywhere; padding: 2px 0; }
 .td-sub { font-weight: 500; color: var(--muted); font-size: .8rem; margin-left: 6px; }
 .td-note { display: block; margin-top: 1px; font-size: .84rem; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .td-note-in { flex: none; width: 100%; min-height: var(--touch); max-height: 40vh; padding: 14px 22px; border-radius: 18px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; font-size: 1.1rem; line-height: 1.35; resize: none; outline: none; }
@@ -2500,10 +2483,11 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .td-av.all { background: var(--line); font-size: .72rem; }
 /* Større og luftigere på de store skærme (Runes ønske 1. jan) */
 @media (min-width: 769px) {
-  .td-sec { font-size: .92rem; margin-top: 14px; }
-  .td-item { gap: 12px; min-height: calc(54px * var(--scale)); padding: 7px 12px 7px 10px; border-radius: 14px; }
-  .td-cb { width: calc(32px * var(--scale)); height: calc(32px * var(--scale)); font-size: 1rem; }
-  .td-t { font-size: 1.24rem; }
+  .ls-sec { padding: 12px 14px 4px; }
+  .td-sec, .shop-group { font-size: .92rem; }
+  .td-item, .shop-item { gap: 12px; min-height: calc(54px * var(--scale)); padding: 7px 2px; }
+  .td-cb, .shop-item .check, .sf-check i { --tick: calc(32px * var(--scale)); font-size: 1rem; }
+  .td-t, .shop-name { font-size: 1.24rem; }
   .td-note { font-size: 1.04rem; margin-top: 2px; }
   .td-sub { font-size: .96rem; }
   .td-due { font-size: .92rem; padding: 3px 10px; }
@@ -2695,7 +2679,7 @@ body { background:
   .event, .device, .theme-preset, .pick, .prod, .stat, .zone, .energy-col, .ch-kid, .ed-row, .feed-row, .goal-opt, .ch-family, .cm-family, .dt-row, .dt-meal, .wxd-day,
   .dv-controls, .dv-row, .pd-card, .pd-hour, .mo-item, .sh-sec, .rb, .yc, .yc-preset, .sk-wd, .sk-hw, .sk-other, .uf-setup, .uf-tile, .uf-console, .uf-dev,
   .g-person, .g-family, .g-ed-goals, .ins-tile, .pool-g, .pool-dev, .hps-row, .xp-eta, .st-guard, .mu-room, .md-day, .md-swap, .md-kpis div, .md-steps li, .md-person, .md-pick, .md-shopt,
-  .td-item, .pl-cell, .pl-meal, .pl-mday2, .pl-bt, .ff, .ff-hero, .carline, .carline .cd, .car-opt, .car-row, .car-batt, .mc-day, .mc-side, .tb-card, .m-more-btn, .mt-wx, .mt-meal, .mt-ev
+  .pl-cell, .pl-meal, .pl-mday2, .pl-bt, .ff, .ff-hero, .carline, .carline .cd, .car-opt, .car-row, .car-batt, .mc-day, .mc-side, .tb-card, .m-more-btn, .mt-wx, .mt-meal, .mt-ev
 ) { box-shadow: var(--shadow-tile); }
 :where(.login-card) { box-shadow: var(--shadow-soft); }
 
@@ -3026,7 +3010,8 @@ div.prod.offer.has::after { display: none; } /* kortet åbner detaljer; ✓-knap
 
   /* Indkøb som egen fane */
   .grid[data-tab="indkob"] > .card:not(.card-shopping) { display: none; }
-  .grid[data-tab="indkob"] .shop-item { min-height: 3rem; font-size: 1.15rem; }
+  .grid[data-tab="indkob"] .shop-item { min-height: 3rem; }
+  .grid[data-tab="indkob"] .shop-name { font-size: 1.15rem; }
 }
 
 /* Lister ruller kun lodret: intet sidelæns træk på touch (19. dec).
@@ -3400,7 +3385,6 @@ dialog,
   .cal-col .event-title { font-size: 1.2rem; }
   .meal-day { font-size: .98rem; }
   .meal:not(.today) .meal-dish { font-size: 1.2rem; }
-  .shop-name { font-size: 1.15rem; }
   .wx-text { font-size: 1.15rem; }
   .wx-hl, .wx-meta { font-size: .98rem; }
   .wx-h { font-size: .95rem; } .wx-h .wd-name { font-size: .9rem; } .wx-h .wd-rain { font-size: .82rem; }
