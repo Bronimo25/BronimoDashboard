@@ -415,16 +415,14 @@ body.locked > header, body.locked > main { visibility: hidden; }
 .waste-when b { color: var(--text); }
 .waste-what { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .waste-chip { background: var(--card-2); border-radius: 999px; padding: 3px 12px; font-weight: 600; font-size: 1rem; }
-.waste-later { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+.waste-types { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 3px; font-size: 1rem; font-weight: 600; }
+.waste-type { white-space: nowrap; }
 .waste.soon { outline: 2px solid var(--amber); }
-.waste.soon .waste-chip { background: var(--tint-amber); }
 /* Tømning i morgen (fra kl. 15): orange kort med blød puls, og grønt når den er sat ud */
 .waste.alert { background: var(--amber-fill); color: var(--on-amber); animation: wastepulse 2.4s ease-in-out infinite; }
 .waste.alert .waste-when, .waste.alert .waste-when b { color: var(--on-amber); }
 .waste.alert .waste-when b { font-size: 1.1rem; }
-.waste.alert .waste-chip { background: rgba(255,255,255,.45); color: var(--on-amber); }
 .waste.putout { outline: 2px solid var(--green); }
-.waste.putout .waste-chip { background: var(--tint-green); }
 @keyframes wastepulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(245,207,142,.55), 0 4px 14px rgba(20,30,50,.05); }
   50% { box-shadow: 0 0 0 12px rgba(245,207,142,0), 0 4px 14px rgba(20,30,50,.05); }
