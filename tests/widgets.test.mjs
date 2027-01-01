@@ -109,6 +109,14 @@ for (const [time, want] of [['2026-12-21T14:59', false], ['2026-12-21T15:00', tr
   });
 }
 
+test('affald: kortet viser korte navne for næste tømning, og ukendte titler som de er', (t) => {
+  at(t, '2027-01-01T19:00');
+  const day = (d, ...titles) => titles.map((x) => ev(x, `2027-01-${d}`, `2027-01-${d + 1}`, 'Tømning'));
+  const html = calendar([...day(13, 'Rest-/madaffald', 'Papir/småt pap og glas/metal', 'Juletræer'), ...day(27, 'Rest-/madaffald', 'Plast/fødevarekarton')]).$('#waste').innerHTML;
+  for (const s of ['Onsdag 13. jan.', 'om 12 dage', 'Rest og mad<', 'Papir, glas og metal<', '>Juletræer<']) assert.ok(html.includes(s), s);
+  assert.ok(!html.includes('Plast'), 'den næste igen står kun i popuppen');
+});
+
 test('farver: kontrasten regnes efter WCAG', () => {
   const { contrast } = load(['theme.js']).window.Theme;
   assert.equal(Math.round(contrast('#000000', '#ffffff')), 21); assert.equal(contrast('#123456', '#123456'), 1);

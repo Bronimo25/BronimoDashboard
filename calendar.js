@@ -107,7 +107,7 @@
 
   const clock = (d) => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
-  // Affald: næste tømning (og den efter) fra tømningskalenderen.
+  // Affald: næste tømning fra tømningskalenderen. De følgende står i popuppen.
   // Fra kl. 15 dagen før (og til kl. 9 på tømningsdagen) bliver kortet orange med "Sæt ud i aften",
   // og der kommer et banner øverst på Hjem. "Sat ud ✓" gemmes i Supabase (waste_putout), så alle skærme følger med.
   const ALERT_FROM = 15; // kl. dagen før
@@ -146,38 +146,29 @@
 
   const typesText = (types) => (types.length > 1 ? `${types.slice(0, -1).join(', ')} og ${types[types.length - 1]}` : types[0] || 'Skrald');
 
+  // Kortet i toppen har kun plads til korte navne. FFV's fulde navne står i popuppen og i kalenderen.
+  const WASTE_SHORT = [[/rest|mad/i, '🍏', 'Rest og mad'], [/papir|glas|metal/i, '📰', 'Papir, glas og metal'], [/plast|karton/i, '🥤', 'Plast og karton']];
+  const wasteShort = (title) => { const hit = WASTE_SHORT.find(([re]) => re.test(title)); return hit ? { icon: hit[1], name: hit[2] } : { icon: '', name: title }; };
+
   function renderWaste(today) {
     const el = $('#waste');
     const byDay = wasteDays(today);
-    const next = [...byDay.keys()].sort((a, b) => a - b).slice(0, 2);
+    const next = [...byDay.keys()].sort((a, b) => a - b)[0];
     const alert = wasteAlert();
     renderWasteBanner(alert);
     el.classList.remove('alert', 'putout');
-    if (!next.length) { el.hidden = !calendars.some((c) => isWasteName(c.name)); el.classList.remove('soon'); el.innerHTML = '<div class="waste-when">Ingen tømning de næste 30 dage</div>'; return; }
+    if (!next) { el.hidden = !calendars.some((c) => isWasteName(c.name)); el.classList.remove('soon'); el.innerHTML = '<div class="waste-when">Ingen tømning de næste 30 dage</div>'; return; }
     el.hidden = false;
-    const label = (k) => {
-      const d = new Date(k); const diff = Math.round((k - today) / 86400000);
-      return diff === 0 ? 'I dag' : diff === 1 ? 'I morgen' : cap(d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' }));
-    };
-    const soon = Math.round((next[0] - today) / 86400000) <= 1;
-    el.classList.toggle('soon', soon && !alert);
-    const chips = byDay.get(next[0]).map((t) => `<span class="waste-chip">${esc(t)}</span>`).join('');
-    const later = next[1] ? `<div class="waste-later">Derefter ${esc(label(next[1]).toLowerCase())}: ${esc(byDay.get(next[1]).join(', '))}</div>` : '';
-    if (alert && alert.done) {
-      el.classList.add('putout');
-      el.innerHTML = `<div class="waste-icon">✅</div><div class="waste-text">
-        <div class="waste-when"><b>Sat ud</b> · tømning ${esc(alert.tonight ? 'i morgen' : 'i dag')}</div>
-        <div class="waste-what">${chips}</div>${later}</div>`;
-    } else if (alert) {
-      el.classList.add('alert');
-      el.innerHTML = `<div class="waste-icon">🗑️</div><div class="waste-text">
-        <div class="waste-when"><b>${alert.tonight ? 'Sæt ud i aften' : 'Sæt ud nu'}</b> · tømning ${esc(alert.tonight ? 'i morgen' : 'i dag')}</div>
-        <div class="waste-what">${chips}</div></div>`;
-    } else {
-      el.innerHTML = `<div class="waste-icon">🗑️</div><div class="waste-text">
-        <div class="waste-when">Næste tømning · <b>${esc(label(next[0]))}</b></div>
-        <div class="waste-what">${chips}</div>${later}</div>`;
-    }
+    const diff = Math.round((next - today) / 86400000);
+    el.classList.toggle('soon', diff <= 1 && !alert);
+    const types = `<div class="waste-types">${byDay.get(next).map(wasteShort).map((t) => `<span class="waste-type">${t.icon ? `${t.icon} ` : ''}${esc(t.name)}</span>`).join('')}</div>`;
+    const card = (icon, head, sub) => `<div class="waste-icon">${icon}</div><div class="waste-text">
+        <div class="waste-when"><b>${esc(head)}</b>${sub ? ` · ${esc(sub)}` : ''}</div>${types}</div>`;
+    if (alert) {
+      el.classList.add(alert.done ? 'putout' : 'alert');
+      el.innerHTML = card(alert.done ? '✅' : '🗑️', alert.done ? 'Sat ud' : alert.tonight ? 'Sæt ud i aften' : 'Sæt ud nu', `tømning ${alert.tonight ? 'i morgen' : 'i dag'}`);
+    } else if (diff <= 1) el.innerHTML = card('🗑️', diff ? 'I morgen' : 'I dag', 'tømning');
+    else el.innerHTML = card('🗑️', cap(new Date(next).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' })), `om ${diff} dage`);
   }
 
   function renderWasteBanner(alert) {
