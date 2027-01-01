@@ -1,4 +1,5 @@
-// 🗓️ Planlæg: Rune og Lærke side om side (uge/måned), hvem har bilen, og fri/ferie.
+// 🗓️ Planlæg: familiens uge som en tavle (rækker: Rune, Lærke, børn og fælles, bil, aftensmad), måned, og fri/ferie.
+// Tryk på en dag viser den time for time. På mobil: den valgte dag øverst og resten af ugen kort nedenunder.
 // Aftaler hentes fra Supabase-funktionen "kalender" (iCloud + Outlook-links) med ?from=&days= (op til 200 dage i ét kald;
 // ældre udgave af funktionen: højst 42 dage pr. kald).
 // Bil, fast bil pr. ugedag, egne fridage og hvem-ejer-hvilken-kalender ligger i plan_car, plan_car_weekly,
@@ -13,13 +14,15 @@
   const DEF_PEOPLE = [{ name: 'Rune' }, { name: 'Lærke' }];
   const KIDS = { name: 'Børn' };
   const NONE = 'none';
-  const H0 = 6; const H1 = 22; // tidsstriben viser 06–22
+  const SHARED = 'Fælles';
+  const H0 = 6; const H1 = 22; // dagen time for time viser mindst 06–22
   const WORK0 = 8; const WORK1 = 16; // "optaget" = aftale i tidsrummet 08–16
   const FREE_RE = /\b(ferie\w*|\w*ferie|fri|fridag\w*|afspadser\w*|orlov|omsorgsdag\w*|feriefridag\w*|holiday|vacation|out of office|ooo|day off|pto)\b/i;
   const VAC_RE = /ferie|holiday|vacation/i;
   const ONLINE_RE = /teams|zoom|online|google meet|hjemme|hjemmefra|remote|microsoft/i;
   const WD = ['Mandag', 'Tirsdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lørdag', 'Søndag'];
   const WD_S = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
+  const HIDDEN_KEY = 'bronimo.calendar.hidden'; // kalendere slået fra på Hjem
   const MONTHS = ['januar', 'februar', 'marts', 'april', 'maj', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'december'];
   const VIEW_KEY = 'bronimo.plan.view';
   const OK_KEY = 'bronimo.plan.okConflicts';
@@ -33,7 +36,7 @@
   let places = new Map(); // 'YYYY-MM-DD|Navn' -> 'kontor' | 'hjemme' | 'fri' | 'ingen'
   let placesWeekly = new Map(); // '1|Navn' -> sted (1 = mandag)
   let view = localStorage.getItem(VIEW_KEY) === 'month' ? 'month' : 'week';
-  let anchor = today0(); // dagen der vises omkring
+  let anchor = today0(); // dagen der vises omkring (på mobil også den valgte dag)
   let status = 'Henter…'; let dbError = '';
   const ranges = new Map(); // nøgle -> { at, from, to, events }
   let okConflicts = new Set(JSON.parse(localStorage.getItem(OK_KEY) || '[]'));
@@ -180,6 +183,34 @@
     return allEvents().filter((e) => e.allDay && cals.includes(e.calendar) && !isFreeEv(e) && onDay(e, d));
   }
 
+  // Børn og fælles: alt fra de kalendere, der hverken er Runes eller Lærkes (undtagen madplan, affald, skoleferie og dem, der er slået fra på Hjem)
+  const KID_NAMES = ['Filippa', 'William'];
+  const kidOf = (e) => {
+    const color = (n) => window.People.color(n);
+    for (const txt of [e.calendar, e.title]) { const c = window.People.is(txt || '') && window.People.color(txt); const k = c && KID_NAMES.find((n) => color(n) === c); if (k) return k; }
+    return SHARED;
+  };
+  function restOf(d) {
+    let hidden = []; try { hidden = JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]'); } catch { /* ignorer */ }
+    return allEvents().filter((e) => !special(e.calendar) && !ownerOf(e.calendar) && !hidden.includes(e.calendar) && !(e.allDay && VAC_RE.test(e.title || '')) && onDay(e, d))
+      .sort((a, b) => (b.allDay - a.allDay) || a.s - b.s).map((e) => ({ ...e, who: kidOf(e) }));
+  }
+  const mealOn = (d) => { const e = allEvents().find((x) => /^madplan$/i.test(x.calendar.trim()) && onDay(x, d)); return e ? e.title : ''; };
+  // Måneden viser ikke almindelige møder i arbejdstiden fra arbejdskalenderne (Outlook-links), ellers drukner resten
+  function monthEvents(d) {
+    const feeds = new Set(calendars.filter((c) => c.feed).map((c) => c.name));
+    const w0 = new Date(d); w0.setHours(7); const w1 = new Date(d); w1.setHours(17);
+    const own = people.flatMap((p) => [...allDayOf(p.name, d), ...timedOf(p.name, d)].map((e) => ({ ...e, who: p.name })))
+      .filter((e) => e.allDay || !feeds.has(e.calendar) || wd(d) >= 5 || e.s < w0 || e.e > w1);
+    return [...own, ...restOf(d)].sort((a, b) => (b.allDay - a.allDay) || a.s - b.s);
+  }
+  // Klokkeslæt på netop den dag (aftaler kan gå over midnat)
+  function timeTxt(e, d) {
+    const n = addDays(d, 1); const before = e.s < d; const after = e.e > n;
+    if (e.allDay || (before && after)) return 'Hele dagen';
+    return `${before ? '' : hm(e.s)}–${after ? '' : hm(e.e)}`;
+  }
+
   // Bløde ikoner til dagsmærkerne (Runes ønske 14. dec: emojierne var kedelige). Samme stil som vejrikonerne.
   if (!document.getElementById('plDefs')) {
     document.body.insertAdjacentHTML('beforeend', `<svg id="plDefs" width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -273,6 +304,8 @@
     return out;
   }
   const conflictKey = (d) => iso(d);
+  // Kræver svar: en konflikt i dag eller frem, som I ikke har valgt bil til for netop den dag (en fast ugedag er ikke et svar)
+  const needsCar = (d, conf) => conf.length > 0 && d >= today0() && !carDays.has(iso(d)) && !okConflicts.has(conflictKey(d));
 
   /* ---------- Hent ---------- */
   function viewRange() {
@@ -361,143 +394,198 @@
 
   function head() {
     const v = viewRange();
-    const label = view === 'week'
+    $('#planLabel').textContent = view === 'week'
       ? `Uge ${isoWeek(v.from)} · ${rangeTxt(v.from, addDays(v.from, 6))}`
       : `${cap(MONTHS[anchor.getMonth()])} ${anchor.getFullYear()}`;
-    $('#planLabel').textContent = label;
     card.querySelectorAll('[data-pview]').forEach((b) => b.classList.toggle('active', b.dataset.pview === view));
-    $('#planLegend').innerHTML = people.map((p) => `<span><i style="background:${esc(colorOf(p.name))}"></i>${esc(p.name)}</span>`).join('')
-      + '<span><i style="background:var(--green-fill)"></i>Fri</span><span><i style="background:var(--amber-fill)"></i>Ferie</span>';
   }
 
-  const dot = (name, cls = '') => `<span class="pl-av ${cls}" style="background:${esc(colorOf(name))}">${esc(name[0])}</span>`;
+  const dot = (name, cls = '') => `<span class="pl-av ${cls}" style="background:${esc(colorOf(name))}">${name === SHARED ? '♥' : esc(name[0])}</span>`;
 
-  function carCell(d, conf) {
-    const dr = driverOn(d);
-    const warn = conf.length && !okConflicts.has(conflictKey(d));
-    if (!dr.v) return `<button type="button" class="pl-car none${warn ? ' warn' : ''}" data-car="${iso(d)}"><span class="cw">🚗 ${warn ? 'Begge skal afsted ⚠️' : 'Ingen valgt'}</span><span class="chg">Vælg ›</span></button>`;
-    if (dr.v === NONE) return `<button type="button" class="pl-car none" data-car="${iso(d)}"><span class="cw">🏠 Holder hjemme</span><span class="chg">Skift ›</span></button>`;
-    return `<button type="button" class="pl-car${warn ? ' warn' : ''}" data-car="${iso(d)}"><span class="cw">🚗 ${dot(dr.v)}${esc(dr.v)}${warn ? ' ⚠️' : ''}${dr.fixed ? ' <small>fast</small>' : ''}</span><span class="chg">Skift ›</span></button>`;
+  // Bil: ét tryk vælger for dagen. Tryk på den valgte åbner arket, hvor den kan gøres fast eller fjernes.
+  function carSeg(d, conf) {
+    const dr = driverOn(d); const k = iso(d);
+    return `<div class="pl-seg${needsCar(d, conf) ? ' warn' : ''}" role="group" aria-label="Hvem har bilen ${WD[wd(d)].toLowerCase()}?">`
+      + [...people.map((p) => p.name), NONE].map((n) => { const on = dr.v === n; return `<button type="button" class="${on ? 'on' : ''}${n === NONE ? ' n' : ''}"${n === NONE ? '' : ` style="--c:${esc(colorOf(n))}"`} data-drive="${k}|${esc(n)}" aria-pressed="${on}">${n === NONE ? 'Ingen' : esc(n)}${on && dr.fixed ? '<small>fast</small>' : ''}</button>`; }).join('') + '</div>';
   }
 
-  function tagOf(d, periods, conf) {
-    const s = people.map((p) => dayState(p.name, d, periods).st);
-    if (conf.length && !okConflicts.has(conflictKey(d))) return ['warn', 'Bil-konflikt', 'warn'];
-    if (s.every(isOff)) return ['free', s.some((x) => x === 'ferie') && s.every((x) => x === 'ferie') ? 'Begge ferie' : 'Begge fri', s.every((x) => x === 'ferie') ? 'ferie' : 'bothfree'];
-    const off = people.filter((p, i) => isOff(s[i]) && wd(d) < 5);
-    if (off.length) return ['free', `${off[0].name} ${s[people.indexOf(off[0])] === 'ferie' ? 'ferie' : 'fri'}`, s[people.indexOf(off[0])] === 'ferie' ? 'ferie' : 'fri'];
-    const home = people.filter((p, i) => s[i] === 'home');
-    if (home.length) return ['home', `${home.map((p) => p.name).join(' og ')} hjemmekontor`, 'home'];
-    return null;
+  // Hvor er personen den dag: fri/ferie, Kontor/Hjemme (valgt eller set i kalenderen), weekend, eller ikke valgt
+  function placeChip(name, d, periods) {
+    const f = freeOn(name, d, periods); const pl = placeOn(name, d).v;
+    let c; let t;
+    if (f) { c = f.kind; t = `${ico(f.kind)}${esc(f.title)}`; }
+    else if (pl === 'kontor') { c = 'kontor'; t = '🏢 Kontor'; }
+    else if (pl === 'hjemme' || dayState(name, d, periods).st === 'home') { c = 'hjemme'; t = `${ico('home')}Hjemme`; }
+    else if (wd(d) >= 5) { c = 'weekend'; t = 'Weekend'; }
+    else { c = 'none'; t = '＋ Hvor?'; }
+    return `<button type="button" class="pl-chip ${c}" data-place="${iso(d)}|${esc(name)}">${t}</button>`;
   }
 
-  // Aftaler der overlapper hinanden i samme stribe står ved siden af hinanden
-  function laneHtml(name, d, periods) {
-    const f = freeOn(name, d, periods);
-    if (f) return `<div class="pl-lane off ${f.kind}"><div class="pl-offtxt">${f.kind === 'ferie' ? '🌴' : '😎'}<br>${esc(f.title)}</div></div>`;
-    const evs = timedOf(name, d);
-    const day0 = new Date(d); day0.setHours(H0, 0, 0, 0);
-    const span = (H1 - H0) * 3600 * 1000;
-    const pos = (t) => Math.max(0, Math.min(100, (t - day0) / span * 100));
-    const cols = []; const placed = [];
-    for (const e of evs) {
-      let c = cols.findIndex((end) => end <= e.s); if (c < 0) { c = cols.length; cols.push(0); }
-      cols[c] = e.e; placed.push({ e, c });
-    }
-    const n = Math.max(1, cols.length);
-    const conf = new Set(conflicts(d).flatMap((x) => [x.a, x.b]));
-    const items = placed.filter(({ e }) => pos(e.e) > pos(e.s)).map(({ e, c }) => {
-      const t = pos(e.s); const b = pos(e.e);
-      return `<div class="pl-ev${conf.has(e) && !okConflicts.has(conflictKey(d)) ? ' clash' : ''}" data-pev="${esc(e.calendar)}|${esc(e.start)}" style="--c:${esc(colorOf(name))};top:${t}%;height:calc(${b - t}% - 2px);left:${c / n * 100}%;width:${100 / n}%">
-        <div class="t">${hm(e.s)}–${hm(e.e)}</div><div class="ti">${esc(e.title)}</div>${e.location ? `<div class="lo">📍 ${esc(e.location)}</div>` : ''}</div>`;
+  const row = (e, d, who, hot, avatar) => `<div class="pl-row${hot ? ' hot' : ''}" style="--c:${esc(colorOf(who))}">${avatar ? dot(who, 'sm') : ''}<b>${timeTxt(e, d)}</b><span class="ti">${esc(e.title)}</span>${e.location ? `<small>${esc(e.location)}</small>` : ''}</div>`;
+  const hotSet = (d, conf) => new Set(d < today0() || okConflicts.has(conflictKey(d)) ? [] : conf.flatMap((x) => [x.a, x.b]));
+  const personRows = (name, d, conf) => { const hot = hotSet(d, conf); return [...allDayOf(name, d), ...timedOf(name, d)].map((e) => row(e, d, name, hot.has(e))); };
+  const kidsFree = (d, periods) => periods.find((p) => p.person === KIDS.name && p.a <= d && p.b >= d);
+  const restRows = (d) => restOf(d).map((e) => row(e, d, e.who, false, true));
+  const kidsChip = (d, periods) => { const f = kidsFree(d, periods); return f ? `<span class="pl-chip ferie">${ico('ferie')}${esc(f.title)}</span>` : ''; };
+
+  function weekHtml(days, confs, periods) {
+    const t = today0();
+    const cls = (d) => `${iso(d) === iso(t) ? ' today' : ''}${d < t ? ' past' : ''}`;
+    const line = (label, cells) => `<div class="pl-lbl">${label}</div>${cells.join('')}`;
+    const cell = (d, top, rows) => `<div class="pl-cell${cls(d)}" data-dayopen="${iso(d)}">${top}<div class="pl-rows">${rows.join('')}</div></div>`;
+    const mine = people.map((p) => days.map((d, i) => personRows(p.name, d, confs[i])));
+    const rest = days.map(restRows);
+    // Rækkerne deler højden efter den travleste dag i hver
+    const fr = [...mine, rest].map((r, i) => `minmax(0, ${Math.min(6, Math.max(1, ...r.map((x) => x.length))) + (i < people.length ? 2 : 1)}fr)`).join(' ');
+    const b = batt();
+    return `<div class="pl-week" style="grid-template-rows:auto ${fr} auto auto"><div></div>`
+      + days.map((d) => `<button type="button" class="pl-day${cls(d)}" data-dayopen="${iso(d)}">${WD[wd(d)]}<small>${iso(d) === iso(t) ? 'i dag' : dshort(d)}</small></button>`).join('')
+      + people.map((p, j) => line(`${dot(p.name)}${esc(p.name)}`, days.map((d, i) => cell(d, placeChip(p.name, d, periods), mine[j][i])))).join('')
+      + line('🎒<span>Børn<small>og fælles</small></span>', days.map((d, i) => cell(d, kidsChip(d, periods), rest[i])))
+      + line(b && b.pct != null ? `<button type="button" data-xpeng title="Åbn bilen">🚗<span>Bil<small>${b.charging ? '⚡ ' : ''}${Math.round(b.pct)} %${b.range != null ? ` · ${Math.round(b.range)} km` : ''}</small></span></button>` : '🚗<span>Bil</span>', days.map((d, i) => `<div class="pl-bil${cls(d)}">${carSeg(d, confs[i])}</div>`))
+      + line('🍽️<span>Aftensmad</span>', days.map((d) => `<button type="button" class="pl-meal${cls(d)}" data-mad>${esc(mealOn(d)) || '<span class="mut">–</span>'}</button>`)) + '</div>';
+  }
+
+  // Mobil: syv dage som knapper, den valgte dag, og resten af ugen kort
+  function mobileHtml(days, confs, periods) {
+    const t = today0(); const i = wd(anchor); const d = days[i];
+    const box = (top, rows) => `<div class="pl-box"><div class="top">${top}</div>${rows.join('')}</div>`;
+    const strip = days.map((x) => {
+      const who = [...people.filter((p) => timedOf(p.name, x).length || allDayOf(p.name, x).length).map((p) => p.name), ...new Set(restOf(x).map((e) => e.who))];
+      return `<button type="button" class="${iso(x) === iso(d) ? 'on' : ''}${iso(x) === iso(t) ? ' today' : ''}" data-msel="${iso(x)}"><small>${WD_S[wd(x)]}</small>${x.getDate()}<i>${who.map((n) => `<s style="background:${esc(colorOf(n))}"></s>`).join('')}</i></button>`;
     }).join('');
-    const pl = placeOn(name, d).v;
-    const weekend = pl ? `<div class="pl-place ${pl}">${PLACES[pl].em} ${PLACES[pl].txt}</div>` : wd(d) >= 5 && !evs.length ? '<div class="pl-offtxt soft">Weekend</div>' : '';
-    return `<div class="pl-lane${pl === 'hjemme' ? ' home' : ''}">${weekend}${items}</div>`;
+    const where = (x) => {
+      const w = people.map((p) => { const f = freeOn(p.name, x, periods); const st = dayState(p.name, x, periods).st; return f ? f.kind : st === 'home' ? 'hjemme' : st === 'busy' && placeOn(p.name, x).v === 'kontor' ? 'på kontoret' : st === 'weekend' ? 'weekend' : ''; });
+      const parts = w.every((v) => v && v === w[0]) ? [w[0] === 'weekend' ? 'Weekend' : w[0] === 'hjemme' ? 'Begge hjemme' : w[0] === 'på kontoret' ? 'Begge på kontoret' : `Begge ${w[0]}`] : people.map((p, j) => (w[j] && w[j] !== 'weekend' ? `${p.name} ${w[j]}` : '')).filter(Boolean);
+      const dr = driverOn(x).v; if (dr && dr !== NONE) parts.push(`${dr} har bilen`);
+      return parts.join(' · ');
+    };
+    const rest = days.slice(i + 1).map((x) => {
+      const evs = [...people.flatMap((p) => [...allDayOf(p.name, x), ...timedOf(p.name, x)]), ...restOf(x)].sort((a, b) => (b.allDay - a.allDay) || a.s - b.s);
+      const sub = evs.slice(0, 3).map((e) => `${esc(e.title)}${e.allDay || e.s < x ? '' : ` ${hm(e.s)}`}`).join(' · ') + (evs.length > 3 ? ` · +${evs.length - 3} mere` : '');
+      return `<button type="button" class="pl-rest${needsCar(x, confs[wd(x)]) ? ' warn' : ''}" data-msel="${iso(x)}"><b>${WD_S[wd(x)]} ${x.getDate()}</b><span>${esc(where(x)) || (evs.length ? '' : 'Ingen aftaler')}</span><small>${sub}</small></button>`;
+    }).join('');
+    const meal = mealOn(d); const kids = restRows(d); const kf = kidsChip(d, periods);
+    return `<div class="pl-mob"><div class="pl-strip">${strip}</div>`
+      + people.map((p) => box(`${dot(p.name)}${esc(p.name)}${placeChip(p.name, d, periods)}`, personRows(p.name, d, confs[i]))).join('')
+      + (kids.length || kf ? box(`🎒 Børn og fælles${kf}`, kids) : '')
+      + box('🚗 Bil', [carSeg(d, confs[i])])
+      + (meal ? box(`🍽️ ${esc(meal)}`, []) : '')
+      + `<button type="button" class="pill-btn" data-dayopen="${iso(d)}">Vis dagen time for time</button>`
+      + (rest ? `<div class="pl-resth">Resten af ugen</div>${rest}` : '') + '</div>';
   }
+
+  // Fri/ferie på en dag som ét mærke: hvem, og hvad det hedder (skoleferiens navn vinder)
+  function bandOn(d, periods) {
+    const on = periods.filter((p) => p.a <= d && p.b >= d);
+    if (!on.length) return null;
+    const who = [...new Set(on.map((p) => p.person))];
+    const title = (on.find((p) => p.person === KIDS.name) || on.find((p) => p.kind === 'ferie') || on[0]).title;
+    return { who, title, kind: on.some((p) => p.kind === 'ferie') ? 'ferie' : 'fri', key: `${who.slice().sort().join()}|${title}` };
+  }
+  function monthHtml(periods) {
+    const t = today0();
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
+    const start = monday(first);
+    const weeks = Math.ceil((wd(first) + new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate()) / 7);
+    let h = `<div class="pl-month" style="--weeks:${weeks}"><div class="wn"></div>${WD.map((x, i) => `<div class="wdn"><span>${x}</span><span>${WD_S[i]}</span></div>`).join('')}`;
+    for (let i = 0; i < weeks * 7; i++) {
+      const d = addDays(start, i);
+      if (i % 7 === 0) h += `<div class="wn">${isoWeek(d)}</div>`;
+      const b = bandOn(d, periods);
+      const same = (n) => { const o = bandOn(addDays(d, n), periods); return o && o.key === b.key; };
+      const open = b && (i % 7 === 0 || !same(-1)); const end = b && (i % 7 === 6 || !same(1));
+      const home = people.filter((p) => placeOn(p.name, d).v === 'hjemme' && !freeOn(p.name, d, periods));
+      h += `<button type="button" class="pl-mday2${d.getMonth() === anchor.getMonth() ? '' : ' out'}${iso(d) === iso(t) ? ' today' : ''}${b ? ` ${b.kind}` : wd(d) >= 5 ? ' we' : ''}" data-dayopen="${iso(d)}">`
+        + `<div class="n">${d.getDate()}<span>${needsCar(d, conflicts(d)) ? ico('warn') : ''}${home.length ? `<span class="hj">${home.map((p) => dot(p.name, 'sm')).join('')}${ico('home')}</span>` : ''}</span></div>`
+        + (b ? `<div class="pl-band${open ? ' s' : ''}${end ? ' e' : ''}">${open ? `${b.who.map((n) => dot(n, 'sm')).join('')}<span>${esc(b.title)}</span>` : '&nbsp;'}</div>` : '')
+        + `<div class="pl-rows">${monthEvents(d).map((e) => `<div class="pl-mev" style="--c:${esc(colorOf(e.who))}">${dot(e.who, 'sm')}<span>${esc(e.title)}</span></div>`).join('')}</div></button>`;
+    }
+    return h + '</div>';
+  }
+
+  // Det der ikke er plads til, skjules bag "+N mere" (trykket åbner dagen)
+  function fitRows() {
+    card.querySelectorAll('.pl-rows').forEach((el) => {
+      const old = el.querySelector('.pl-more'); if (old) old.remove();
+      const rows = [...el.children]; rows.forEach((r) => { r.hidden = false; });
+      if (!el.clientHeight || el.scrollHeight <= el.clientHeight + 1) return;
+      const more = document.createElement('div'); more.className = 'pl-more'; el.append(more);
+      for (let n = rows.length - 1; n >= 0 && el.scrollHeight > el.clientHeight + 1; n--) { rows[n].hidden = true; more.textContent = `+${rows.length - n} mere`; }
+    });
+  }
+  document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') requestAnimationFrame(fitRows); });
+  window.addEventListener('resize', () => { clearTimeout(fitRows.t); fitRows.t = setTimeout(fitRows, 150); });
+
   function renderMain() {
     head();
     const body = $('#planBody');
     if (status) { body.innerHTML = `<div class="cal-empty">${esc(status)}</div>`; $('#planAlerts').innerHTML = ''; return; }
     const periods = freePeriods();
-    const t = today0();
     if (view === 'week') {
-      const from = monday(anchor);
-      const days = Array.from({ length: 7 }, (_, i) => addDays(from, i));
+      const days = Array.from({ length: 7 }, (_, i) => addDays(monday(anchor), i));
       const confs = days.map(conflicts);
-      let h = '<div class="pl-wk"><div></div>';
-      days.forEach((d, i) => {
-        const tag = tagOf(d, periods, confs[i]);
-        const ad = people.flatMap((p) => allDayOf(p.name, d).map((e) => `<div class="pl-ad" style="--c:${esc(colorOf(p.name))}">${esc(e.title)}</div>`)).join('');
-        h += `<div class="pl-dh${iso(d) === iso(t) ? ' today' : ''}"><span class="dn">${WD[wd(d)]} <span class="dd">${dshort(d)}</span></span>${tag ? `<span class="pl-tag ${tag[0]}">${tag[2] ? ico(tag[2]) : ''}${esc(tag[1])}</span>` : ''}${ad}</div>`;
-      });
-      h += '<div></div>' + days.map((d) => `<div class="pl-lh">${people.map((p) => { const pl = placeOn(p.name, d); return `<button type="button" class="${pl.v ? 'set' : ''}" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}${esc(p.name)}${pl.v ? ` <span class="pl-pl">${PLACES[pl.v].em}</span>` : ''}</button>`; }).join('')}</div>`).join('');
-      h += `<div class="pl-axis">${Array.from({ length: (H1 - H0) / 2 + 1 }, (_, i) => `<span style="top:${i * 2 / (H1 - H0) * 100}%">${String(H0 + i * 2).padStart(2, '0')}</span>`).join('')}</div>`;
-      h += days.map((d) => `<div class="pl-tb" style="--n:${people.length}">${people.map((p) => laneHtml(p.name, d, periods)).join('')}</div>`).join('');
-      h += `<div class="pl-carlbl">${battLabel()}</div>` + days.map((d, i) => carCell(d, confs[i])).join('') + '</div>';
-      // Mobil: én boks pr. dag
-      h += '<div class="pl-mwk">' + days.map((d, i) => {
-        const tag = tagOf(d, periods, confs[i]);
-        const rows = people.map((p) => {
-          const f = freeOn(p.name, d, periods);
-          const evs = timedOf(p.name, d);
-          const txt = f ? `<b>${f.kind === 'ferie' ? '🌴' : '😎'} ${esc(f.title)}</b>`
-            : evs.length ? evs.map((e) => `${hm(e.s)}–${hm(e.e)} ${esc(e.title)}${e.location ? ` <span class="mut">· ${esc(e.location)}</span>` : ''}`).join('<br>')
-              : `<span class="mut">${wd(d) >= 5 ? 'Weekend' : 'Ingen aftaler'}</span>`;
-          const pl = placeOn(p.name, d).v;
-          return `<button type="button" class="pl-mrow" data-place="${iso(d)}|${esc(p.name)}">${dot(p.name)}<div>${pl && pl !== 'fri' ? `<b>${PLACES[pl].em} ${PLACES[pl].txt}</b>${evs.length ? '<br>' : ''}` : ''}${pl && pl !== 'fri' && !evs.length ? '' : txt}</div><span class="chg">${pl ? '' : 'Hvor? ›'}</span></button>`;
-        }).join('');
-        return `<div class="pl-mday${iso(d) === iso(t) ? ' today' : ''}"><div class="hd"><span>${WD[wd(d)]} ${dshort(d)}</span>${tag ? `<span class="pl-tag ${tag[0]}">${tag[2] ? ico(tag[2]) : ''}${esc(tag[1])}</span>` : ''}</div>${rows}${carCell(d, confs[i])}</div>`;
-      }).join('') + '</div>';
-      body.innerHTML = h;
-      renderAlerts(days, confs, periods);
+      body.innerHTML = weekHtml(days, confs, periods) + mobileHtml(days, confs, periods);
+      renderAlerts(days, confs);
     } else {
-      const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-      const start = monday(first);
-      const lab = { busy: 'Optaget', home: '🏠 Hjemmekontor', fri: 'Fri', ferie: 'Ferie 🌴', weekend: 'Fri', none: '–' };
-      let h = '<div class="pl-mo">' + WD_S.map((x) => `<div class="pl-mwd">${x}</div>`).join('');
-      const both = { free: [] };
-      for (let i = 0; i < 42; i++) {
-        const d = addDays(start, i);
-        const inM = d.getMonth() === anchor.getMonth();
-        const st = people.map((p) => dayState(p.name, d, periods));
-        const cls = st.every((x) => isOff(x.st)) ? 'bothfree' : '';
-        if (inM && cls) both.free.push(d);
-        const conf = conflicts(d); const warn = conf.length && !okConflicts.has(conflictKey(d));
-        const dr = driverOn(d);
-        const car = dr.v && dr.v !== NONE ? `🚗 ${esc(dr.v)}` : dr.v === NONE ? '🏠 Bil hjemme' : '';
-        h += `<button type="button" class="pl-md ${inM ? '' : 'out'} ${iso(d) === iso(t) ? 'today' : ''} ${cls}" data-day="${iso(d)}"><div class="n">${d.getDate()}</div>`
-          + people.map((p, j) => `<div class="pl-st ${st[j].st}">${dot(p.name)}${esc(st[j].f && st[j].st !== 'weekend' ? (st[j].st === 'ferie' ? 'Ferie 🌴' : 'Fri') : placeOn(p.name, d).v === 'kontor' ? '🏢 Kontor' : lab[st[j].st])}</div>`).join('')
-          + (car || warn ? `<div class="bil${warn ? ' warn' : ''}">${car}${warn ? ' ⚠️ konflikt' : ''}</div>` : '') + '</button>';
-      }
-      body.innerHTML = h + '</div>';
-      const runs = (arr) => { const out = []; for (const d of arr) { const l = out[out.length - 1]; if (l && iso(addDays(l[1], 1)) === iso(d)) l[1] = d; else out.push([d, d]); } return out.map(([a, b]) => rangeTxt(a, b)).join(', '); };
-      $('#planAlerts').innerHTML = (both.free.length ? `<div class="pl-alert ok">${ico('bothfree')}<div><b>Begge fri:</b> ${esc(runs(both.free))}</div></div>` : '')
-        + (dbError ? `<div class="pl-alert">⚠️<div>${esc(dbError)}</div></div>` : '');
+      body.innerHTML = monthHtml(periods);
+      renderAlerts([], []);
     }
+    fitRows();
+    if (dayDlg && dayDlg.open) drawDay();
   }
 
-  function renderAlerts(days, confs, periods) {
+  // Det I skal tage stilling til: hvem tager bilen, når begge skal afsted hver sit sted hen
+  function renderAlerts(days, confs) {
     let h = '';
     days.forEach((d, i) => {
-      if (!confs[i].length || okConflicts.has(conflictKey(d))) return;
-      const c = confs[i][0];
-      const dr = driverOn(d).v;
-      const holder = people.find((p) => p.name === dr);
-      const other = holder ? people.find((p) => p !== holder) : null;
-      const ev = (p) => (p === people[0] ? c.a : c.b);
-      const txt = holder
-        ? `${esc(holder.name)} har bilen til ${esc(ev(holder).title)} i ${esc(ev(holder).location)}, men ${esc(other.name)} skal til ${esc(ev(other).title)} i ${esc(ev(other).location)}.`
-        : `${esc(people[0].name)} skal til ${esc(c.a.title)} i ${esc(c.a.location)} og ${esc(people[1].name)} til ${esc(c.b.title)} i ${esc(c.b.location)}.`;
-      h += `<div class="pl-alert">⚠️<div><b>${WD[wd(d)]} ${hm(c.s)}–${hm(c.e)}:</b> ${txt}</div><div class="btns">`
-        + (other ? `<button type="button" class="pill-btn" data-give="${iso(d)}" data-to="${esc(other.name)}">Giv bilen til ${esc(other.name)}</button>` : `<button type="button" class="pill-btn" data-car="${iso(d)}">Vælg bil</button>`)
-        + `<button type="button" class="pill-btn" data-ok="${iso(d)}">Vi klarer det</button></div></div>`;
+      if (!needsCar(d, confs[i])) return;
+      const c = confs[i][0]; const k = iso(d);
+      const at = (e) => `${esc(e.title)} (${esc(e.location)})`;
+      h += `<div class="pl-alert">${ico('warn')}<div><b>${iso(d) === iso(today0()) ? 'I dag' : WD[wd(d)]} kl. ${hm(c.s)}:</b> ${esc(people[0].name)} skal til ${at(c.a)} og ${esc(people[1].name)} til ${at(c.b)}. Hvem tager bilen?</div><div class="btns">`
+        + people.map((p) => `<button type="button" class="pill-btn" data-give="${k}" data-to="${esc(p.name)}">${esc(p.name)}</button>`).join('')
+        + `<button type="button" class="pill-btn" data-ok="${k}">Vi klarer det</button></div></div>`;
     });
-    const off = days.filter((d) => people.every((p) => isOff(dayState(p.name, d, periods).st)));
-    if (off.length) h += `<div class="pl-alert ok">${ico('bothfree')}<div><b>Begge fri:</b> ${off.map((d) => WD[wd(d)].toLowerCase()).join(', ')}.</div></div>`;
-    if (dbError) h += `<div class="pl-alert">⚠️<div>${esc(dbError)}</div></div>`;
+    if (dbError) h += `<div class="pl-alert err">⚠️<div>${esc(dbError)}</div></div>`;
     $('#planAlerts').innerHTML = h;
   }
+
+  /* ---------- Dagen time for time ---------- */
+  const dayDlg = $('#dayDialog');
+  let dayOpen = null;
+  function openDay(k) { dayOpen = k; drawDay(); if (!dayDlg.open) dayDlg.showModal(); }
+  function laneHtml(evs, d, h0, h1, conf) {
+    const at = (h) => { const x = new Date(d); x.setHours(h, 0, 0, 0); return x; };
+    const a = at(h0); const span = at(h1) - a;
+    const pos = (x) => Math.max(0, Math.min(100, (x - a) / span * 100));
+    // Aftaler der overlapper hinanden, står ved siden af hinanden
+    const ends = []; const placed = evs.map((e) => { let c = ends.findIndex((x) => x <= e.s); if (c < 0) c = ends.length; ends[c] = e.e; return { e, c }; });
+    const n = Math.max(1, ends.length); const hot = hotSet(d, conf);
+    return placed.map(({ e, c }) => {
+      const y = pos(e.s); const b = pos(e.e); const short = e.e - e.s < 50 * 60000;
+      return `<div class="pl-ev${short ? ' short' : e.e - e.s < 75 * 60000 ? ' mid' : ''}${hot.has(e) ? ' hot' : ''}" style="--c:${esc(colorOf(e.who))};top:${y}%;height:max(1.7rem, calc(${b - y}% - 2px));left:${c / n * 100}%;width:calc(${100 / n}% - 3px)"><span class="ti">${esc(e.title)}</span><span class="t">${timeTxt(e, d)}${e.location ? `<span class="lo"> · ${esc(e.location)}</span>` : ''}</span></div>`;
+    }).join('');
+  }
+  function drawDay() {
+    const d = fromIso(dayOpen); const periods = freePeriods(); const conf = conflicts(d); const n = addDays(d, 1);
+    $('#dayTitle').textContent = `${WD[wd(d)]} ${dshort(d)}`;
+    const rest = restOf(d);
+    const cols = [...people.map((p) => ({ top: `${dot(p.name)}<b>${esc(p.name)}</b>${placeChip(p.name, d, periods)}`, all: allDayOf(p.name, d).map((e) => ({ ...e, who: p.name })), evs: timedOf(p.name, d).map((e) => { e.who = p.name; return e; }) })),
+      { top: `🎒 <b>Børn og fælles</b>${kidsChip(d, periods)}`, all: rest.filter((e) => e.allDay), evs: rest.filter((e) => !e.allDay) }];
+    const timed = cols.flatMap((c) => c.evs);
+    const h0 = Math.min(H0, ...timed.map((e) => (e.s < d ? 0 : e.s.getHours())));
+    const h1 = Math.max(H1, ...timed.map((e) => (e.e >= n ? 24 : e.e.getHours() + (e.e.getMinutes() ? 1 : 0))));
+    const now = new Date(); const meal = mealOn(d);
+    $('#dayBody').innerHTML = `<div class="pl-dt" style="--h:${h1 - h0}"><div></div>${cols.map((c) => `<div class="pl-dt-h"><div>${c.top}</div>${c.all.map((e) => row(e, d, e.who, false)).join('')}</div>`).join('')}`
+      + `<div class="pl-axis">${Array.from({ length: h1 - h0 + 1 }, (_, i) => ((h0 + i) % 2 ? '' : `<span style="top:${i / (h1 - h0) * 100}%">${String(h0 + i).padStart(2, '0')}</span>`)).join('')}</div>`
+      + cols.map((c) => `<div class="pl-lane">${laneHtml(c.evs, d, h0, h1, conf)}${iso(now) === dayOpen && now.getHours() >= h0 && now.getHours() < h1 ? `<i class="pl-now" style="top:${(now.getHours() + now.getMinutes() / 60 - h0) / (h1 - h0) * 100}%"></i>` : ''}</div>`).join('') + '</div>';
+    $('#dayFoot').innerHTML = `<div class="pl-dt-car">🚗 <b>Bil</b>${carSeg(d, conf)}</div>${meal ? `<div class="pl-dt-meal">🍽️ ${esc(meal)}</div>` : ''}`;
+  }
+  $('#dayClose').addEventListener('click', () => dayDlg.close());
+  $('#dayPrev').addEventListener('click', () => stepDay(-1));
+  $('#dayNext').addEventListener('click', () => stepDay(1));
+  function stepDay(n) { dayOpen = iso(addDays(fromIso(dayOpen), n)); anchor = fromIso(dayOpen); loadEvents(); render(); }
+  if (window.BronimoSheet) BronimoSheet.drag(dayDlg, () => dayDlg.close());
 
   /* ---------- Fri og ferie ---------- */
   function renderFree() {
@@ -517,6 +605,7 @@
       i += Math.round((e - d) / 86400000);
     }
     const ndays = (r) => Math.round((r[1] - r[0]) / 86400000) + 1;
+    renderYear(periods, vac || next, !!vac);
     let h = '';
     if (next) {
       h += `<div class="ff-hero"><span class="k">NÆSTE GANG I BEGGE HAR FRI</span><span class="v">${iso(next[0]) === iso(t) ? 'I dag' : esc(rangeTxt(next[0], next[1]))}</span>`;
@@ -530,28 +619,44 @@
       const wdN = p.person !== KIDS.name && p.b > p.a ? ` · ${workdays(p.a, p.b)} arbejdsdage` : '';
       return `<button type="button" class="ff"${p.id ? ` data-free="${esc(p.id)}"` : ''}><span class="em">${em}</span><div class="tx"><div class="ti">${p.person === KIDS.name ? '' : `${esc(p.person)}: `}${esc(p.title)}</div><div class="dt">${esc(rangeTxt(p.a, p.b))}${wdN}</div></div><span class="src">${esc(p.src)}</span>${dot(p.person)}</button>`;
     }).join('') : '<div class="cal-empty">Ingen fri eller ferie fundet. Tryk ＋ Tilføj.</div>';
-    // De næste 12 måneder på én gang
-    const m0 = new Date(t.getFullYear(), t.getMonth(), 1);
-    const lanes = [...people.map((p) => p.name), KIDS.name];
-    h += '<div class="ff-sub">De næste 12 måneder</div><div class="ff-yr"><span></span>';
-    for (let m = 0; m < 12; m++) { const d = new Date(m0.getFullYear(), m0.getMonth() + m, 1); h += `<span class="mn">${MONTHS[d.getMonth()][0].toUpperCase()}</span>`; }
-    for (const name of lanes) {
-      h += `<span>${esc(name)}</span>`;
-      for (let m = 0; m < 12; m++) {
-        const a = new Date(m0.getFullYear(), m0.getMonth() + m, 1);
-        const dim = new Date(a.getFullYear(), a.getMonth() + 1, 0).getDate();
-        let segs = '';
-        for (const p of periods.filter((x) => x.person === name)) {
-          const s = p.a < a ? a : p.a; const e = p.b > new Date(a.getFullYear(), a.getMonth(), dim) ? new Date(a.getFullYear(), a.getMonth(), dim) : p.b;
-          if (e < s) continue;
-          segs += `<span style="--c:${esc(colorOf(name))};left:${(s.getDate() - 1) / dim * 100}%;width:${(e.getDate() - s.getDate() + 1) / dim * 100}%"></span>`;
-        }
-        h += `<div class="ln">${segs}</div>`;
-      }
-    }
-    h += '</div><p class="ff-hint">Fri og ferie findes i jeres kalendere de næste 4 måneder (aftaler der hedder fx Ferie, Fri eller Afspadsering) og i skolens kalender. Ferie længere ude tilføjes med ＋. Tryk ⚙️ for at vælge, hvilke kalendere der er hvis.</p>';
+    h += '<p class="ff-hint">Fri og ferie findes i jeres kalendere de næste 4 måneder (aftaler der hedder fx Ferie, Fri eller Afspadsering) og i skolens kalender. Ferie længere ude tilføjes med ＋. Tryk ⚙️ for at vælge, hvilke kalendere der er hvis.</p>';
     el.innerHTML = h;
+    if ($('#freeList').open) $('#freeListBody').innerHTML = h;
   }
+  // De næste 12 måneder som ét bånd pr. person, med navne dér hvor der er plads
+  function renderYear(periods, hero, isVac) {
+    const t = today0();
+    const m0 = new Date(t.getFullYear(), t.getMonth(), 1); const end = new Date(t.getFullYear(), t.getMonth() + 12, 1);
+    const pct = (d) => (d - m0) / (end - m0) * 100;
+    const months = Array.from({ length: 12 }, (_, i) => new Date(m0.getFullYear(), m0.getMonth() + i, 1));
+    const lane = (name) => {
+      const own = periods.filter((p) => p.person === name && p.b >= m0 && p.a < end);
+      return own.map((p, i) => {
+        const a = Math.max(0, pct(p.a)); const b = Math.min(100, pct(addDays(p.b, 1)));
+        const room = (i + 1 < own.length ? pct(own[i + 1].a) : 100) - b;
+        const label = room > p.title.length * 0.34 + 1 ? esc(p.title) : '';
+        return `<button type="button" class="yb" style="left:${a}%" ${p.id ? `data-free="${esc(p.id)}"` : 'data-freelist'} aria-label="${esc(`${name}: ${p.title}, ${rangeTxt(p.a, p.b)}`)}"><i style="width:calc(var(--yw) * ${(b - a) / 100})"></i>${label ? `<span>${label}</span>` : ''}</button>`;
+      }).join('');
+    };
+    const inDays = hero ? Math.round((hero[0] - t) / 86400000) : 0;
+    const kids = hero && isVac && periods.some((p) => p.person === KIDS.name && p.a <= hero[1] && p.b >= hero[0]);
+    $('#freeYear').innerHTML = `<button type="button" class="yh" data-freelist><small>${isVac ? 'Næste ferie sammen' : 'Næste gang I begge har fri'}</small><b>${hero ? esc(rangeTxt(hero[0], hero[1])) : 'Ikke planlagt'}</b><small>${hero ? `${inDays <= 0 ? 'Nu' : inDays === 1 ? 'I morgen' : `Om ${inDays} dage`}${kids ? ' · børnene har også fri' : ''} · ` : ''}Se alle ›</small></button>`
+      + `<div class="yg"><span></span><div class="ym">${months.map((m) => `<span style="left:${pct(m)}%">${cap(MONTHS[m.getMonth()].slice(0, 3))}</span>`).join('')}</div>`
+      + [...people.map((p) => p.name), KIDS.name].map((n) => `<span>${esc(n)}</span><div class="yl" style="--c:${esc(colorOf(n))}">${months.slice(1).map((m) => `<u style="left:${pct(m)}%"></u>`).join('')}<em style="left:${pct(t)}%"></em>${lane(n)}</div>`).join('') + '</div>';
+    sizeYear();
+  }
+  function sizeYear() { const l = $('#freeYear').querySelector('.yl'); if (l) $('#freeYear').style.setProperty('--yw', `${l.clientWidth}px`); }
+  document.addEventListener('dash:tab', (e) => { if (e.detail === 'planlaeg') requestAnimationFrame(sizeYear); });
+  window.addEventListener('resize', sizeYear);
+  const freeListDlg = $('#freeList');
+  function openFreeList() { $('#freeListBody').innerHTML = $('#freeBody').innerHTML; freeListDlg.showModal(); }
+  $('#freeListClose').addEventListener('click', () => freeListDlg.close());
+  freeListDlg.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-free]');
+    if (e.target === freeListDlg || f) freeListDlg.close();
+    if (f) openFree(f.dataset.free);
+  });
+  if (window.BronimoSheet) BronimoSheet.drag(freeListDlg, () => freeListDlg.close());
 
   /* ---------- Bilens batteri (fra Xpeng-fanen) ---------- */
   const LOW = 25; // under dette: "Sæt bilen til i aften"
@@ -574,11 +679,7 @@
     const st = b.charging ? `⚡ lader${b.fullAt ? `, fuld kl. ${hm(b.fullAt)}` : ''}` : b.plugged ? '🔌 sat til' : b.pct < LOW ? 'bør lades' : '';
     return `<span>🔋 <b>${Math.round(b.pct)} %</b></span><div class="bar"><i style="width:${Math.max(2, Math.min(100, b.pct))}%;background:${battCol(b.pct)}"></i></div><span>${b.range != null ? `${Math.round(b.range)} km` : ''}${st ? ` · ${st}` : ''}</span>`;
   }
-  function battLabel() {
-    const b = batt(); if (!b || b.pct == null) return '🚗';
-    return `<button type="button" class="pl-btv" data-xpeng title="Åbn bilen">🚗<span class="cellv"><i style="background:${battCol(b.pct)};height:${Math.max(4, Math.min(100, b.pct))}%"></i></span><b>${Math.round(b.pct)} %</b>${b.charging ? '<span class="bolt">⚡</span>' : ''}</button>`;
-  }
-  document.addEventListener('xpeng-updated', () => { renderCarLine(); const l = card.querySelector('.pl-carlbl'); if (l) l.innerHTML = battLabel(); if (carDlg.open) drawCar(); });
+  document.addEventListener('xpeng-updated', () => { renderCarLine(); if (!status) renderMain(); if (carDlg.open) drawCar(); });
 
   /* ---------- Bil-linje på Hjem ---------- */
   function renderCarLine() {
@@ -635,7 +736,7 @@
     drawCar();
   });
   $('#carWeekly').addEventListener('change', () => { carEdit.weekly = $('#carWeekly').checked; });
-  async function writeCar(day, driver, weekly) {
+  async function writeCar({ day, driver, weekly, orig, answer }) {
     const d = fromIso(day); const w = wd(d) + 1;
     const me = window.Auth && window.Auth.user ? window.Auth.user.displayName : null;
     const ops = [];
@@ -645,10 +746,10 @@
     } else {
       // Afviger fra den faste ugedag: gem dagen for sig. Ingen fast + intet valg = slet dagen.
       const fixed = carWeekly.get(w);
-      if (driver && driver !== fixed) ops.push(sb().from('plan_car').upsert({ day, driver, set_by: me, set_at: new Date().toISOString() }));
+      if (driver && (answer || driver !== fixed)) ops.push(sb().from('plan_car').upsert({ day, driver, set_by: me, set_at: new Date().toISOString() }));
       else if (!driver && fixed) ops.push(sb().from('plan_car').upsert({ day, driver: NONE, set_by: me, set_at: new Date().toISOString() }));
       else ops.push(sb().from('plan_car').delete().eq('day', day));
-      if (carWeekly.has(w) && carEdit && carEdit.orig.weekly && !weekly) ops.push(sb().from('plan_car_weekly').delete().eq('weekday', w));
+      if (carWeekly.has(w) && orig.weekly) ops.push(sb().from('plan_car_weekly').delete().eq('weekday', w));
     }
     const res = await Promise.all(ops);
     const err = res.find((r) => r.error); if (err) throw err.error;
@@ -658,6 +759,13 @@
     carDlg.close();
     const e = carEdit; if (!e) return;
     if (e.driver === e.orig.driver && e.weekly === e.orig.weekly) return;
+    saveCar(e);
+  }
+  // Ét tryk i ugen eller svaret på en bil-konflikt: gælder kun den dag, den faste ugedag røres ikke
+  function quickCar(day, driver, answer = false) {
+    saveCar({ day, driver, weekly: false, answer, orig: { driver: driverOn(fromIso(day)).v, weekly: false } });
+  }
+  async function saveCar(e) {
     const snap = { days: new Map(carDays), weekly: new Map(carWeekly) };
     // Vis med det samme
     const w = wd(fromIso(e.day)) + 1;
@@ -665,7 +773,7 @@
     else { if (e.orig.weekly) carWeekly.delete(w); if (e.driver) carDays.set(e.day, e.driver); else carDays.delete(e.day); }
     render();
     try {
-      await writeCar(e.day, e.driver, e.weekly);
+      await writeCar(e);
       if (window.BronimoSheet) BronimoSheet.saved(async () => {
         carDays = snap.days; carWeekly = snap.weekly; render();
         const ops = [sb().from('plan_car').delete().eq('day', e.day)];
@@ -837,17 +945,24 @@
     const xp = e.target.closest('[data-xpeng]');
     if (xp && (card.contains(xp) || xp.closest('#carLine'))) { openXpeng(); return; }
     const c = e.target.closest('[data-car]'); if (c && (card.contains(c) || c.closest('#carLine'))) { openCar(c.dataset.car); return; }
-    if (!card.contains(e.target) && !$('#freeCard').contains(e.target)) return;
-    const g = e.target.closest('[data-give]');
-    if (g) {
-      carEdit = { day: g.dataset.give, driver: g.dataset.to, weekly: false, orig: { driver: driverOn(fromIso(g.dataset.give)).v, weekly: false } };
-      carDlg.showModal(); drawCar(); closeCar(); return;
+    if (e.target === dayDlg) { dayDlg.close(); return; }
+    if (!card.contains(e.target) && !$('#freeCard').contains(e.target) && !dayDlg.contains(e.target)) return;
+    const g = e.target.closest('[data-give]'); if (g) { quickCar(g.dataset.give, g.dataset.to, true); return; }
+    const dv = e.target.closest('[data-drive]');
+    if (dv) {
+      const [k, who] = dv.dataset.drive.split('|'); const d = fromIso(k);
+      if (needsCar(d, conflicts(d))) quickCar(k, who, true);
+      else if (driverOn(d).v === who) openCar(k);
+      else quickCar(k, who);
+      return;
     }
     const ok = e.target.closest('[data-ok]');
     if (ok) { okConflicts.add(ok.dataset.ok); localStorage.setItem(OK_KEY, JSON.stringify([...okConflicts].slice(-60))); render(); return; }
     const pc = e.target.closest('[data-place]'); if (pc) { openPlace(pc.dataset.place); return; }
-    const md = e.target.closest('[data-day]');
-    if (md) { anchor = fromIso(md.dataset.day); setView('week'); return; }
+    if (e.target.closest('[data-mad]')) { const t = document.querySelector('.tab[data-tab="mad"]'); if (t) t.click(); return; }
+    const ms = e.target.closest('[data-msel]'); if (ms) { anchor = fromIso(ms.dataset.msel); render(); return; }
+    const dy = e.target.closest('[data-dayopen]'); if (dy) { openDay(dy.dataset.dayopen); return; }
+    if (e.target.closest('[data-freelist]')) { openFreeList(); return; }
     const f = e.target.closest('[data-free]'); if (f) { openFree(f.dataset.free); return; }
   });
   // Tryk på batteriet: åbn 🚗 Xpeng
@@ -856,13 +971,15 @@
   }
   function setView(v) { view = v; localStorage.setItem(VIEW_KEY, v); loadEvents(); render(); }
   card.querySelectorAll('[data-pview]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.pview)));
-  $('#planPrev').addEventListener('click', () => { anchor = view === 'week' ? addDays(anchor, -7) : new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1); loadEvents(); render(); });
-  $('#planNext').addEventListener('click', () => { anchor = view === 'week' ? addDays(anchor, 7) : new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1); loadEvents(); render(); });
+  // Ny uge åbner på mandag, denne uge på i dag
+  const weekStep = (n) => { const m = addDays(monday(anchor), n); return iso(m) === iso(monday(today0())) ? today0() : m; };
+  $('#planPrev').addEventListener('click', () => { anchor = view === 'week' ? weekStep(-7) : new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1); loadEvents(); render(); });
+  $('#planNext').addEventListener('click', () => { anchor = view === 'week' ? weekStep(7) : new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1); loadEvents(); render(); });
   $('#planToday').addEventListener('click', () => { anchor = today0(); loadEvents(); render(); });
   $('#planSetBtn').addEventListener('click', openSettings);
   $('#freeAdd').addEventListener('click', () => openFree(null));
 
-  window.Planlaeg = { reload: () => loadEvents(true) };
+  window.Planlaeg = { reload: () => loadEvents(true), timeTxt, kidOf };
 
   window.Auth.onReady(() => {
     loadDb(); loadEvents();
