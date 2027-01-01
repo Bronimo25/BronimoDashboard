@@ -2901,6 +2901,11 @@ div.prod.offer.has::after { display: none; } /* kortet åbner detaljer; ✓-knap
 .tb-rows { display: flex; flex-direction: column; }
 .tb-row { display: flex; align-items: center; gap: 14px; padding: 10px 4px; text-align: left; color: var(--text); border-bottom: 1px solid var(--line); }
 .tb-row:last-child { border-bottom: 0; }
+.tb-swaprow { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.tb-swaprow:last-child { border-bottom: 0; }
+.tb-swaprow .tb-row { flex: 1; min-width: 0; border-bottom: 0; }
+.tb-swap { flex: none; min-height: 44px; }
+.tb-swap.on { background: var(--green-fill); color: var(--on-green); opacity: 1; }
 .tb-rimg { width: 3.4rem; height: 3.4rem; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
 .tb-rimg.none { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
 .tb-rmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -91,7 +91,7 @@
     const o = match(it.name, it.store, 1, 2)[0];
     if (!o) return '';
     const p = pct(o);
-    return `<button type="button" class="shop-offer${endsToday(o) ? ' ends' : ''}" data-tb-item="${esc(it.name)}" data-tb-store="${esc(it.store || '')}" title="${esc(o.name)}">🏷️ ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${p ? ` <b>−${p}%</b>` : ''}</button>`;
+    return `<button type="button" class="shop-offer${endsToday(o) ? ' ends' : ''}" data-tb-item="${esc(it.name)}" data-tb-id="${esc(it.id)}" data-tb-store="${esc(it.store || '')}" title="${esc(o.name)}">🏷️ ${esc(chainOf(o.chain_slug).name)} ${esc(kr(o.price))}${p ? ` <b>−${p}%</b>` : ''}</button>`;
   }
 
   function priceHtml(o) {
@@ -106,11 +106,20 @@
       <span class="tb-rprice">${priceHtml(o)}${p ? `<span class="tb-pct">−${p}%</span>` : ''}${multi(o) ? `<span class="tb-multi">${esc(multi(o))}</span>` : ''}</span></button>`;
   }
 
-  function showItem(name, store) {
-    peekCtx = null;
+  // Knap på hver linje: skift varen med ét tryk uden at åbne tilbuddet først
+  const swapBtn = (o, id) => {
+    const old = window.Shopping && window.Shopping.openItem(id);
+    const on = old && isChosen(old, o);
+    return `<button type="button" class="pill-btn tb-swap${on ? ' on' : ''}" data-tb-swap="${esc(o.id)}"${on ? ' disabled' : ''} aria-label="${on ? 'Står på listen' : `Erstat med ${esc(o.name)}`}">${on ? '✓ Valgt' : '🔄 Erstat'}</button>`;
+  };
+  // id = varen på listen, man trykkede på: vælger man et tilbud, erstatter det den vare (Rune 1. jan)
+  function showItem(name, store, id = null) {
+    peekCtx = id ? { replace: id } : null;
     const list = match(name, store, 40);
+    if (peekCtx && list.length === 1) { showOffer(list[0].id, peekCtx); return; } // kun ét tilbud: spring listen over (Rune 1. jan)
+    const row = (o) => (peekCtx ? `<div class="tb-swaprow">${rowHtml(o)}${swapBtn(o, id)}</div>` : rowHtml(o));
     window.Dash.detail(`🏷️ Tilbud på ${esc(name)}`, list.length
-      ? `<div class="tb-rows">${list.map(rowHtml).join('')}</div><p class="hint tb-credit">Data fra Prej (prej.dk) · hentet ${esc(fetchedLabel())}</p>`
+      ? `<div class="tb-rows">${list.map(row).join('')}</div><p class="hint tb-credit">Data fra Prej (prej.dk) · hentet ${esc(fetchedLabel())}</p>${peekCtx ? '<div class="settings-status" id="tbOneMsg"></div>' : ''}`
       : '<div class="cal-empty">Ingen tilbud lige nu.</div>');
   }
 
@@ -121,6 +130,8 @@
   function showOffer(id, ctx = null) {
     const o = offers.find((x) => String(x.id) === String(id)); if (!o) return;
     peekCtx = ctx;
+    const old = ctx && ctx.replace && window.Shopping ? window.Shopping.openItem(ctx.replace) : null;
+    const peek = ctx && !ctx.replace ? ctx : null;
     const c = chainOf(o.chain_slug);
     const p = pct(o);
     const others = offers.filter((x) => x.id !== o.id && ((o.product_id && x.product_id === o.product_id) || x.name === o.name)).sort((a, b) => (a.price ?? 1e9) - (b.price ?? 1e9));
@@ -133,15 +144,17 @@
         ${saving(o) ? `<div class="tb-save">Du sparer ${esc(kr(saving(o)))}</div>` : ''}
         ${multi(o) ? `<div class="tb-multi">${esc(multi(o))}</div>` : ''}
         <div class="hint">${o.offer_starts ? `Fra ${esc(new Date(`${o.offer_starts}T12:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }))} · ` : ''}${esc(until(o.offer_ends) || 'Ingen slutdato')}${o.category && CATS[o.category] ? ` · ${esc(CATS[o.category])}` : ''}</div>
-        ${ctx ? `<div class="tb-peek"><span class="hint">Sådan kommer den på listen</span><b>${ctx.qty ? `${esc(ctx.qty)} × ` : ''}${esc(o.name)}</b><span>${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.store || c.name)} · ${esc(kr(o.price))}${onList(o) ? ' · står allerede på listen' : ''}</span></div>` : ''}
+        ${peek ? `<div class="tb-peek"><span class="hint">Sådan kommer den på listen</span><b>${peek.qty ? `${esc(peek.qty)} × ` : ''}${esc(o.name)}</b><span>${logo(o.chain_slug, 'tb-logo sm')} ${esc(c.store || c.name)} · ${esc(kr(o.price))}${onList(o) ? ' · står allerede på listen' : ''}</span></div>` : ''}
+        ${old ? `<div class="tb-peek"><span class="hint">${isChosen(old, o) ? 'Står på listen' : 'Erstatter på listen'}</span><b>${esc(old.name)}</b>${old.store ? `<span>${esc(old.store)}</span>` : ''}</div>` : ''}
         <div class="tb-oacts">
-          <button type="button" class="add-btn wide" data-tb-add="${esc(o.id)}">${ctx ? (onList(o) ? (ctx.qty ? '✓ Ret antal på listen' : '✓ Står på listen') : '🛒 Læg på listen') : `🛒 Tilføj til listen${c.store ? ` (${esc(c.store)})` : ''}`}</button>
+          <button type="button" class="add-btn wide" data-tb-add="${esc(o.id)}">${old ? (isChosen(old, o) ? '✓ Står på listen' : `🔄 Erstat på listen${c.store ? ` (${esc(c.store)})` : ''}`) : peek ? (onList(o) ? (peek.qty ? '✓ Ret antal på listen' : '✓ Står på listen') : '🛒 Læg på listen') : `🛒 Tilføj til listen${c.store ? ` (${esc(c.store)})` : ''}`}</button>
           ${watchBtn(o)}
         </div>
         <div class="settings-status" id="tbOneMsg"></div>
       </div></div>
       ${others.length ? `<h3 class="tb-h3">Også på tilbud</h3><div class="tb-rows">${others.map(rowHtml).join('')}</div>` : ''}`);
   }
+  const isChosen = (it, o) => it.name.toLowerCase() === o.name.toLowerCase() && it.store === chainOf(o.chain_slug).store && (o.price == null || Number(it.price) === o.price / 100);
   // Søgeord til overvågning: navnet uden mængder og tal ("Kærgården Smørbar Original" -> "Kærgården Smørbar")
   const watchTermFor = (o) => {
     const q = view.q.trim(); // har man søgt (fx "kaffe"), er søgeordet det man søgte på
@@ -217,6 +230,17 @@
     const msg = $('#tbOneMsg');
     if (!window.Shopping) return;
     const ctx = peekCtx;
+    if (ctx && ctx.replace) {
+      const old = window.Shopping.openItem(ctx.replace);
+      if (old && isChosen(old, o)) { $('#detail').close(); return; }
+      const r = await window.Shopping.replaceItem(ctx.replace, { name: o.name, ...itemOpts(o) });
+      if (r && r.item && !r.dup) { $('#detail').close(); placeToast(); return; }
+      if (msg) {
+        msg.textContent = !r ? 'Kunne ikke erstatte varen.' : r.dup ? `${r.item.name} står allerede på listen som en anden vare` : 'Varen står ikke længere på listen.';
+        msg.className = 'settings-status err';
+      }
+      return;
+    }
     if (ctx && onList(o) && !ctx.qty) { $('#detail').close(); return; }
     const r = await window.Shopping.addItem(o.name, { ...itemOpts(o), ...(ctx && ctx.qty ? { qty: ctx.qty } : {}) });
     if (ctx) { if (!r) { if (msg) { msg.textContent = 'Kunne ikke tilføje varen.'; msg.className = 'settings-status err'; } return; } $('#detail').close(); if (ctx.after) ctx.after(r, o); return; }
@@ -448,11 +472,12 @@
 
   /* ---------- Klik ---------- */
   document.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],[data-tb-wopen],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
+    const t = e.target.closest('[data-tb-swap],[data-tb-quick],[data-tb-offer],[data-tb-item],[data-tb-add],[data-tb-watchone],[data-tb-wedit],[data-tb-term],[data-tb-wdel],[data-tb-chain],[data-tb-cat],[data-tb-reset],[data-tb-sort],[data-tb-more],[data-tb-wopen],#tbWatchAdd,#tbWatchOpen,#tbWatchBig,#tbWatchBig2,#tbClear');
     if (!t) return;
     const d = t.dataset;
+    if (d.tbSwap) { addToList(d.tbSwap); return; }
     if (d.tbQuick) { e.stopPropagation(); quickAdd(t); return; }
-    if (d.tbItem !== undefined) { e.stopPropagation(); showItem(d.tbItem, d.tbStore || null); return; }
+    if (d.tbItem !== undefined) { e.stopPropagation(); showItem(d.tbItem, d.tbStore || null, d.tbId || null); return; }
     if (d.tbOffer) { showOffer(d.tbOffer, $('#detail').open ? peekCtx : null); return; }
     if (d.tbAdd) { addToList(d.tbAdd); return; }
     if (d.tbWatchone) { toggleWatch(t); return; }
