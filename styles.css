@@ -585,7 +585,7 @@ body:has(.grid[data-tab="hjem"]) .topbar .weather { display: none; }
 /* Opgaver på Hjem: fylder sin halvdel af højre kolonne */
 .card-chores-mini { min-height: 0; }
 .chores-mini { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; scrollbar-width: none; }
-.cm-kid { padding: 8px 10px 8px 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--c, var(--accent-fill)) 9%, var(--card-2)); box-shadow: inset 7px 0 0 var(--c), var(--shadow-tile); overflow: hidden; }
+.cm-kid { padding: 8px 10px 8px 18px; border-radius: var(--radius); background: color-mix(in srgb, var(--c, var(--accent-fill)) 9%, var(--card-2)); box-shadow: inset 7px 0 0 var(--c); overflow: hidden; }
 .cm-name { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 1.3rem; }
 .cm-stars { color: var(--amber); font-size: 1.3rem; padding: 0 .3em; }
 .cm-stars b { color: var(--text); }
@@ -880,7 +880,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .dv-graph-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .dv-range { background: var(--card); padding: 4px; }
 .dv-range .seg-btn { padding: 0 12px; min-height: calc(30px * var(--scale)); }
-.dv-graph { background: var(--card-2); border-radius: var(--radius-sm); padding: 10px 14px; }
+.dv-graph { padding: 4px 0; }
 @media (max-width: 1400px) { .dv-grid { grid-template-columns: 1fr; } }
 .dv-controls label.dv-slider { flex-direction: row; display: flex; margin: 0; }
 .dv-controls label.dv-slider input { width: auto; min-width: 16rem; padding: 0; background: none; border: 0; }
@@ -893,7 +893,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .pd-card span { font-size: .85rem; color: var(--muted); font-weight: 600; }
 .pd-card b { font-size: 1.6rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .pd-card small { color: var(--muted); font-size: .9rem; }
-.pd-chart { background: var(--card-2); border-radius: var(--radius-sm); padding: 6px 12px 0; }
+.pd-chart { padding: 6px 0 0; }
 .pd-grid-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: .9rem; font-weight: 600; }
 .pd-legend { display: flex; align-items: center; gap: 6px; }
 .pd-legend .lg { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-left: 8px; }
@@ -1311,7 +1311,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
   background: var(--card-2); border-radius: var(--radius); padding: 12px; }
 .rb[hidden] { display: none; }
 .rb-map { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.rb-svg { width: 100%; height: auto; max-height: 30rem; display: block; touch-action: manipulation; filter: drop-shadow(0 2px 6px rgba(20,30,50,.10)); }
+.rb-svg { width: 100%; height: auto; max-height: 30rem; display: block; touch-action: manipulation; }
 .rb-room { cursor: pointer; }
 .rb-room path { fill: var(--tint); stroke: var(--card-2); stroke-width: 6; stroke-linejoin: round; transition: fill .2s var(--ease); }
 .rb-room text { font-size: 33px; font-weight: 700; fill: #3d4659; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
@@ -2142,7 +2142,6 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .xp-tiles { position: absolute; width: calc(7 * 256px); height: calc(5 * 256px); }
 .xp-tiles img { position: absolute; width: 256px; height: 256px; user-select: none; }
 .xp-tiles { filter: invert(1) hue-rotate(200deg) brightness(.85) contrast(.9) saturate(.5); }
-.xp-map::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 60px rgba(0, 0, 0, .55); }
 .xp-marker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 2; }
 .xp-dot { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border-radius: 50%; background: #3ee08f; color: #0b1020; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 4px rgba(11, 16, 32, .8), 0 6px 18px rgba(0, 0, 0, .5); }
 .xp-dot svg { width: 24px; height: 24px; }
@@ -2480,8 +2479,8 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .card-todo .card-head { min-height: 0; }
 .card-todo .card-head h2 { font-size: 1.2rem; white-space: nowrap; }
 .td-add { padding: 0 14px; font-size: 1.45rem; line-height: 1; color: var(--on-accent); background: var(--btn-hi) var(--accent-fill); box-shadow: var(--btn-shadow); }
-.td-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-.td-sec { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 8px 2px 2px; }
+.td-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; margin-top: 6px; padding-bottom: 4px; }
+.td-sec { font-size: .78rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 10px 2px 0; }
 .td-sec:first-child { margin-top: 0; }
 .td-sec.late { color: var(--red); }
 .td-item { display: flex; align-items: center; gap: 8px; min-height: calc(40px * var(--scale)); padding: 4px 8px 4px 6px; border-radius: 10px; background: var(--card-2); }
@@ -2500,6 +2499,18 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .td-due.late { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 .td-av { flex: none; width: calc(22px * var(--scale)); height: calc(22px * var(--scale)); border-radius: 50%; display: grid; place-items: center; font-size: .68rem; font-weight: 800; color: var(--on-person); }
 .td-av.all { background: var(--line); font-size: .72rem; }
+/* Større og luftigere på de store skærme (Runes ønske 1. jan) */
+@media (min-width: 769px) {
+  .td-sec { font-size: .92rem; margin-top: 14px; }
+  .td-item { gap: 12px; min-height: calc(54px * var(--scale)); padding: 7px 12px 7px 10px; border-radius: 14px; }
+  .td-cb { width: calc(32px * var(--scale)); height: calc(32px * var(--scale)); font-size: 1rem; }
+  .td-t { font-size: 1.24rem; }
+  .td-note { font-size: 1.04rem; margin-top: 2px; }
+  .td-sub { font-size: .96rem; }
+  .td-due { font-size: .92rem; padding: 3px 10px; }
+  .td-av { width: calc(30px * var(--scale)); height: calc(30px * var(--scale)); font-size: .92rem; }
+  .td-av.all { font-size: 1rem; }
+}
 .td-dialog { width: min(900px, 94vw); }
 .td-dialog #todoText { font-size: 1.3rem; }
 .td-lbl { font-size: .9rem; font-weight: 700; color: var(--muted); margin: 10px 2px 6px; }
@@ -2682,8 +2693,8 @@ body { background:
 
 /* Dybde på fliserne inde i kortene (Runes ønske 21. dec). :where() har ingen vægt, så en flises egen skygge eller ring vinder altid. */
 :where(
-  .event, .meal, .device, .theme-preset, .pick, .cal-col, .prod, .stat, .zone, .energy-col, .ch-kid, .ed-row, .feed-row, .goal-opt, .ch-family, .cm-family, .dt-row, .dt-meal, .wxd-day,
-  .dv-controls, .dv-row, .dv-graph, .pd-card, .pd-chart, .pd-hour, .mo-item, .sh-sec, .rb, .yc, .yc-preset, .sk-wd, .sk-hw, .sk-other, .uf-setup, .uf-tile, .uf-console, .uf-dev,
+  .event, .device, .theme-preset, .pick, .prod, .stat, .zone, .energy-col, .ch-kid, .ed-row, .feed-row, .goal-opt, .ch-family, .cm-family, .dt-row, .dt-meal, .wxd-day,
+  .dv-controls, .dv-row, .pd-card, .pd-hour, .mo-item, .sh-sec, .rb, .yc, .yc-preset, .sk-wd, .sk-hw, .sk-other, .uf-setup, .uf-tile, .uf-console, .uf-dev,
   .g-person, .g-family, .g-ed-goals, .ins-tile, .pool-g, .pool-dev, .hps-row, .xp-eta, .st-guard, .mu-room, .md-day, .md-swap, .md-kpis div, .md-steps li, .md-person, .md-pick, .md-shopt,
   .td-item, .pl-cell, .pl-meal, .pl-mday2, .pl-bt, .ff, .ff-hero, .carline, .carline .cd, .car-opt, .car-row, .car-batt, .mc-day, .mc-side, .tb-card, .m-more-btn, .mt-wx, .mt-meal, .mt-ev
 ) { box-shadow: var(--shadow-tile); }
@@ -3085,7 +3096,7 @@ dialog,
   .meal-emo { font-size: 2.3rem; line-height: 1; flex: none; }
   .meal-emo .emo { display: block; margin: 0; }
   .meal-dish { font-size: 1.1rem; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .meal.today { outline: 0; box-shadow: inset 0 0 0 2px var(--amber-fill), var(--shadow-tile); background: linear-gradient(120deg, var(--tint-amber-2), var(--tint-amber) 60%); padding: .4rem 1.1rem; }
+  .meal.today { outline: 0; box-shadow: inset 0 0 0 2px var(--amber-fill); background: linear-gradient(120deg, var(--tint-amber-2), var(--tint-amber) 60%); padding: .4rem 1.1rem; }
   .meal.today .meal-day { font-size: .95rem; color: var(--amber); }
   .meal.today .meal-day span { opacity: 1; }
   .meal.today .meal-emo { font-size: 3.5rem; }
@@ -3203,7 +3214,7 @@ dialog,
 /* Hjem: strømpris og morgen-checkliste har hver sit kort (Runes ønske 21. dec) */
 .card.card-energy-home:has(#morning) { background: none; box-shadow: none; padding: 0; border: 0; }
 .card-energy-home > .energy:has(+ #morning), .card-energy-home > .morning { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow-soft); padding: calc(14px * var(--scale)) calc(16px * var(--scale)); }
-.card-energy-home > .energy:has(+ #morning) > .energy-col { background: none; padding: 0; }
+.card-energy-home > .energy:has(+ #morning) > .energy-col { background: none; padding: 0; box-shadow: none; }
 
 /* Mere luft på Smarthome og underfanerne (Runes ønske 21. dec). Kun store skærme; mobilen er uændret. */
 @media (min-width: 769px) {
@@ -3390,7 +3401,7 @@ dialog,
   .cal-col .event-title { font-size: 1.2rem; }
   .meal-day { font-size: .98rem; }
   .meal:not(.today) .meal-dish { font-size: 1.2rem; }
-  .shop-name { font-size: 1.15rem; } .td-item .td-t { font-size: 1.1rem; } .td-note { font-size: .96rem; }
+  .shop-name { font-size: 1.15rem; }
   .wx-text { font-size: 1.15rem; }
   .wx-hl, .wx-meta { font-size: .98rem; }
   .wx-h { font-size: .95rem; } .wx-h .wd-name { font-size: .9rem; } .wx-h .wd-rain { font-size: .82rem; }
@@ -3627,3 +3638,28 @@ body:has(:is(#night, #rest):not([hidden])) .hj-deco * { animation-play-state: pa
   .ev-dialog #evTitle, .ev-dialog #evPlace { min-width: 0; font-size: 16px; }
   .mc-side .mc-add { margin-top: 4px; }
 }
+
+/* Stor dato- og tidsvælger (datovaelger.js, Runes ønske 1. jan 2027) */
+.dp { width: min(calc(620px * var(--scale)), 94vw); padding: calc(22px * var(--scale)); border: 0; border-radius: var(--radius); background: var(--card); color: var(--text); box-shadow: var(--shadow-pop); }
+.dp::backdrop { background: rgba(20,30,50,.28); }
+.dp-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.dp-head > b, .dp-title { flex: 1; text-align: center; font-family: "Fraunces", Georgia, serif; font-size: 1.7rem; font-weight: 700; color: var(--text); }
+.dp-title { min-height: calc(56px * var(--scale)); border-radius: 18px; } .dp-title small { font-size: .9rem; color: var(--muted); }
+.dp-nav { width: calc(56px * var(--scale)); height: calc(56px * var(--scale)); border-radius: 50%; background: var(--btn2); color: var(--btn2-text); box-shadow: var(--btn2-shadow); font-size: 1.8rem; line-height: 1; }
+.dp-grid { display: grid; grid-template-columns: 2rem repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
+.dp-wd { text-align: center; font-size: .95rem; font-weight: 700; color: var(--muted); padding-bottom: 2px; }
+.dp-wk { text-align: center; font-size: .8rem; color: var(--muted); opacity: .75; }
+.dp-grid button, .dp-time button, .dp-months button { min-height: calc(60px * var(--scale)); border-radius: 16px; background: var(--card-2); color: var(--text); font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dp-grid button.we { background: color-mix(in srgb, var(--accent-fill) 14%, var(--card-2)); }
+.dp-grid button.out { background: transparent; color: var(--muted); font-weight: 500; }
+.dp button.now { box-shadow: inset 0 0 0 2px var(--accent); }
+.dp-grid button.on, .dp-time button.on, .dp-months button.on { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); font-weight: 750; }
+.dp button:disabled { opacity: .3; }
+.dp button:active:not(:disabled) { transform: scale(.95); }
+.dp button:focus { outline: none; } .dp button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.dp-months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .dp-months button { min-height: calc(92px * var(--scale)); font-size: 1.2rem; }
+.dp-time { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.dp-lbl { margin: 12px 2px 6px; font-size: .95rem; font-weight: 700; color: var(--muted); }
+.dp-foot { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; } .dp-foot .pill-btn { min-height: var(--touch); font-size: 1.1rem; } .dp-close { margin-left: auto; }
+/* Browserens lille kalenderikon fjernes, hvor vores egen vælger bruges (ikke på telefoner) */
+@media (min-width: 769px) { input[type=date], input[type=time] { cursor: pointer; } input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-calendar-picker-indicator { pointer-events: none; opacity: .55; } }

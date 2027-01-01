@@ -31,7 +31,7 @@ Ingen build: filerne i roden er siden.
 - `indstillinger.js` – siden ⚙️ Indstillinger: faner, temavælger og pynten på alle sider. En ny indstilling er en `.set-card` med `data-side` i index.html. Felter fyldes ved hændelsen `dash:settings`, som sendes, hver gang siden åbnes.
 - `hoejtider.js` – højtidstemaerne: tegninger, farver og datoer. Valget ligger pr. skærm i localStorage (`bronimo.hoejtid`), og `theme.js` lægger farverne på.
 - `beskeder.js` – beskedlinjen i toppen på store skærme, hvileskærmen om dagen og kortene på natteskærmen.
-- Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `emoji*.js`.
+- Fælles: `homey.js` (Homeys API), `auth.js`, `passkey.js` (Face ID), `bronimo-settings.js` og `bronimo-sheet.js` (grundindstillinger og ark), `theme.js` (farver og `People.color(navn)`, familiens personfarver; selve farverne står øverst i `styles.css`), `kb.js` (skærmtastatur), `datovaelger.js` (stor dato- og tidsvælger til alle `type="date"` og `type="time"`), `emoji*.js`.
 - `sw.js` – offline-cache. Nye filer skal med i `ASSETS`, og `CACHE`-nummeret hæves ved ændringer (testene fanger glemte filer).
 - `mad-maal.js` er den samme fil som i madappen (`Bronimo25/mad`); ret begge steder.
 - `vendor/` – Supabase-biblioteket i en fast version. Opdatér ved at hente `dist/umd/supabase.js` fra npm-pakken `@supabase/supabase-js` og rette navnet i `index.html` og `sw.js`.
