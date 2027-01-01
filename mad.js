@@ -216,6 +216,7 @@
       <div class="md-swapbox">
         <div class="placeholder-note">${cur ? `Nu: ${esc(cur.emoji)} ${esc(cur.name)}` : 'Ingen ret endnu'}</div>
         <div class="md-sub">Ønske til Claude (valgfrit)</div>
+        <input type="text" class="md-wish" id="madWish" placeholder="Skriv selv, fx noget med oksekød" aria-label="Ønske til Claude" autocomplete="off" enterkeyhint="go" maxlength="200">
         <div class="md-chips">${WISHES.map((w) => `<button type="button" class="pill-btn" data-wish="${w}">${w}</button>`).join('')}</div>
         <button type="button" class="add-btn wide" id="madAsk">✨ Ny ret fra Claude</button>
         ${saved.length ? `<div class="md-sub">Eller vælg en gemt ret</div><div class="md-saved">${saved.map((r) => `<button type="button" class="md-pick" data-pick="${r.id}"><span>${esc(r.emoji)}</span><b>${esc(r.name)}</b>${r.favorite ? '<i>★</i>' : ''}</button>`).join('')}</div>` : ''}
@@ -223,10 +224,14 @@
       </div>`);
     const box = $('#detailBody');
     box.querySelectorAll('[data-wish]').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
-    $('#madAsk').addEventListener('click', () => {
-      const wish = [...box.querySelectorAll('[data-wish].on')].map((b) => b.dataset.wish.toLowerCase()).join(', ');
+    const ask = () => {
+      const wish = [$('#madWish').value.trim(), ...[...box.querySelectorAll('[data-wish].on')].map((b) => b.dataset.wish.toLowerCase())].filter(Boolean).join(', ');
       $('#detail').close(); suggest([day], wish);
-    });
+    };
+    // Behold fokus i feltet: ellers lukker skærmtastaturet midt i et museklik, vinduet hopper, og klikket rammer forbi
+    box.querySelectorAll('button').forEach((b) => b.addEventListener('mousedown', (e) => e.preventDefault()));
+    $('#madAsk').addEventListener('click', ask);
+    $('#madWish').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); } });
     box.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => { $('#detail').close(); run('Gemmer…', () => fn({ action: 'set', day, recipe_id: b.dataset.pick })); }));
     if ($('#madClear')) $('#madClear').addEventListener('click', () => { $('#detail').close(); run('Fjerner…', () => fn({ action: 'clear', day })); });
   }
