@@ -2416,6 +2416,8 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .md-next small { font-size: .8rem; color: var(--muted); }
 .md-weekline { margin-top: 10px; font-size: .88rem; color: var(--muted); } .md-weekline b { color: var(--text); }
 .md-swapbox { display: flex; flex-direction: column; gap: 10px; }
+.md-wish { width: 100%; min-height: var(--touch); padding: 8px 14px; border-radius: 12px; border: 2px solid var(--line); background: var(--card-2); color: var(--text); font: inherit; font-size: max(16px, 1.1rem); }
+.md-wish:focus { outline: none; border-color: var(--accent); }
 .md-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .md-chips .pill-btn.on { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); }
 .md-saved { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; max-height: 40vh; overflow-y: auto; }
