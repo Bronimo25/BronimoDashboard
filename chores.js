@@ -295,7 +295,7 @@
       const badges = badgesOf(kid, st);
       const got = badges.filter((b) => b.got);
       const next = badges.filter((b) => !b.got).sort((a, b) => b.have / b.need - a.have / a.need).slice(0, 3);
-      return `<section class="ch-kid" style="--c:${esc(colorOf(kid))}">
+      return `<section class="ch-kid" data-person="${esc(kid.id)}" style="--c:${esc(colorOf(kid))}">
         <header class="ch-head">
           <div class="ch-name">${esc(kid.emoji)} ${esc(kid.name)}</div>
           <div class="ch-stars${(glowUntil[kid.id] || 0) > Date.now() ? ' bump' : ''}" data-kid="${esc(kid.id)}">⭐ <b>${s}</b></div>

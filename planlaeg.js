@@ -850,10 +850,9 @@
     if (md) { anchor = fromIso(md.dataset.day); setView('week'); return; }
     const f = e.target.closest('[data-free]'); if (f) { openFree(f.dataset.free); return; }
   });
-  // Tryk på batteriet: åbn Smarthome → 🚗 Xpeng
+  // Tryk på batteriet: åbn 🚗 Xpeng
   function openXpeng() {
-    const tab = document.querySelector('.tab[data-tab="smarthome"]'); if (tab) tab.click();
-    const sub = document.querySelector('[data-sub="xpeng"], [data-shsub="xpeng"]'); if (sub) sub.click();
+    window.Dash.showTab('xpeng');
   }
   function setView(v) { view = v; localStorage.setItem(VIEW_KEY, v); loadEvents(); render(); }
   card.querySelectorAll('[data-pview]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.pview)));

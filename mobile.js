@@ -6,13 +6,14 @@
   const mq = window.matchMedia('(max-width: 768px)');
   const { $, esc, LOCALE } = window.Dash;
   const FOLD_KEY = 'bronimo.m.folded';
-  const MAIN = [
+  // Standardrækkefølgen. De fire første står i bundbjælken, resten under "Mere". Kan trækkes rundt (layout.js).
+  const TABS = [
     ['hjem', '🏠', 'Hjem'], ['mad', '🍽️', 'Mad'], ['indkob', '🛒', 'Indkøb'], ['smarthome', '💡', 'Smarthome'],
-  ];
-  const MORE = [
     ['tilbud', '🏷️', 'Tilbud'], ['planlaeg', '🗓️', 'Planlæg'], ['aarshjul', '📆', 'Årshjul'],
-    ['opgaver', '⭐', 'Opgaver'], ['skole', '🎒', 'Skole'], ['goals', '🎯', 'Goals'], ['protect', '📹', 'Protect'],
+    ['opgaver', '⭐', 'Opgaver'], ['skole', '🎒', 'Skole'], ['goals', '🎯', 'Goals'], ['insight', '📊', 'Insight'], ['pool', '🏊', 'Pool'],
+    ['xpeng', '🚗', 'Xpeng'], ['music', '🎵', 'Musik'], ['automation', '🔁', 'Automation'], ['protect', '📹', 'Protect'],
   ];
+  const IN_BAR = 4;
   const FOLDABLE = ['card-calendar', 'card-chores-mini', 'card-todo', 'card-school'];
   let built = false;
   let folded = new Set();
@@ -35,17 +36,16 @@
     // Bundbjælke
     const nav = document.createElement('nav');
     nav.className = 'm-nav'; nav.id = 'mNav'; nav.setAttribute('aria-label', 'Faner');
-    nav.innerHTML = MAIN.map(([t, i, n]) => `<button type="button" class="m-tab" data-mtab="${t}"><span class="m-ico">${i}</span><span class="m-lbl">${n}</span>${t === 'indkob' ? '<b class="m-badge" id="mShopBadge" hidden></b>' : ''}</button>`).join('')
-      + '<button type="button" class="m-tab" data-mtab="more"><span class="m-ico m-dots">•••</span><span class="m-lbl">Mere</span></button>';
+    nav.innerHTML = '<button type="button" class="m-tab" data-mtab="more"><span class="m-ico m-dots">•••</span><span class="m-lbl">Mere</span></button>';
     document.body.appendChild(nav);
 
     // "Mere": de øvrige faner + indstillinger
     const more = document.createElement('div');
     more.className = 'm-more'; more.id = 'mMore'; more.hidden = true;
     more.innerHTML = `<div class="m-more-sheet" role="dialog" aria-label="Flere faner"><div class="m-grab"></div>
-      <div class="m-more-grid">${MORE.map(([t, i, n]) => `<button type="button" class="m-more-btn" data-mtab="${t}"><span>${i}</span>${n}</button>`).join('')}
-      <button type="button" class="m-more-btn" data-mact="settings"><span>⚙️</span>Indstillinger</button></div></div>`;
+      <div class="m-more-grid"><button type="button" class="m-more-btn" data-mact="settings"><span>⚙️</span>Indstillinger</button></div></div>`;
     document.body.appendChild(more);
+    renderMenu(window.Layout ? window.Layout.menu() : TABS.map((t) => t[0]));
 
     // "I dag"-kort øverst på Hjem
     const today = document.createElement('section');
@@ -102,6 +102,27 @@
     renderQuick(); renderToday(); shopBadge(); markActive();
   }
 
+  // Knapperne genbruges og flyttes mellem bjælken og arket, så et træk ikke mister sin knap undervejs
+  const tabEls = new Map();
+  function renderMenu(order) {
+    const nav = $('#mNav'); const sheet = $('#mMore .m-more-grid'); if (!nav || !sheet) return;
+    TABS.forEach(([t, i, n]) => {
+      if (tabEls.has(t)) return;
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.mtab = t;
+      b.innerHTML = `<span class="m-ico">${i}</span><span class="m-lbl">${n}</span>${t === 'indkob' ? '<b class="m-badge" id="mShopBadge" hidden></b>' : ''}`;
+      tabEls.set(t, b);
+    });
+    tabEls.forEach((b, t) => { if (!order.includes(t)) b.remove(); });
+    order.forEach((t, i) => {
+      const b = tabEls.get(t); if (!b) return;
+      const bar = i < IN_BAR; const box = bar ? nav : sheet; const ref = box.children[bar ? i : i - IN_BAR];
+      b.classList.toggle('m-tab', bar); b.classList.toggle('m-more-btn', !bar);
+      if (ref !== b) box.insertBefore(b, ref || null);
+    });
+    markActive(); shopBadge();
+  }
+  window.MobileMenu = { all: TABS.map((t) => t[0]), render: renderMenu, open(on) { if (built) { $('#mMore').hidden = !on; markActive(); } } };
+
   function go(tab) {
     $('#mMore').hidden = true;
     grid().classList.remove('from-left', 'from-right');
@@ -110,11 +131,12 @@
     window.scrollTo({ top: 0 });
   }
   function markActive() {
-    const cur = grid().dataset.tab;
+    const cur = window.Dash.tab ? window.Dash.tab() : grid().dataset.tab;
     const moreOpen = !$('#mMore').hidden;
+    const inMore = !!document.querySelector(`#mMore [data-mtab="${cur}"]`);
     document.querySelectorAll('#mNav [data-mtab]').forEach((b) => {
       const t = b.dataset.mtab;
-      b.classList.toggle('active', t === 'more' ? moreOpen || MORE.some(([m]) => m === cur) : !moreOpen && t === cur);
+      b.classList.toggle('active', t === 'more' ? moreOpen || inMore : !moreOpen && t === cur);
     });
     document.querySelectorAll('#mMore [data-mtab]').forEach((b) => b.classList.toggle('active', b.dataset.mtab === cur));
   }

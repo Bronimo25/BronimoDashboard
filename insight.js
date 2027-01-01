@@ -5,7 +5,7 @@
   'use strict';
   const { LOCALE, $, esc } = window.Dash;
   const card = $('.card-home');
-  if (!card || !$('#shSub') || !window.Homey || !window.Homey.getLog) return; // ældre index.html/homey.js i cachen
+  if (!card || !window.Homey || !window.Homey.getLog) return; // ældre index.html/homey.js i cachen
 
   const fmt = (n, d = 0) => Number(n).toLocaleString(LOCALE, { maximumFractionDigits: d, minimumFractionDigits: d });
   const fmt1 = (n) => fmt(n, Math.abs(n) < 10 ? 1 : 0);
@@ -29,19 +29,13 @@
   const dateTxt = (t, opts = { day: 'numeric', month: 'short' }) => new Date(t).toLocaleDateString(LOCALE, opts);
 
   /* ---------- Underfaner ---------- */
-  const SUB_KEY = 'bronimo.homey.sub';
-  let sub = localStorage.getItem(SUB_KEY) || 'devices';
-  if (!['devices', 'insight', 'pool', 'xpeng', 'music', 'automation'].includes(sub)) sub = 'devices';
-  // På mobilen kan underfanerne skubbes sidelæns: vis den valgte
-  function centerSub() {
-    const act = $('#shSub .active'); const bar = $('#shSub');
-    if (act && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = act.offsetLeft - bar.offsetLeft - (bar.clientWidth - act.offsetWidth) / 2;
-  }
+  // Siderne har hver sit punkt i menuen, men ligger i samme kort. showTab i app.js kalder setSub.
+  const TITLES = { devices: '💡 Smarthome', insight: '📊 Insight', pool: '🏊 Pool', xpeng: '🚗 Xpeng', music: '🎵 Musik', automation: '🔁 Automation' };
+  let sub = 'devices';
   function setSub(s) {
-    sub = s; localStorage.setItem(SUB_KEY, s);
+    sub = s;
+    if (card.dataset.sub !== s) $('#h-home').textContent = TITLES[s];
     card.dataset.sub = s;
-    document.querySelectorAll('#shSub [data-sub]').forEach((b) => b.classList.toggle('active', b.dataset.sub === s));
-    centerSub();
     $('#insightPane').hidden = s !== 'insight';
     $('#poolPane').hidden = s !== 'pool';
     if ($('#xpengPane')) $('#xpengPane').hidden = s !== 'xpeng';
@@ -53,7 +47,6 @@
     if (s === 'insight' && window.Energy) window.Energy.render();
     render();
   }
-  $('#shSub').addEventListener('click', (e) => { const b = e.target.closest('[data-sub]'); if (b) setSub(b.dataset.sub); });
 
   /* ---------- Data fra Homey Insights (gemt 10 min) ---------- */
   const cache = new Map(); // key -> { at, pts: [{t, v}] }
@@ -539,8 +532,6 @@
   const redraw = () => { clearTimeout(rz); rz = setTimeout(() => { if (sub === 'insight') drawCharts($('#insightPane')); else if (sub === 'pool') drawCharts($('#pool')); }, 120); };
   window.addEventListener('resize', redraw);
   if (window.ResizeObserver) { const ro = new ResizeObserver(redraw); ro.observe($('#insight')); ro.observe($('#pool')); }
-  // Fanen Smarthome åbnes: tegn den valgte underfane (app.js kalder refreshHomey, som sender homey-updated)
-  $('#tabs').addEventListener('click', () => setTimeout(() => {
-    centerSub(); if (sub === 'xpeng') { if (window.Xpeng) window.Xpeng.show(); } else if (sub === 'music') { if (window.Music) window.Music.visible(true); } else if (sub === 'automation') { if (window.Automation) window.Automation.show(); } else if (sub !== 'devices') render(); }, 0));
+  window.Dash.setSub = setSub;
   setSub(sub);
 })();

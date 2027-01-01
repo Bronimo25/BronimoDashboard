@@ -1187,8 +1187,6 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 }
 
 /* Egne ikoner til smartenheder (🎨 Ikoner) */
-.icon-edit-btn { white-space: nowrap; }
-.icon-edit-btn.active { background: var(--btn-hi) var(--accent-fill); color: var(--on-accent); box-shadow: var(--btn-shadow); }
 .icon-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 10px; border-radius: var(--radius); background: var(--tint-blue); position: sticky; top: 0; z-index: 2; }
 .icon-bar[hidden] { display: none; }
 .ib-text { font-weight: 650; margin-right: auto; }
@@ -1209,7 +1207,7 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 }
 .icon-mode .device:not(.picked) { outline: none; }
 
-/* Smarthome: sektioner pr. type, lyskort med skyder, kompakte kort og ✏️ Rediger.
+/* Smarthome: sektioner pr. type, lyskort med skyder, kompakte kort.
    :is(#home, .sh-ghost) så kortet, man trækker i, ser ens ud, og så reglerne slår .grid[data-tab="smarthome"] .device. */
 .sh-sections { display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; }
 .sh-sec { flex: var(--cols) 1 calc(var(--cols) * 12.5rem + (var(--cols) - 1) * 8px + 24px); min-width: 0; background: var(--card-2); border-radius: var(--radius); padding: 10px 12px 12px; }
@@ -1246,25 +1244,8 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .dev-side { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .dev-side .dev-info { margin-left: 0; }
 .sec-pick { min-height: calc(32px * var(--scale)); padding: 0 14px; font-size: .9rem; background: var(--card); }
-/* ✏️ Rediger */
-.layout-bar { background: var(--tint-amber); }
-.sh-edit .device { touch-action: none; cursor: grab; outline: 2px dashed var(--line); outline-offset: -2px; user-select: none; -webkit-user-select: none; }
-.sh-edit .device .dev-info { visibility: hidden; }
-.sh-edit .device:active { transform: none; }
-.sh-edit .dim-track { pointer-events: none; }
 .sh-drop { grid-column: 1 / -1; grid-row: span 1; border: 2px dashed var(--line); border-radius: 14px; display: grid; place-items: center; color: var(--muted); font-size: .9rem; }
-.sh-sec.hidden-sec { flex-basis: 100%; background: var(--card-2); }
-.hidden-sec .device { opacity: .55; }
-.sec-tools { display: flex; gap: 6px; }
-.sh-info + .sec-tools { margin-left: 0; }
-.sh-edit .sh-info:empty + .sec-tools, .sh-edit .sh-name + .sh-info:empty { margin-left: auto; }
-.sec-btn { width: 2.6rem; height: 2.3rem; border-radius: 10px; background: var(--card); font-size: 1rem; color: var(--muted); }
-.sec-btn:disabled { opacity: .3; }
-.sec-btn:active { background: var(--line); }
-.drag-src { opacity: .25; }
 .sh-ghost { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; }
-.sh-ghost .device { box-shadow: 0 14px 34px rgba(0,0,0,.25); outline: none; transform: rotate(2deg); }
-body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .lm { display: flex; flex-direction: column; gap: 14px; }
 .lm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .lm-chips .chip { min-height: calc(48px * var(--scale)); font-size: 1.05rem; }
@@ -1282,25 +1263,13 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   :is(#home, .sh-ghost) .device.compact { padding: 6px 8px; gap: 8px; }
   .device.compact .dev-side .dev-info { display: none; } /* langt tryk åbner detaljer; giver plads til navnet */
   .sh-head { flex-wrap: wrap; }
-  .layout-bar .ib-text { font-size: .9rem; }
-  .sh-edit { padding-bottom: 9rem; }
 }
-/* Skraldespand i ✏️ Rediger: dukker op nederst i midten, mens man trækker et kort */
-.sh-trash { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 90; transform: translate(-50%, 140%); opacity: 0;
-  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 34px; border-radius: 22px; background: #fff; color: var(--muted); font-weight: 650; font-size: .95rem;
-  box-shadow: 0 8px 30px rgba(0,0,0,.18); border: 2px dashed #e0a4a4; transition: transform .2s var(--ease, ease), opacity .2s, background .15s; pointer-events: none; }
-.sh-trash.show { transform: translate(-50%, 0); opacity: 1; }
-.sh-trash-icon { font-size: 2.4rem; line-height: 1; transition: transform .15s; }
-.sh-trash.hot { background: var(--red-fill); color: var(--on-red); border-color: var(--red); transform: translate(-50%, 0) scale(1.12); }
-.sh-trash.hot .sh-trash-icon { transform: rotate(-12deg) scale(1.1); }
-.sh-ghost .device { transition: opacity .15s, transform .15s; }
-.sh-ghost.to-trash .device { opacity: .6; transform: scale(.8) rotate(-4deg); }
+/* Besked med Fortryd (layout.js) */
 .sh-undo { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 95; transform: translate(-50%, 160%); opacity: 0; pointer-events: none;
   display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 22px; border-radius: 999px; background: var(--text); color: var(--card); font-weight: 600; transition: transform .2s, opacity .2s; }
 .sh-undo.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 .sh-undo .pill-btn { background: var(--card); color: var(--text); }
 @media (max-width: 768px) {
-  .sh-trash, .sh-undo { bottom: calc(10.5rem + env(safe-area-inset-bottom)); } /* over redigér-bjælken i bunden */
   .sh-undo { width: max-content; max-width: 92vw; font-size: .9rem; }
 }
 
@@ -1854,10 +1823,7 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 @media (max-width: 768px) { .au-log time { min-width: 0; flex: 0 0 7.6em; } .au-log b { min-width: 3.9em; } }
 
 /* ---------- Smarthome-underfaner: 💡 Smarthome / 📊 Insight / 🏊 Pool (insight.js, 10. dec) ---------- */
-.sh-sub { padding: 4px; margin-right: auto; margin-left: 4px; }
-.sh-sub .seg-btn { min-height: calc(32px * var(--scale)); padding: 0 16px; font-size: .95rem; }
-.card-home:is([data-sub="insight"], [data-sub="pool"], [data-sub="xpeng"], [data-sub="music"], [data-sub="automation"]) > :is(.stats, .sh-top, .icon-bar, #home, #homeNote),
-.card-home:is([data-sub="insight"], [data-sub="pool"], [data-sub="xpeng"], [data-sub="music"], [data-sub="automation"]) .card-head .icon-edit-btn { display: none !important; }
+.card-home:is([data-sub="insight"], [data-sub="pool"], [data-sub="xpeng"], [data-sub="music"], [data-sub="automation"]) > :is(.stats, .sh-top, .icon-bar, #home, #homeNote) { display: none !important; }
 .sh-pane { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; }
 .sh-pane[hidden] { display: none; }
 .sh-pane::-webkit-scrollbar { display: none; }
@@ -2011,8 +1977,6 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .hp-modes .seg { width: 100%; } .hp-modes .seg-btn { flex: 1; }
 .hp-modes .seg-btn[disabled] { opacity: .4; }
 @media (max-width: 768px) {
-  .sh-sub { order: 5; flex: 1 1 100%; margin: 4px 0 0; }
-  .sh-sub .seg-btn { flex: 1; padding: 0 6px; }
   .card-home .card-head { flex-wrap: wrap; }
   .ins-top { grid-template-columns: 1fr; }
   #insight { grid-template-rows: none; grid-auto-rows: auto; }
@@ -2398,9 +2362,6 @@ body.sh-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   .mu-rooms, .mu-lib { overflow: visible; }
   .mu-tiles { grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .mu-hit-acts { padding-left: 10px; }
-  .sh-sub { overflow-x: auto; scrollbar-width: none; }
-  .sh-sub::-webkit-scrollbar { display: none; }
-  .sh-sub .seg-btn { white-space: nowrap; flex: 1 0 auto; padding: 0 10px; }
 }
 
 /* ---------- 🍽️ Mad (mad.js) ---------- */
@@ -2992,6 +2953,7 @@ div.prod.offer.has::after { display: none; } /* kortet åbner detaljer; ✓-knap
   .m-tab .m-dots { font-size: 1rem; letter-spacing: 1px; line-height: 1.6rem; }
   .m-tab .m-lbl { font-size: .72rem; white-space: nowrap; }
   .m-tab.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+  .m-more-btn { position: relative; } .m-more-btn .m-ico { filter: none; opacity: 1; } .m-more-btn .m-lbl { font-size: .9rem; white-space: nowrap; }
   .m-tab.active .m-ico { filter: none; opacity: 1; }
   .m-tab:active { transform: scale(.94); }
   .m-badge { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 1.15rem; height: 1.15rem; padding: 0 4px; border-radius: 999px; background: var(--red-fill); color: var(--on-red); font-size: .7rem; line-height: 1.15rem; text-align: center; }
@@ -3004,7 +2966,7 @@ div.prod.offer.has::after { display: none; } /* kortet åbner detaljer; ✓-knap
   .m-grab { width: 38px; height: 4px; border-radius: 2px; background: var(--line); margin: 2px auto 10px; }
   .m-more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .m-more-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 4px; border-radius: 16px; background: var(--card-2); font-weight: 650; font-size: .9rem; color: var(--text); }
-  .m-more-btn span { font-size: 1.7rem; line-height: 1.1; }
+  .m-more-btn .m-ico, .m-more-btn > span:first-child { font-size: 1.7rem; line-height: 1.1; }
   .m-more-btn.active { outline: 2px solid var(--accent); outline-offset: -2px; color: var(--accent); }
 
   /* Hjem: I dag-kortet øverst; madplan-rækken, vejrkortet og indkøb er flyttet (I dag-kortet / Indkøb-fanen) */
@@ -3086,7 +3048,7 @@ dialog,
 :root.theme-dark { --glow-1: 52%; --glow-2: 22%; }
 #homeOverview .stat { background: var(--card); box-shadow: inset 0 0 0 1px var(--line), var(--shadow-tile); }
 #homeOverview .stat.alert { background: var(--red-fill); }
-#home:not(.sh-edit) .device:is(.alert, .motion) { outline: 0; }
+#home .device:is(.alert, .motion) { outline: 0; }
 
 /* ---------- Store skærme: menu i bunden, beskeder i toppen (21. dec) ---------- */
 .msgs, .rest { display: none; }
@@ -3099,7 +3061,7 @@ dialog,
   }
   .tab { flex: 0 1 8.6rem; width: 8.6rem; min-width: 0; min-height: 0; padding: 0 .2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; border-radius: 1.4rem; font-size: 1rem; }
   .tab .emo { width: 2.1rem; height: 2.1rem; margin: 0; }
-  .sh-trash, .sh-undo { bottom: calc(var(--dock) + var(--gap) + 20px); }
+  .sh-undo { bottom: calc(var(--dock) + var(--gap) + 20px); }
 
   .msgs:not([hidden]) { display: flex; align-items: center; gap: .6rem; margin: 0 16px 0 auto; }
   /* Kun det første synlige felt skubbes til højre. Hurtigknapperne vises kun på Hjem, og kun når de har indhold */
@@ -3241,7 +3203,6 @@ dialog,
   .card-home .stats, .card-home .sh-top { gap: 16px; }
   .card-home .sh-sections { gap: 20px; }
   .card-home .sh-sec { flex-basis: calc(var(--cols) * 12.5rem + (var(--cols) - 1) * 14px + 36px); padding: 14px 18px 18px; }
-  .card-home .sh-sec.hidden-sec { flex-basis: 100%; }
   .card-home .sh-head { margin-bottom: 12px; }
   .card-home .sh-grid { gap: 14px; }
   .card-home :is(.sh-pane, .ins-grid, .xp-grid) { gap: 18px; }
@@ -3375,7 +3336,6 @@ dialog,
 /* Bredere kort på Smarthome, så navne og ekstra linjer kan være der */
 @media (min-width: 769px) {
   .card-home .sh-sec { flex-basis: calc(var(--cols) * 16.5rem + (var(--cols) - 1) * 14px + 36px); }
-  .card-home .sh-sec.hidden-sec { flex-basis: 100%; }
   .card-home .sh-grid { grid-template-columns: repeat(auto-fill, minmax(16.5rem, 1fr)); }
 }
 /* Navne og mærker må bryde om i stedet for at blive klippet */
@@ -3432,3 +3392,71 @@ dialog,
 .dev-info, .md-step button, .carline .cd, .seg-btn { position: relative; }
 .dev-info::after, .md-step button::after { content: ''; position: absolute; inset: calc(-9px * var(--scale)); }
 .carline .cd::after, .seg-btn::after { content: ''; position: absolute; inset: calc(-6px * var(--scale)) 0; }
+
+/* ---------- Ingen hovedkort (Runes ønske 1. jan 2027): kortene ligger direkte på siden ----------
+   Gælder rammer, der kun samlede kort uden sammenhæng. Kalender, madplan og lister er stadig ét kort med indhold i.
+   Inde i rammen bytter --card og --card-2 plads, så de tidligere grå kort bliver hvide og deres indhold gråt. */
+/* --shadow-loose: som --shadow-soft, men kort nok til mellemrummene, så rulning ikke klipper den */
+:root { --c1: var(--card); --c2: var(--card-2); --shadow-loose: inset 0 1px 0 rgba(255,255,255,.7), 0 1px 3px rgba(40,50,110,.1), 0 5px 10px -3px rgba(40,50,110,.16); }
+:root.theme-dark { --shadow-loose: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35), 0 5px 10px -3px rgba(0,0,0,.4); }
+.card:is(.card-home, .card-chores, .card-cams) { background: none; box-shadow: none; padding: 0; animation-name: none; }
+.card:is(.card-home, .card-chores, .card-cams) > :not(.card-head, .icon-bar), .lay-ghost.loose { --card: var(--c2); --card-2: var(--c1); }
+.card:is(.card-home, .card-chores, .card-cams) > .card-head { padding: 2px 6px; }
+.card-home :is(.stat, .sh-sec, .ins-tile, .robot-slot > .rb), .ins-top > .energy > .energy-col, .xp-grid > *, .mu-grid > *, .card-chores :is(.ch-kid, .ch-family), .card-cams .cam { box-shadow: var(--shadow-loose); }
+.card-home .mu-col { --card: var(--c1); --card-2: var(--c2); background: var(--card); border-radius: var(--radius); padding: 14px 16px; }
+/* luft, så skyggerne ikke klippes af det, der ruller */
+.card:is(.card-home, .card-chores, .card-cams) > :is(.card-body, .sh-pane) { padding: 4px 8px 16px; margin: -4px -8px -10px; }
+
+/* ---------- Træk og slip på alle sider (layout.js, 1. jan 2027) ---------- */
+.lay-btn { white-space: nowrap; opacity: .5; color: var(--muted); font-size: 1.15rem !important; letter-spacing: 1px; background: none; box-shadow: none; transition: opacity .2s, background .2s; }
+.lay-btn.on, .lay-btn:hover { opacity: 1; background: var(--card); box-shadow: var(--shadow-soft); }
+#tabs .tab[hidden] { display: none; }
+main.grid .card, .device, #tabs .tab, .m-tab, .m-more-btn { -webkit-touch-callout: none; }
+.lay-up, .lay-up * { cursor: grabbing !important; }
+/* Kopien under fingeren. Indholdet er en klon, så rammen styrer størrelsen */
+.lay-ghost { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; scale: 1.03; rotate: .6deg; transition: scale .18s var(--ease), opacity .15s; filter: drop-shadow(0 16px 30px rgba(30,40,90,.3)); }
+.lay-ghost > * { position: static !important; display: flex; opacity: 1 !important; transform: none !important; rotate: none !important; min-height: 0; }
+.lay-ghost.card > * { background-color: var(--card); border-radius: var(--radius); overflow: hidden !important; }
+.lay-ghost.tab > * { background: var(--card); border-radius: 1.4rem; }
+.lay-ghost.tab > .active { background: var(--btn-hi) var(--accent-fill); }
+.lay-ghost.mini { scale: .5; }
+.lay-ghost.out { opacity: .55; scale: .6; } .lay-ghost.mini.out { scale: .36; }
+.lay-src { opacity: 0 !important; }
+.lay-slot { position: fixed; z-index: 6; pointer-events: none; opacity: 0; border-radius: var(--radius); background: color-mix(in srgb, var(--accent-fill) 28%, transparent); box-shadow: inset 0 0 0 2.5px var(--accent-fill); transition: left .24s var(--ease), top .24s var(--ease), width .24s var(--ease), height .24s var(--ease), opacity .15s; }
+.lay-slot.show { opacity: 1; }
+.lay-anim main.grid :is(.card, .ins-tile, .sh-sec, .stat, .ch-kid, .ch-family, .cam, .mu-np, .robot-slot, .energy, .energy-col, .g-kpis, .xp-hero) { transition: left .3s var(--ease), top .3s var(--ease), width .3s var(--ease), height .3s var(--ease); }
+.lay-tab .tab:not(.lay-src), .lay-tab [data-mtab]:not(.lay-src), .lay-dev #home .device:not(.lay-src) { animation: lay-w .32s infinite alternate ease-in-out; }
+.lay-tab .lay-ghost *, .lay-dev .lay-ghost * { animation: none !important; }
+@keyframes lay-w { from { rotate: -.5deg; } to { rotate: .5deg; } }
+/* Mellemrummene mellem kortene */
+.lay-bars { position: absolute; }
+.lay-bar { position: fixed; z-index: 4; display: grid; place-items: center; touch-action: none; }
+.lay-bar.x { cursor: col-resize; } .lay-bar.y { cursor: row-resize; }
+.lay-bar i { border-radius: 9px; background: var(--muted); opacity: .2; transition: opacity .2s, width .2s, height .2s, background .2s; }
+.lay-bar.x i { width: 4px; height: 34px; } .lay-bar.y i { height: 4px; width: 34px; }
+.lay-bar:hover i, .lay-bar.on i { opacity: 1; background: var(--accent); } .lay-bar.on.x i { height: 72px; } .lay-bar.on.y i { width: 72px; }
+.lay-drag .lay-bars, .lay-lock .lay-bars, .locked .lay-bars { display: none; }
+.lay-hide { position: fixed; z-index: 115; left: 50%; top: calc(14px + env(safe-area-inset-top)); transform: translate(-50%, -180%); display: flex; align-items: center; gap: 10px; min-height: 62px; padding: 0 28px; border-radius: 999px; white-space: nowrap;
+  background: var(--card); color: var(--text); font-size: 17px; font-weight: 650; box-shadow: var(--shadow-pop); opacity: 0; pointer-events: none; transition: transform .24s var(--ease), opacity .2s, scale .15s, background .15s; }
+.lay-drag .lay-hide { transform: translate(-50%, 0); opacity: 1; }
+.lay-hide.hot { background: var(--red-fill); color: var(--on-red); scale: 1.08; }
+.sh-undo.plain { padding: 16px 24px; }
+/* Lille menu */
+.lay-shade { position: fixed; inset: 0; z-index: 105; } .lay-shade[hidden], .lay-pop[hidden] { display: none; }
+.lay-pop { position: fixed; z-index: 110; width: 310px; max-width: calc(100vw - 20px); max-height: 78vh; overflow-y: auto; scrollbar-width: none; padding: 8px; border-radius: 20px; background: var(--card); color: var(--text); box-shadow: var(--shadow-pop); font-size: 16px; animation: lay-p .16s var(--ease); }
+@keyframes lay-p { from { scale: .94; opacity: 0; } }
+.lay-pop h3 { margin: 10px 12px 4px; font-size: 17px; }
+.lay-pop p { margin: 2px 12px 8px; color: var(--muted); font-size: 14.5px; line-height: 1.4; }
+.lay-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 12px; border-radius: 13px; color: var(--text); text-align: left; font-weight: 550; }
+.lay-row:hover, .lay-row:active { background: var(--card-2); } .lay-row.red { color: var(--red); }
+.lay-row em { margin-left: auto; font-style: normal; color: var(--muted); font-size: 14px; }
+.lay-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 10px 10px; } .lay-chips .chip { min-height: 44px; font-size: 15px; }
+@media (max-width: 768px) {
+  .lay-btn { width: 34px; margin-right: -6px; letter-spacing: 0; font-size: .9rem !important; }
+  .topbar:has(.lay-btn) .topbar-right { gap: 2px; }
+  .sh-undo { bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 116; }
+  .m-layout:has(.m-more:not([hidden])) .sh-undo { bottom: auto; top: calc(14px + env(safe-area-inset-top)); }
+}
+@media (prefers-reduced-motion: reduce) { .lay-tab .tab, .lay-tab [data-mtab], .lay-dev #home .device { animation: none !important; } .lay-anim main.grid * { transition: none !important; } }
+/* Et højt kort med støvsuger eller klipper: indholdet bliver øverst i stedet for at strække sig */
+.robot-slot > .rb { align-content: start; }

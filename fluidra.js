@@ -328,5 +328,5 @@
   // Hver 2. minut mens Pool-fanen er fremme, ellers hvert 10. minut
   setInterval(() => { if (state.configured && (visible() || Date.now() - state.at > 10 * 60000)) { load(); loadRules(); } }, 2 * 60000);
   window.addEventListener('homey-updated', () => { if (state.configured) render(); });
-  $('#shSub').addEventListener('click', () => setTimeout(() => { if (visible() && state.configured && Date.now() - state.at > 60000) load(); }, 0));
+  document.addEventListener('dash:tab', () => setTimeout(() => { if (visible() && state.configured && Date.now() - state.at > 60000) load(); }, 0));
 })();
