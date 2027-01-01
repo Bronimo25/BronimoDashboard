@@ -81,7 +81,7 @@ const shiftDay = (s: string, n: number) => { const d = new Date(`${s}T00:00:00Z`
 //   one       = kun den ene gang (rid), serien står urørt
 //   following = denne og alle senere (kun ved sletning)
 //   all       = hele serien
-export type Scope = { scope?: 'one' | 'following' | 'all'; rid?: string; to?: DavCalendar };
+export type Scope = { scope?: 'one' | 'following' | 'all'; rid?: string; to?: DavCalendar; at?: string }; // at = hvornår aftalen ligger nu (gør opslaget hurtigt)
 export type Patch = Partial<Omit<NewEvent, 'location'>> & { location?: string | null }; // location: null fjerner stedet
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -243,7 +243,7 @@ function setSpan(ICAL: any, ve: any, s: any, e: any, tzid: string | undefined) {
 
 // Ret en aftale. Med "to" flyttes den til en anden kalender: kopien gemmes først, og originalen slettes bagefter.
 export async function updateEvent(ICAL: any, dav: CalDav, cal: DavCalendar, uid: string, patch: Patch, opts: Scope = {}) {
-  const found = await dav.find(cal, uid);
+  const found = await dav.find(cal, uid, opts.at);
   if (!found) throw new Error('Fandt ikke aftalen');
   const { root, evs, master, series, single } = open(ICAL, found.ics);
   let rid: string | undefined;
@@ -270,7 +270,7 @@ export async function updateEvent(ICAL: any, dav: CalDav, cal: DavCalendar, uid:
 }
 
 export async function deleteEvent(ICAL: any, dav: CalDav, cal: DavCalendar, uid: string, opts: Scope = {}) {
-  const found = await dav.find(cal, uid);
+  const found = await dav.find(cal, uid, opts.at);
   if (!found) throw new Error('Fandt ikke aftalen');
   const { root, evs, master, series, single } = open(ICAL, found.ics);
   if (!single && (!series || !opts.scope)) throw new Error('Gentagne aftaler kan ikke slettes herfra');

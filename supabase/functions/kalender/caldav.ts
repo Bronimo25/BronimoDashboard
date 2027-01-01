@@ -6,6 +6,9 @@ const parser = new XMLParser({ removeNSPrefix: true, ignoreAttributes: false, at
 const arr = (x: any) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 const text = (x: any): string => (x == null ? '' : typeof x === 'object' ? (x['#text'] ?? '') : String(x));
 
+// Lange linjer er foldet i ICS, og tegn som komma kan stå med \ foran
+const hasUid = (ics: string, uid: string) => [...ics.replace(/\r?\n[ \t]/g, '').matchAll(/^UID(?:;[^:\r\n]*)?:(.*)$/gm)].some((m) => m[1].trim().replace(/\\(.)/g, '$1') === uid);
+
 export type DavCalendar = { url: string; name: string; color: string };
 
 export class CalDav {
@@ -77,19 +80,20 @@ export class CalDav {
     return out;
   }
 
-  // Én aftale ud fra UID: { href, etag, ics } eller null
-  async find(cal: DavCalendar, uid: string): Promise<{ href: string; etag: string; ics: string } | null> {
-    const esc = uid.replace(/[<>&"]/g, '');
-    const rs = await this.dav('REPORT', cal.url, '1',
-      `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
-        <d:prop><d:getetag/><c:calendar-data/></d:prop>
-        <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
-          <c:prop-filter name="UID"><c:text-match collation="i;octet">${esc}</c:text-match></c:prop-filter>
-        </c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`);
-    const r = rs[0];
-    if (!r) return null;
-    const p = this.propOf(r);
-    return { href: new URL(text(r.href), cal.url).toString(), etag: text(p.getetag), ics: text(p['calendar-data']) };
+  // Én aftale ud fra UID: { href, etag, ics } eller null.
+  // iCloud afviser opslag på UID (HTTP 412), så der hentes på tid, som i events(), og UID'et findes her.
+  // near = aftalens starttid: først dagene omkring den, og ellers et år tilbage og to år frem.
+  async find(cal: DavCalendar, uid: string, near?: string): Promise<{ href: string; etag: string; ics: string } | null> {
+    const day = 86400000; const t = near ? Date.parse(near) : NaN; const now = Date.now();
+    const spans = [[now - 400 * day, now + 800 * day]];
+    if (!Number.isNaN(t)) spans.unshift([t - 2 * day, t + 2 * day]);
+    for (const [a, b] of spans) {
+      for (const r of await this.query(cal, new Date(a), new Date(b), '<d:getetag/>')) {
+        const p = this.propOf(r); const ics = text(p['calendar-data']);
+        if (hasUid(ics, uid)) return { href: new URL(text(r.href), cal.url).toString(), etag: text(p.getetag), ics };
+      }
+    }
+    return null;
   }
 
   // Gem en aftale. Ny: If-None-Match: * (overskriver aldrig). Ret: If-Match med etag.
@@ -110,14 +114,18 @@ export class CalDav {
     if (!res.ok && res.status !== 404) throw new Error(`iCloud slettede ikke aftalen (HTTP ${res.status})`);
   }
 
-  async events(cal: DavCalendar, from: Date, to: Date): Promise<string[]> {
+  private query(cal: DavCalendar, from: Date, to: Date, props = '') {
     const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const rs = await this.dav('REPORT', cal.url, '1',
+    return this.dav('REPORT', cal.url, '1',
       `<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
-        <d:prop><c:calendar-data/></d:prop>
+        <d:prop>${props}<c:calendar-data/></d:prop>
         <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
           <c:time-range start="${fmt(from)}" end="${fmt(to)}"/>
         </c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`);
+  }
+
+  async events(cal: DavCalendar, from: Date, to: Date): Promise<string[]> {
+    const rs = await this.query(cal, from, to);
     return rs.map((r) => text(this.propOf(r)['calendar-data'])).filter(Boolean);
   }
 }

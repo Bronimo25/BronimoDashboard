@@ -158,7 +158,7 @@ Deno.serve(async (req) => {
         if (!cal) return reply({ error: `Fandt ingen kalender ved navn "${body.calendar}". Kalendere: ${cals.map((c) => c.name).join(', ')}` }, 400);
         const uid = typeof body.uid === 'string' ? body.uid.slice(0, 300) : '';
         const scope = ['one', 'following', 'all'].includes(body.scope) ? body.scope : undefined;
-        const opts: Scope = { scope, rid: typeof body.rid === 'string' ? body.rid.slice(0, 40) : undefined };
+        const opts: Scope = { scope, rid: typeof body.rid === 'string' ? body.rid.slice(0, 40) : undefined, at: typeof body.at === 'string' ? body.at.slice(0, 40) : undefined };
         if (body.to) {
           opts.to = cals.find((c) => c.name.trim().toLowerCase() === String(body.to).trim().toLowerCase());
           if (!opts.to) return reply({ error: `Fandt ingen kalender ved navn "${body.to}"` }, 400);
