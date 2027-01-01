@@ -128,7 +128,7 @@
   dlg.addEventListener('click', (e) => {
     if (e.target === dlg) { close(); return; }
     if (!S || S.busy) return;
-    const d = e.target.closest('.ev-date');
+    const d = e.target.closest('.ev-date'); // kun telefoner og tablets; ellers tager datovaelger.js trykket
     if (d) { const i = d.querySelector('input'); if (e.target !== i) e.preventDefault(); try { i.showPicker(); } catch { i.focus(); } return; }
     const b = e.target.closest('button'); if (!b) return;
     const x = b.dataset;

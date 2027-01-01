@@ -116,7 +116,7 @@
     const chips = (k, opts) => `<div class="chips">${opts.map(([v, label]) => `<button type="button" class="chip${f[k] === v ? ' active' : ''}" data-k="${k}" data-v="${esc(v)}">${esc(label)}</button>`).join('')}</div>`;
     window.Dash.detail(isEvent ? '📅 Læg i kalenderen' : '✅ Læg i todo', `<div class="sf-form">
       <label>Titel<input type="text" id="sfTitle" value="${esc(f.title)}" maxlength="200" autocomplete="off"></label>
-      <div class="sf-row"><label>${isEvent ? 'Dato' : 'Frist'}<input type="date" id="sfDate" value="${esc(f.date)}"></label>
+      <div class="sf-row"><label>${isEvent ? 'Dato' : 'Frist'}<input type="date" id="sfDate"${isEvent ? '' : ' data-optional'} value="${esc(f.date)}"></label>
       ${isEvent ? `<label>Fra<input type="time" id="sfTime" value="${esc(f.time)}"></label><label>Til<input type="time" id="sfEnd" value="${esc(f.end_time)}"></label>` : ''}</div>
       ${isEvent ? `<div class="td-lbl">Kalender</div>${chips('calendar', calendars().map((n) => [n, n]))}`
         : `<div class="td-lbl">Liste</div>${chips('list_id', lists.map((l) => [l.id, `${l.emoji} ${l.name}`]))}

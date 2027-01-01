@@ -521,7 +521,7 @@
       <div class="g-form-row">
         ${!k.agg ? `<label>Start${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalStart" value="${g.start_value != null ? (k.time ? fmtTime(g.start_value) : inNum(g.start_value)) : ''}" placeholder="${cur != null ? val(g, cur) : 'ingen data'}"></label>` : ''}
         <label>Mål${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalTarget" value="${g.target != null ? (k.time ? fmtTime(g.target) : inNum(g.target)) : ''}"></label>
-        ${!k.agg || g.period === 'goal' ? `<label>Startdato<input type="date" id="goalFrom" value="${esc(String(g.start_date || '').slice(0, 10))}"></label><label>Slutdato${k.agg ? '' : ' (valgfri)'}<input type="date" id="goalTo" value="${esc(String(g.deadline || '').slice(0, 10))}"></label>` : ''}
+        ${!k.agg || g.period === 'goal' ? `<label>Startdato<input type="date" id="goalFrom" value="${esc(String(g.start_date || '').slice(0, 10))}"></label><label>Slutdato${k.agg ? '' : ' (valgfri)'}<input type="date" id="goalTo" data-optional value="${esc(String(g.deadline || '').slice(0, 10))}"></label>` : ''}
       </div>
       <p class="hint">Nu: <b>${cur != null ? `${val(g, cur)} ${unit(g)}` : 'ingen data endnu'}</b>${k.kid && p && !kidOf(p) ? ' · personen er ikke koblet til ⭐ Opgaver' : ''}${!k.kid && p && !p.user_id && g.kind !== 'sessions' ? ' · personen er ikke koblet til træningsappen' : ''}</p>
       ${g.person_id ? `<label class="g-check"><input type="checkbox" id="goalMain"${g.is_main ? ' checked' : ''}> ★ Hovedmål (vises på målerskiven)</label>` : ''}`;
