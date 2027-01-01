@@ -3408,8 +3408,9 @@ dialog,
 :root.theme-dark { --shadow-loose: inset 0 1px 0 rgba(255,255,255,.07), 0 1px 3px rgba(0,0,0,.35), 0 5px 10px -3px rgba(0,0,0,.4); }
 .card:is(.card-home, .card-chores, .card-cams) { background: none; box-shadow: none; padding: 0; animation-name: none; }
 .card:is(.card-home, .card-chores, .card-cams) > :not(.card-head, .icon-bar), .lay-ghost.loose { --card: var(--c2); --card-2: var(--c1); }
-.card:is(.card-home, .card-chores, .card-cams) > .card-head { padding: 2px 6px; }
+.card:is(.card-home, .card-chores, .card-cams) > .card-head { padding: 2px 6px; color: var(--on-bg, var(--text)); }
 .card-home :is(.stat, .sh-sec, .ins-tile, .robot-slot > .rb), .ins-top > .energy > .energy-col, .xp-grid > *, .mu-grid > *, .card-chores :is(.ch-kid, .ch-family), .card-cams .cam { box-shadow: var(--shadow-loose); }
+.card-home > .card-head .status-dot, .card-home > #homeNote, .sh-pane > .cal-empty { color: var(--on-bg-muted, var(--muted)); }
 .card-home .mu-col { --card: var(--c1); --card-2: var(--c2); background: var(--card); border-radius: var(--radius); padding: 14px 16px; }
 /* luft, så skyggerne ikke klippes af det, der ruller */
 .card:is(.card-home, .card-chores, .card-cams) > :is(.card-body, .sh-pane) { padding: 4px 8px 16px; margin: -4px -8px -10px; }
