@@ -17,7 +17,7 @@ async function plan(t, events, { tables = {}, storage = {} } = {}) {
   const hit = (n) => colors.find((c) => String(n).includes(c));
   const { $, window } = load(['planlaeg.js'], { storage, win: { sb, People: { is: (n) => !!hit(n), color: (n) => hit(n) || 'grå' }, Auth: { onReady: (fn) => fn() } } });
   await new Promise((r) => setImmediate(r));
-  return { body: $('#planBody').innerHTML, alerts: $('#planAlerts').innerHTML, year: $('#freeYear').innerHTML, P: window.Planlaeg };
+  return { body: $('#planBody').innerHTML, alerts: $('#planAlerts').innerHTML, year: $('#freeYear').innerHTML, list: $('#freeBody').innerHTML, P: window.Planlaeg };
 }
 
 test('planlæg: børnenes og de fælles aftaler og aftensmaden er med i ugen', async (t) => {
@@ -47,4 +47,14 @@ test('planlæg: ferie vises som bånd, og aftaler over midnat får rigtige klokk
   const e = { s: new Date('2027-01-05T22:00'), e: new Date('2027-01-06T02:00') };
   assert.equal(P.timeTxt(e, new Date('2027-01-05T00:00')), '22.00–');
   assert.equal(P.timeTxt(e, new Date('2027-01-06T00:00')), '–02.00');
+});
+
+test('fri og ferie: hver ferie kan trykkes på, Outlook er låst, og sammenlagte husker alle deres aftaler', async (t) => {
+  const { year, list } = await plan(t, [day('Filippa', 'Påskeferie', '2027-03-22', '2027-03-23'), day('Rune arbejde', 'Vacation', '2027-03-08', '2027-03-11'), day('Lærke', 'Ferie', '2027-02-01', '2027-02-06'), day('Lærke arbejde', 'Ferie', '2027-02-03', '2027-02-08')]);
+  const parts = (html) => [...html.matchAll(/data-parts="(\[.*?\])"/g)].map((m) => JSON.parse(m[1])); // attrappens esc ændrer ikke anførselstegn
+  assert.deepEqual(parts(list).map((p) => p.length), [2, 1, 1]);
+  assert.equal(parts(year).length, 3);
+  const row = (x) => list.split('<button').find((r) => r.includes(x));
+  assert.ok(row('Vacation').includes('rettes i Outlook'));
+  for (const x of ['Påskeferie', 'Lærke: Ferie']) assert.ok(!row(x).includes('rettes i Outlook'), x);
 });
