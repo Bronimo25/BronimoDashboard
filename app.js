@@ -144,7 +144,7 @@
   const devicesNow = () => homeyDevices || demoDevices;
   const zonesNow = () => (homeyDevices ? homeyZones : demoZones);
   const zoneName = (d) => (zonesNow()[d.zone] && zonesNow()[d.zone].name) || '';
-  // Egne ikoner valgt under 🎨 Ikoner (tabellen homey_device_icons, lokal kopi i localStorage).
+  // Egne ikoner valgt på Smarthome (tabellen homey_device_icons, lokal kopi i localStorage).
   const ICON_KEY = 'bronimo.homey.icons';
   let customIcons = (() => { try { return JSON.parse(localStorage.getItem(ICON_KEY)) || {}; } catch (_) { return {}; } })();
   const iconOf = (d) => customIcons[d.id] || defaultIconOf(d);
@@ -157,8 +157,8 @@
     return ICONS[d.class] || '⚙️';
   };
 
-  /* ---------- Sektioner og rækkefølge (✏️ Rediger) ---------- */
-  // Enhederne vises i sektioner efter type. Under ✏️ Rediger kan kortene trækkes i ny rækkefølge,
+  /* ---------- Sektioner og rækkefølge ---------- */
+  // Enhederne vises i sektioner efter type. Kortene kan trækkes i ny rækkefølge (layout.js),
   // flyttes til en anden sektion eller skjules. Gemmes i tabellen homey_layout (én række, id 'main'),
   // så skærm og mobil er ens, med en lokal kopi i localStorage.
   const LAYOUT_KEY = 'bronimo.homey.layout';
@@ -362,7 +362,7 @@
     const src = insideTempSource(devs);
     const avgIn = src.list.length ? src.list.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / src.list.length : null;
     const names = (list) => list.map((d) => d.name).slice(0, 3).join(', ') + (list.length > 3 ? ` +${list.length - 3}` : '');
-    const tile = (icon, label, value, sub, cls = '') => `<div class="stat ${cls}"><div class="stat-icon">${icon}</div>
+    const tile = (icon, label, value, sub, cls = '') => `<div class="stat ${cls}" data-stat="${esc(label)}"><div class="stat-icon">${icon}</div>
       <div><div class="stat-label">${esc(label)}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${esc(sub)}</div>` : ''}</div></div>`;
     let html = '';
     if (alarms.length) html += tile('🚨', 'Alarm', esc(names(alarms)), '', 'alert');
@@ -487,62 +487,57 @@
   let fitKey = '';
   function fitHome() {
     const home = $('#home');
-    if (!home.clientHeight) return; // fanen er ikke fremme; den måles, når den åbnes
-    if (editMode || iconMode || !window.matchMedia('(min-width: 1100px)').matches) { delete home.dataset.fit; fitKey = ''; return; }
-    const key = `${home.clientWidth}x${home.clientHeight}:${home.querySelectorAll('.device').length}`;
+    // Har Rune flyttet kortene, ruller hver sektion for sig, og #home er kun et mellemlag uden egen størrelse (layout.js)
+    const tiled = !!(window.Layout && window.Layout.tiled('smarthome'));
+    const secs = tiled ? [...home.querySelectorAll('.sh-sec')] : [home];
+    if (!secs.length || !secs[0].clientHeight) return; // fanen er ikke fremme; den måles, når den åbnes
+    if (iconMode || !window.matchMedia('(min-width: 1100px)').matches) { delete home.dataset.fit; fitKey = ''; return; }
+    const key = `${secs.map((s) => `${s.clientWidth}x${s.clientHeight}`).join()}:${home.querySelectorAll('.device').length}`;
     let level = key === fitKey ? Number(home.dataset.fit) || 0 : 0;
     fitKey = key;
     home.dataset.fit = level;
-    const over = () => home.scrollHeight > home.clientHeight + 1;
-    while (level < 5 && over()) home.dataset.fit = ++level;
+    const over = () => secs.some((s) => s.scrollHeight > s.clientHeight + 1);
+    while (level < (tiled ? 4 : 5) && over()) home.dataset.fit = ++level;
     if (over()) { home.dataset.fit = 2; fitKey = ''; } // for lille en skærm: hellere læsbart og med rulning
   }
-  new ResizeObserver(() => fitHome()).observe($('#home')); // også når fanen åbnes, eller klipperen dukker op
+  // Måles igen, når fanen åbnes, klipperen dukker op, eller kortene flyttes
+  new ResizeObserver(() => fitHome()).observe($('#home'));
+  window.addEventListener('layout-applied', () => fitHome());
 
   let renderPending = false;
+  const layoutBusy = () => !!(window.Layout && window.Layout.dragging()); // der trækkes i et kort lige nu
   function renderHome() {
-    if (dimDrag || (cardDrag && cardDrag.started)) { renderPending = true; return; }
+    if (dimDrag || layoutBusy()) { renderPending = true; return; }
     renderPending = false;
     const devs = shownDevices();
     renderOverview(devs);
     const bySec = {};
     devs.forEach((d) => { (bySec[sectionOf(d)] ||= []).push(d); });
     const secs = layout.sections;
-    const section = (s, list, i) => {
+    const section = (s, list) => {
       const units = list.reduce((n, d) => n + (isDimmable(d) ? 2 : 1), 0);
-      const cols = Math.max(editMode ? 2 : 1, Math.min(8, Math.ceil(units / 2)));
+      const cols = Math.max(1, Math.min(8, Math.ceil(units / 2)));
       const onN = list.filter((d) => isToggle(d) && val(d, 'onoff') === true).length;
       const openN = list.filter((d) => val(d, 'alarm_contact') === true).length;
       const info = [onN ? `${onN} tændt` : '', openN ? `${openN} åben` : ''].filter(Boolean).join(' · ');
       let tools = '';
       if (iconMode && list.length) tools = `<button type="button" class="pill-btn sec-pick" data-sec="${esc(s.id)}">${list.every((d) => iconSel.has(d.id)) ? 'Fravælg' : 'Vælg alle'}</button>`;
-      if (editMode && s.id !== '__hidden') {
-        tools = `<span class="sec-tools"><button type="button" class="sec-btn" data-sm="left" aria-label="Flyt sektionen frem"${i === 0 ? ' disabled' : ''}>◀</button>`
-          + `<button type="button" class="sec-btn" data-sm="right" aria-label="Flyt sektionen tilbage"${i === secs.length - 1 ? ' disabled' : ''}>▶</button>`
-          + `<button type="button" class="sec-btn" data-sm="edit" aria-label="Omdøb sektionen">✏️</button></span>`;
-      }
-      return `<section class="sh-sec${list.length ? '' : ' empty'}${s.id === '__hidden' ? ' hidden-sec' : ''}" data-sec="${esc(s.id)}" style="--cols:${cols}">
+      return `<section class="sh-sec${list.length ? '' : ' empty'}" data-sec="${esc(s.id)}" style="--cols:${cols}">
         <div class="sh-head"><span class="sh-name">${s.icon ? `${s.icon} ` : ''}${esc(s.name)}</span><span class="sh-info">${info}</span>${tools}</div>
-        <div class="sh-grid">${list.map(deviceHtml).join('')}${!list.length && editMode ? '<div class="sh-drop">Træk kort hertil</div>' : ''}</div></section>`;
+        <div class="sh-grid">${list.map(deviceHtml).join('')}${!list.length ? '<div class="sh-drop">Træk kort hertil</div>' : ''}</div></section>`;
     };
-    let html = secs.map((s, i) => {
+    let html = secs.map((s) => {
       const list = sortSection(s.id, bySec[s.id] || []);
-      return list.length || editMode ? section(s, list, i) : '';
+      return list.length || !isDefSection(s.id) ? section(s, list) : ''; // en ny, tom sektion vises, så der kan trækkes noget derhen
     }).join('');
     // Enheder i sektioner, der ikke findes mere (fx en slettet sektion), havner via sectionOf i deres typesektion.
-    if (editMode) {
-      const hidden = new Set(layout.hidden || []);
-      const hid = Object.values(devicesNow()).filter((d) => hidden.has(d.id)).sort((a, b) => a.name.localeCompare(b.name, LOCALE));
-      html += section({ id: '__hidden', name: 'Skjult på Smarthome', icon: '🙈' }, hid, -1);
-    }
-    if (homeyDevices && !devs.length && !editMode) html += '<div class="cal-empty">Ingen enheder at vise. Tryk på ✏️ Rediger for at vise skjulte.</div>';
+    if (homeyDevices && !devs.length) html += '<div class="cal-empty">Ingen enheder at vise. Tryk på ••• for at vise skjulte.</div>';
     const home = $('#home');
     home.innerHTML = html;
     home.classList.toggle('icon-mode', iconMode);
-    home.classList.toggle('sh-edit', editMode);
     if (iconMode) renderIconBar();
     // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
-    if (window.Robot) window.Robot.update($('#robotSlot') || home, homeyDevices, homeyCfg, { hidden: editMode || iconMode });
+    if (window.Robot) window.Robot.update($('#robotSlot') || home, homeyDevices, homeyCfg, { hidden: iconMode });
     fitHome();
     renderLightsQuick(devs);
     document.dispatchEvent(new CustomEvent('dash:beskeder')); // åbne vinduer og lave batterier (beskeder.js)
@@ -603,21 +598,11 @@
     busy.delete(d.id);
   }
 
-  // Tryk på en lampe/kontakt tænder og slukker. ⓘ, et langt tryk eller tryk på en sensor åbner detaljer.
-  let pressTimer = null; let longPressed = false;
-  $('#home').addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.device'); if (!btn || iconMode || editMode || e.target.closest('.dim-track')) return;
-    longPressed = false;
-    clearTimeout(pressTimer);
-    pressTimer = setTimeout(() => { longPressed = true; openDevice(btn.dataset.id); }, 650);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('#home').addEventListener(ev, () => clearTimeout(pressTimer)));
+  // Tryk på en lampe/kontakt tænder og slukker. ⓘ eller tryk på en sensor åbner detaljer. Hold på kortet for at flytte det eller få menuen (layout.js).
   $('#home').addEventListener('click', async (e) => {
     if (iconMode) { iconClick(e); return; }
-    if (editMode) { editClick(e); return; }
     const btn = e.target.closest('.device');
     if (!btn) return;
-    if (longPressed) { longPressed = false; return; }
     if (Date.now() < dimClickUntil) return;
     const d = devicesNow()[btn.dataset.id];
     if (!d) return;
@@ -659,8 +644,8 @@
       : '<button type="button" class="rq-btn lq-off" disabled>💡 Alt lys er slukket</button>';
   }
 
-  /* ---------- Egne ikoner (🎨 Ikoner) ---------- */
-  // Tryk på 🎨 Ikoner, markér en eller flere enheder (eller et helt rum) og vælg ét ikon til dem alle.
+  /* ---------- Egne ikoner (••• → Skift flere ikoner) ---------- */
+  // Markér en eller flere enheder (eller et helt rum) og vælg ét ikon til dem alle.
   let iconMode = false;
   const iconSel = new Set();
   const ICON_SUGG = ['💡', '🪔', '🕯️', '🏮', '🔦', '✨', '⭐', '🌟', '🎄', '🔌', '📺', '🖥️', '💻', '🎮', '🔊', '🎵', '📻', '🌡️', '❄️', '🔥', '♨️', '🌀', '💨', '💧',
@@ -701,13 +686,12 @@
   }
 
   function setIconMode(on) {
-    if (on && editMode) setEditMode(false);
     iconMode = on;
     iconSel.clear();
     $('#iconBar').hidden = !on;
-    $('#iconEdit').classList.toggle('active', on);
-    $('#iconEdit').textContent = on ? '✓ Færdig' : '🎨 Ikoner';
+    document.body.classList.toggle('lay-icons', on);
     renderHome();
+    if (window.Layout) window.Layout.apply();
   }
   function renderIconBar() {
     const n = iconSel.size;
@@ -730,8 +714,6 @@
     if (iconSel.has(id)) iconSel.delete(id); else iconSel.add(id);
     renderHome();
   }
-  // index.html kan være ældre end app.js (GitHub Pages-cache): så findes knapperne ikke endnu.
-  if ($('#iconEdit')) $('#iconEdit').addEventListener('click', () => setIconMode(!iconMode));
   if ($('#iconBar')) $('#iconBar').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-ib]'); if (!b || b.disabled) return;
     const act = b.dataset.ib;
@@ -772,7 +754,7 @@
   }
   $('#home').addEventListener('pointerdown', (e) => {
     const tr = e.target.closest('.dim-track');
-    if (!tr || iconMode || editMode) return;
+    if (!tr || iconMode) return;
     const el = tr.closest('.device'); const d = el && devicesNow()[el.dataset.id];
     if (!d || busy.has(d.id) || d.available === false) return;
     e.preventDefault();
@@ -807,204 +789,77 @@
     renderHome();
   }
 
-  /* ---------- ✏️ Rediger: træk kort, flyt sektion, skjul ---------- */
-  let editMode = false;
-  let cardDrag = null;
-  let editClickUntil = 0;
-
-  function setEditMode(on) {
-    if (on && iconMode) setIconMode(false);
-    editMode = on;
-    const bar = $('#layoutBar'); if (bar) bar.hidden = !on;
-    const btn = $('#layoutEdit');
-    if (btn) { btn.classList.toggle('active', on); btn.textContent = on ? '✓ Færdig' : '✏️ Rediger'; }
-    renderHome();
+  /* ---------- Flyt og skjul enheder (selve trækket står i layout.js) ---------- */
+  const snapLayout = () => JSON.parse(JSON.stringify(layout));
+  // Gem en ændring med Fortryd
+  function layoutChanged(text, before) {
+    saveLayout(); renderHome();
+    window.Layout.toast(text, () => { layout = normLayout(before); saveLayout(); renderHome(); });
   }
-  if ($('#layoutEdit')) $('#layoutEdit').addEventListener('click', () => setEditMode(!editMode));
-  if ($('#layoutBar')) $('#layoutBar').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-lb]'); if (!b) return;
-    if (b.dataset.lb === 'done') setEditMode(false);
-    else if (b.dataset.lb === 'new') sectionDialog(null);
-    else if (b.dataset.lb === 'reset') resetDialog();
-  });
-
+  const devName = (id) => (devicesNow()[id] || {}).name || 'Enheden';
   // Rækkefølgen læses fra skærmen, når et kort er sluppet.
   function layoutFromDom() {
-    const hidden = new Set(layout.hidden || []);
     document.querySelectorAll('#home .sh-sec').forEach((sec) => {
       const id = sec.dataset.sec;
       const ids = [...sec.querySelectorAll('.device')].map((x) => x.dataset.id);
-      if (id === '__hidden') { ids.forEach((x) => hidden.add(x)); return; }
       layout.order[id] = ids;
-      ids.forEach((x) => {
-        hidden.delete(x);
-        const d = devicesNow()[x];
-        if (d && typeOf(d) === id) delete layout.dev[x]; else layout.dev[x] = id;
-      });
+      ids.forEach((x) => { const d = devicesNow()[x]; if (d && typeOf(d) === id) delete layout.dev[x]; else layout.dev[x] = id; });
     });
-    layout.hidden = [...hidden];
-    saveLayout();
   }
-
-  // Skraldespand nederst i midten, mens man trækker et kort: slip kortet der for at fjerne det fra siden.
-  // Enheden slettes ikke i Homey; den lægges under "Skjult på Smarthome" og kan vises igen (eller fortrydes).
-  const trash = document.createElement('div');
-  trash.className = 'sh-trash';
-  trash.innerHTML = '<span class="sh-trash-icon">🗑️</span><span>Fjern fra siden</span>';
-  document.body.appendChild(trash);
-  const overTrash = (x, y) => { const r = trash.getBoundingClientRect(); const pad = 30; return x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad; };
-  const undoBox = document.createElement('div');
-  undoBox.className = 'sh-undo';
-  document.body.appendChild(undoBox);
-  let undoT = null;
-  function removeDevice(id) {
-    const d = devicesNow()[id]; if (!d) return;
-    const prev = JSON.parse(JSON.stringify({ hidden: layout.hidden, order: layout.order }));
+  // Enheden slettes ikke i Homey. Den kan vises igen under •••.
+  function hideDevice(id) {
+    const before = snapLayout();
     layout.hidden = [...new Set([...(layout.hidden || []), id])];
     Object.keys(layout.order).forEach((k) => { layout.order[k] = layout.order[k].filter((x) => x !== id); });
-    saveLayout(); renderHome();
-    undoBox.innerHTML = `<span>${iconOf(d)} ${esc(d.name)} er fjernet fra siden</span><button type="button" class="pill-btn">↶ Fortryd</button>`;
-    undoBox.classList.add('show');
-    clearTimeout(undoT); undoT = setTimeout(() => undoBox.classList.remove('show'), 7000);
-    undoBox.querySelector('button').onclick = () => {
-      layout.hidden = prev.hidden; layout.order = prev.order;
-      saveLayout(); renderHome();
-      undoBox.classList.remove('show'); clearTimeout(undoT);
-    };
+    layoutChanged(`${devName(id)} er skjult. Find den igen under •••`, before);
   }
-
-  function dragAutoScroll(y) {
-    const box = $('#home');
-    const sc = box.scrollHeight > box.clientHeight + 2 ? box : document.scrollingElement;
-    const r = sc === box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-    const edge = 70;
-    if (y < r.top + edge) sc.scrollTop -= 14; else if (y > r.bottom - edge) sc.scrollTop += 14;
-  }
-  $('#home').addEventListener('pointerdown', (e) => {
-    if (!editMode || e.button > 0) return;
-    const el = e.target.closest('.device'); if (!el) return;
-    cardDrag = { el, x0: e.clientX, y0: e.clientY, started: false };
-    try { el.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-  // Lyttes på document: kortet flyttes rundt i DOM'en under trækket, og så slipper browseren pointer capture.
-  document.addEventListener('pointermove', (e) => {
-    const c = cardDrag; if (!c) return;
-    if (!c.started) {
-      if (Math.hypot(e.clientX - c.x0, e.clientY - c.y0) < 10) return;
-      const r = c.el.getBoundingClientRect();
-      c.started = true; c.dx = c.x0 - r.left; c.dy = c.y0 - r.top;
-      // Kopien ligger i en .sh-ghost, så den får samme udseende som kortene i #home (se styles.css)
-      c.ghost = document.createElement('div');
-      c.ghost.className = 'sh-ghost';
-      const clone = c.el.cloneNode(true);
-      Object.assign(clone.style, { width: `${r.width}px`, height: `${r.height}px` });
-      c.ghost.appendChild(clone);
-      document.body.appendChild(c.ghost);
-      c.el.classList.add('drag-src');
-      document.body.classList.add('sh-dragging');
-      trash.classList.add('show');
-    }
-    c.ghost.style.transform = `translate(${e.clientX - c.dx}px, ${e.clientY - c.dy}px) rotate(2deg)`;
-    c.onTrash = overTrash(e.clientX, e.clientY);
-    trash.classList.toggle('hot', c.onTrash);
-    c.ghost.classList.toggle('to-trash', c.onTrash);
-    if (c.onTrash) return;
-    const under = document.elementFromPoint(e.clientX, e.clientY);
-    const tgt = under && under.closest('#home .device');
-    if (tgt && tgt !== c.el) {
-      const r = tgt.getBoundingClientRect();
-      const after = e.clientX > r.left + r.width / 2;
-      tgt.parentNode.insertBefore(c.el, after ? tgt.nextSibling : tgt);
-    } else if (!tgt) {
-      const sec = under && under.closest('#home .sh-sec');
-      const grid = sec && sec.querySelector('.sh-grid');
-      if (grid && !grid.contains(c.el)) { const drop = grid.querySelector('.sh-drop'); if (drop) drop.remove(); grid.appendChild(c.el); }
-    }
-    dragAutoScroll(e.clientY);
-  });
-  const cardEnd = (e) => {
-    const c = cardDrag; if (!c) return;
-    cardDrag = null;
-    if (!c.started) return; // et almindeligt tryk: håndteres som klik
-    c.ghost.remove();
-    document.body.classList.remove('sh-dragging');
-    trash.classList.remove('show', 'hot');
-    editClickUntil = Date.now() + 350;
-    // Også ved pointercancel (fx hvis browseren afbryder et touch-træk): kortet bliver, hvor det blev sluppet.
-    if (c.onTrash) { renderHome(); removeDevice(c.el.dataset.id); return; }
-    layoutFromDom();
-    renderHome();
-  };
-  document.addEventListener('pointerup', cardEnd);
-  document.addEventListener('pointercancel', cardEnd);
-
-  function editClick(e) {
-    if (Date.now() < editClickUntil) return;
-    const sb = e.target.closest('.sec-btn');
-    if (sb) {
-      const id = sb.closest('.sh-sec').dataset.sec;
-      const i = layout.sections.findIndex((s) => s.id === id);
-      if (sb.dataset.sm === 'edit') { sectionDialog(id); return; }
-      const j = i + (sb.dataset.sm === 'left' ? -1 : 1);
-      if (i < 0 || j < 0 || j >= layout.sections.length) return;
-      const [s] = layout.sections.splice(i, 1); layout.sections.splice(j, 0, s);
-      saveLayout(); renderHome(); return;
-    }
-    const btn = e.target.closest('.device');
-    if (btn) deviceMenu(btn.dataset.id);
-  }
-
-  // Tryk på et kort i redigér-tilstand: vælg sektion eller skjul.
-  let menuDevId = null;
-  function deviceMenu(id) {
+  function moveDevice(id, secId) {
     const d = devicesNow()[id]; if (!d) return;
-    openDevId = null; menuDevId = id;
-    const cur = sectionOf(d);
-    const isHidden = (layout.hidden || []).includes(id);
-    const chips = layout.sections.map((s) => `<button type="button" class="chip${!isHidden && s.id === cur ? ' active' : ''}" data-lm-sec="${esc(s.id)}">${s.icon ? `${s.icon} ` : ''}${esc(s.name)}${s.id === typeOf(d) ? ' <small>(standard)</small>' : ''}</button>`).join('');
-    detail(`${iconOf(d)} ${esc(d.name)}`, `<div class="lm">
-      <div class="dt-day-name">Vis i sektion</div><div class="lm-chips">${chips}<button type="button" class="chip" data-lm="new">＋ Ny sektion</button></div>
-      <div class="lm-row"><button type="button" class="pill-btn" data-lm="hide">${isHidden ? '👁️ Vis på Smarthome' : '🙈 Skjul på Smarthome'}</button>
-      <button type="button" class="pill-btn" data-lm="first">⏫ Flyt først i sektionen</button></div>
-      <p class="hint">Du kan også trække kortene direkte på skærmen.</p></div>`);
-  }
-  function moveDevice(id, secId, first = false) {
-    const d = devicesNow()[id]; if (!d) return;
+    const before = snapLayout();
     layout.hidden = (layout.hidden || []).filter((x) => x !== id);
     if (typeOf(d) === secId) delete layout.dev[id]; else layout.dev[id] = secId;
     Object.keys(layout.order).forEach((k) => { layout.order[k] = layout.order[k].filter((x) => x !== id); });
     const ord = layout.order[secId] || (layout.order[secId] = sortSection(secId, shownDevices().filter((x) => x.id !== id && sectionOf(x) === secId)).map((x) => x.id));
-    if (first) ord.unshift(id); else ord.push(id);
-    saveLayout(); renderHome();
+    ord.push(id);
+    layoutChanged(`${d.name} er flyttet`, before);
   }
-  $('#detailBody').addEventListener('click', (e) => {
-    if (menuDevId && $('#detail').open) {
-      const id = menuDevId;
-      const sec = e.target.closest('[data-lm-sec]');
-      const act = e.target.closest('[data-lm]');
-      if (sec) { moveDevice(id, sec.dataset.lmSec); $('#detail').close(); return; }
-      if (!act) return;
-      if (act.dataset.lm === 'hide') {
-        const h = new Set(layout.hidden || []);
-        if (h.has(id)) h.delete(id); else h.add(id);
-        layout.hidden = [...h]; saveLayout(); renderHome(); $('#detail').close();
-      } else if (act.dataset.lm === 'first') { moveDevice(id, sectionOf(devicesNow()[id]), true); $('#detail').close(); }
-      else if (act.dataset.lm === 'new') sectionDialog(null, id);
-      return;
-    }
-    if (secDlg && $('#detail').open) secDialogClick(e);
+  // Hold på en enhed og slip igen: detaljer, ikon, sektion eller skjul
+  function deviceMenu(id, x, y) {
+    const d = devicesNow()[id]; if (!d) return;
+    const cur = sectionOf(d);
+    window.Layout.pop(d.name, [
+      { icon: '📊', text: 'Detaljer og graf', run: () => openDevice(id) },
+      { icon: '🎨', text: 'Skift ikon', run: () => pickIcon([id]) },
+      customIcons[id] && { icon: defaultIconOf(d), text: 'Standardikon', run: () => setIcons([id], null) },
+      { icon: '🙈', text: 'Skjul', red: true, run: () => hideDevice(id) },
+      { label: 'Flyt til' },
+      { chips: layout.sections.filter((s) => s.id !== cur).map((s) => [`${s.icon ? `${s.icon} ` : ''}${s.name}`, () => moveDevice(id, s.id)]).concat([['＋ Ny sektion', () => sectionDialog(null, id)]]) },
+    ], x, y);
+  }
+  if (window.Dash) window.addEventListener('load', () => {
+    if (!window.Layout) return; // ældre index.html i cachen
+    window.Layout.devices({
+      start() {},
+      cancel() { renderHome(); },
+      drop() { const before = snapLayout(); layoutFromDom(); if (JSON.stringify(before) === JSON.stringify(layout)) renderHome(); else layoutChanged('Enheden er flyttet', before); },
+      hide: hideDevice, menu: deviceMenu, section: (id) => sectionDialog(id), icons: () => setIconMode(true),
+      hidden: () => Object.values(devicesNow()).filter((d) => (layout.hidden || []).includes(d.id)).sort((a, b) => a.name.localeCompare(b.name, LOCALE)),
+      show(id) { const before = snapLayout(); layout.hidden = layout.hidden.filter((x) => x !== id); layoutChanged(`${devName(id)} vises igen`, before); },
+      reset() { const before = snapLayout(); layout = normLayout({ hidden: layout.hidden }); saveLayout(); renderHome(); return () => { layout = normLayout(before); saveLayout(); renderHome(); }; },
+    });
   });
+  $('#detailBody').addEventListener('click', (e) => { if (secDlg && $('#detail').open) secDialogClick(e); });
   $('#detail').addEventListener('close', () => {
     const st = secDlg, inp = $('#secName');
     if (st && st.secId && !st.done && inp && inp.value.trim()) applySecEdit(st, inp.value.trim());
-    menuDevId = null; secDlg = null;
+    secDlg = null;
   });
 
   // Ny sektion / omdøb sektion. Egne sektioner kan slettes; enhederne går så tilbage til deres standardsektion.
   let secDlg = null;
   function sectionDialog(secId, moveId = null) {
     const s = secId ? layout.sections.find((x) => x.id === secId) : null;
-    openDevId = null; menuDevId = null;
+    openDevId = null;
     secDlg = { secId, moveId, icon: s ? s.icon : '📦' };
     detail(s ? 'Rediger sektion' : 'Ny sektion', `<div class="lm">
       <div class="lm-row"><button type="button" class="lm-icon" data-sd="icon" aria-label="Vælg ikon">${secDlg.icon || '📦'}</button>
@@ -1053,22 +908,12 @@
     s.name = name; s.icon = st.icon; saveLayout(); renderHome();
     if (window.BronimoSheet) BronimoSheet.saved(() => { const x = layout.sections.find((y) => y.id === st.secId); if (x) { Object.assign(x, before); saveLayout(); renderHome(); } });
   }
-  function resetDialog() {
-    openDevId = null; menuDevId = null; secDlg = null;
-    detail('Nulstil Smarthome?', `<div class="lm"><p>Sektioner, rækkefølge og egne sektioner sættes tilbage til standard. Skjulte enheder forbliver skjulte, og egne ikoner bevares.</p>
-      <div class="lm-row"><button type="button" class="add-btn wide" id="layoutResetGo">Nulstil</button></div></div>`);
-    $('#layoutResetGo').addEventListener('click', () => {
-      layout = normLayout({ hidden: layout.hidden });
-      saveLayout(); renderHome(); $('#detail').close();
-    });
-  }
-
   window.addEventListener('load', () => {
     if (!window.Auth) return;
     window.Auth.onReady(() => {
       loadLayout();
       window.sb.channel('dashboard-homey-layout')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'homey_layout' }, () => { if (!cardDrag) loadLayout(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'homey_layout' }, (m) => { if (!(m.new && m.new.id && m.new.id !== 'main') && !layoutBusy()) loadLayout(); })
         .subscribe();
     });
   });
@@ -1510,9 +1355,15 @@
     clearTimeout(tabTimer);
     tabTimer = setTimeout(() => (kept() ? homeLater(60 * 1000) : showTab('hjem')), ms);
   }
+  const SUBS = ['insight', 'pool', 'xpeng', 'music', 'automation'];
+  let current = 'hjem';
   function showTab(name) {
     if (name !== 'mad') keepOn = false;
-    $('main.grid').dataset.tab = name;
+    // Insight, Pool, Xpeng, Musik og Automation har egne punkter i menuen, men ligger i Smarthomes kort (insight.js)
+    current = name;
+    const sub = SUBS.includes(name);
+    $('main.grid').dataset.tab = sub ? 'smarthome' : name;
+    if (window.Dash.setSub) window.Dash.setSub(sub ? name : 'devices');
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     // På mobil kan fanerne skubbes sidelæns: hold den aktive fane synlig
     const tabs = $('#tabs'); const act = tabs.querySelector('.tab.active');
@@ -1520,17 +1371,17 @@
     clearTimeout(tabTimer);
     // tilbage til Hjem efter 5 min (ikke på mobil, hvor man selv vælger fane i bundbjælken)
     if (name !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) homeLater();
-    if (name === 'smarthome') { refreshHomey(); if (window.Energy) window.Energy.render(); }
+    if (name === 'smarthome' || sub) { refreshHomey(); if (window.Energy) window.Energy.render(); }
     document.dispatchEvent(new CustomEvent('dash:tab', { detail: name })); // mobilens bundbjælke (mobile.js)
   }
-  Object.assign(window.Dash, { showTab, kept, keepOpen });
+  Object.assign(window.Dash, { showTab, tab: () => current, kept, keepOpen });
   $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) { $('main.grid').classList.remove('from-left', 'from-right'); showTab(t.dataset.tab); } });
 
   // Swipe til venstre/højre mellem fanerne
-  const TAB_ORDER = [...document.querySelectorAll('.tab')].map((t) => t.dataset.tab);
+  const tabOrder = () => (window.Layout ? window.Layout.menu() : [...document.querySelectorAll('.tab')].map((t) => t.dataset.tab));
   let swipe = null;
   $('main.grid').addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.chips, .chart, input, .seg, .ed-list, .dim-track, .sh-edit')) { swipe = null; return; }
+    if (e.target.closest('.chips, .chart, input, .seg, .ed-list, .dim-track')) { swipe = null; return; }
     // Ikke fane-swipe, når fingeren starter i noget, der kan scrolle sidelæns (fx madplanen på mobil)
     for (let n = e.target; n && n !== e.currentTarget; n = n.parentElement) {
       if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) { swipe = null; return; }
@@ -1542,8 +1393,9 @@
     const dx = e.clientX - swipe.x; const dy = e.clientY - swipe.y; const dt = Date.now() - swipe.t;
     swipe = null;
     if (Math.abs(dx) < 120 || Math.abs(dx) < Math.abs(dy) * 2 || dt > 700) return;
-    const i = TAB_ORDER.indexOf($('main.grid').dataset.tab);
-    const next = TAB_ORDER[i + (dx < 0 ? 1 : -1)];
+    if (window.Layout && window.Layout.busy()) return; // et kort blev trukket, ikke siden
+    const order = tabOrder(); const i = order.indexOf(current);
+    const next = i < 0 ? null : order[i + (dx < 0 ? 1 : -1)];
     if (!next) return;
     const g = $('main.grid');
     g.classList.remove('from-left', 'from-right'); void g.offsetWidth;
@@ -1624,7 +1476,7 @@
     const texts = await Promise.all(verUrls().map((u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))))));
     return texts.map(hashText).join('|');
   }
-  const idleForReload = () => !document.querySelector('dialog[open]') && !editMode && !iconMode && !cardDrag && !dimDrag && !kept() && Date.now() - lastTouch > 2 * 60 * 1000;
+  const idleForReload = () => !document.querySelector('dialog[open]') && !iconMode && !(window.Layout && window.Layout.busy()) && !dimDrag && !kept() && Date.now() - lastTouch > 2 * 60 * 1000;
   async function checkVersion() {
     if (location.protocol === 'file:') return;
     try {

@@ -249,5 +249,5 @@
   });
   // Mens den kører: hvert 10. sekund, når kortet er fremme. Ellers hvert minut.
   setInterval(() => { if (data && data.configured && !busy && visible() && Date.now() - loadedAt > (active() ? 9000 : 60000)) load(); }, 5000);
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-tab="smarthome"], [data-sub="devices"]')) setTimeout(() => { if (data && data.configured && visible() && Date.now() - loadedAt > 15000) load(); }, 0); });
+  document.addEventListener('dash:tab', (e) => { if (e.detail === 'smarthome') setTimeout(() => { if (data && data.configured && visible() && Date.now() - loadedAt > 15000) load(); }, 0); });
 })();

@@ -45,6 +45,11 @@
       <button class="tab" data-tab="skole">🎒 Skole</button>
       <button class="tab" data-tab="goals">🎯 Goals</button>
       <button class="tab" data-tab="smarthome">💡 Smarthome</button>
+      <button class="tab" data-tab="insight">📊 Insight</button>
+      <button class="tab" data-tab="pool">🏊 Pool</button>
+      <button class="tab" data-tab="xpeng">🚗 Xpeng</button>
+      <button class="tab" data-tab="music">🎵 Musik</button>
+      <button class="tab" data-tab="automation">🔁 Automation</button>
       <button class="tab" data-tab="protect">📹 Protect</button>
     </nav>
     <div class="clock" id="clock"><div id="time" class="time">--:--</div></div>
@@ -57,6 +62,7 @@
     <div class="topbar-right">
       <div class="weather" id="weather"></div>
       <button class="icon-btn asst-btn" id="asstBtn" aria-label="Tal med assistenten" hidden>🎙️</button>
+      <button class="icon-btn lay-btn" id="layBtn" aria-label="Tilpas siden" title="Tilpas siden">•••</button>
       <button class="icon-btn" id="settingsBtn" aria-label="Indstillinger">⚙️</button>
       <button class="icon-btn" id="fullscreenBtn" aria-label="Fuldskærm">⛶</button>
     </div>
@@ -193,18 +199,8 @@
     <section class="card card-home" aria-labelledby="h-home">
       <div class="card-head">
         <h2 id="h-home">💡 Smarthome</h2>
-        <div class="seg sh-sub" id="shSub" role="tablist">
-          <button type="button" class="seg-btn active" data-sub="devices">💡 Smarthome</button>
-          <button type="button" class="seg-btn" data-sub="insight">📊 Insight</button>
-          <button type="button" class="seg-btn" data-sub="pool">🏊 Pool</button>
-          <button type="button" class="seg-btn" data-sub="xpeng">🚗 Xpeng</button>
-          <button type="button" class="seg-btn" data-sub="music">🎵 Musik</button>
-          <button type="button" class="seg-btn" data-sub="automation">🔁 Automation</button>
-        </div>
         <span class="card-status" data-status="homey"></span>
         <span class="status-dot" id="homeyStatus">Homey Pro · ikke forbundet</span>
-        <button type="button" class="pill-btn icon-edit-btn" id="layoutEdit">✏️ Rediger</button>
-        <button type="button" class="pill-btn icon-edit-btn" id="iconEdit">🎨 Ikoner</button>
       </div>
       <div class="stats" id="homeOverview"></div>
       <div class="sh-top"><div class="robot-slot" id="robotSlot"></div><div class="robot-slot mower-slot" id="mowerSlot"></div></div>
@@ -215,25 +211,19 @@
         <button type="button" class="pill-btn ib-go" data-ib="pick" disabled>Vælg ikon</button>
         <button type="button" class="pill-btn" data-ib="done">Færdig</button>
       </div>
-      <div class="icon-bar layout-bar" id="layoutBar" hidden>
-        <span class="ib-text">Træk kortene for at flytte dem, også til en anden sektion. Tryk på et kort for at skjule det eller vælge sektion.</span>
-        <button type="button" class="pill-btn" data-lb="new">＋ Ny sektion</button>
-        <button type="button" class="pill-btn" data-lb="reset">Nulstil</button>
-        <button type="button" class="pill-btn ib-go" data-lb="done">Færdig</button>
-      </div>
       <div class="card-body sh-sections" id="home"></div>
       <div class="placeholder-note" id="homeNote">Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro</div>
-      <!-- Underfanerne Insight og Pool (insight.js). Strømpris og Forbrug (#energy, energy.js) står øverst på Insight. -->
+      <!-- Siderne Insight og Pool (insight.js). Strømpris og Forbrug (#energy, energy.js) står øverst på Insight. -->
       <div class="sh-pane" id="insightPane" hidden>
         <div class="ins-top"><div class="energy" id="energy"></div><div class="ins-side" id="insightSide"></div></div>
         <div class="ins-grid" id="insight"></div>
       </div>
       <div class="sh-pane" id="poolPane" hidden><div class="ins-grid pool-grid" id="pool"></div></div>
-      <!-- Underfanen Xpeng (xpeng.js): bilen via Enode -->
+      <!-- Siden Xpeng (xpeng.js): bilen via Enode -->
       <div class="sh-pane xp-pane" id="xpengPane" hidden></div>
-      <!-- Underfanen Musik (music.js): Sonos via Homey, søgning i Apple Music via Pi-tjenesten sonos-search -->
+      <!-- Siden Musik (music.js): Sonos via Homey, søgning i Apple Music via Pi-tjenesten sonos-search -->
       <div class="sh-pane mu-pane" id="musicPane" hidden></div>
-      <!-- Underfanen Automation (automation.js): regler, der styrer enheder i Homey -->
+      <!-- Siden Automation (automation.js): regler, der styrer enheder i Homey -->
       <div class="sh-pane" id="automationPane" hidden></div>
     </section>
 
@@ -774,6 +764,7 @@
   <script src="config.js"></script>
   <script src="homey.js"></script>
   <script src="app.js"></script>
+  <script src="layout.js"></script>
   <script src="robot.js"></script>
   <script src="passkey.js"></script>
   <script src="bronimo-sheet.js"></script>
