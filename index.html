@@ -118,24 +118,24 @@
       <div class="placeholder-note" id="calNote"></div>
     </section>
 
-    <!-- 🗓️ Planlæg (planlaeg.js): Rune og Lærke side om side, bil pr. dag, fri og ferie -->
+    <!-- 🗓️ Planlæg (planlaeg.js): familiens uge som tavle, bil pr. dag, måned, fri og ferie -->
     <section class="card card-plan p-only" id="planCard" aria-labelledby="h-plan">
       <div class="card-head pl-head">
         <h2 id="h-plan">🗓️ Planlæg</h2>
         <span class="card-status" data-status="plan"></span>
         <div class="pl-nav"><button type="button" class="pill-btn" id="planPrev" aria-label="Forrige">‹</button><b id="planLabel"></b><button type="button" class="pill-btn" id="planNext" aria-label="Næste">›</button><button type="button" class="pill-btn" id="planToday">I dag</button></div>
-        <div class="pl-legend" id="planLegend"></div>
         <div class="seg"><button type="button" class="seg-btn" data-pview="week">Uge</button><button type="button" class="seg-btn" data-pview="month">Måned</button></div>
         <button type="button" class="pill-btn" id="planSetBtn" aria-label="Hvem er hvem">⚙️</button>
       </div>
-      <div class="card-body pl-body" id="planBody"></div>
       <div class="pl-alerts" id="planAlerts"></div>
+      <div class="card-body pl-body" id="planBody"></div>
     </section>
     <section class="card card-free p-only" id="freeCard" aria-labelledby="h-free">
       <div class="card-head">
         <h2 id="h-free">🏖️ Fri og ferie</h2>
         <button type="button" class="add-open" id="freeAdd">＋ Tilføj</button>
       </div>
+      <div class="ff-year" id="freeYear"></div>
       <div class="card-body" id="freeBody"></div>
     </section>
 
@@ -411,6 +411,27 @@
         <button type="button" class="pill-btn ed-del" id="todoDel" hidden>Slet</button>
         <button type="button" class="add-btn wide" id="todoSave" style="margin-left:auto">Tilføj</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="dayDialog" class="settings day-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <button type="button" class="pill-btn" id="dayPrev" aria-label="Dagen før">‹</button><h2 id="dayTitle" tabindex="-1" autofocus></h2><button type="button" class="pill-btn" id="dayNext" aria-label="Dagen efter">›</button>
+        <button type="button" class="pill-btn day-close" id="dayClose">Luk</button>
+      </div>
+      <div id="dayBody"></div>
+      <div class="pl-dt-foot" id="dayFoot"></div>
+    </div>
+  </dialog>
+
+  <dialog id="freeList" class="settings car-dialog">
+    <div class="settings-inner">
+      <div class="card-head">
+        <h2>🏖️ Fri og ferie</h2>
+        <button type="button" class="pill-btn" id="freeListClose">Luk</button>
+      </div>
+      <div class="detail-body" id="freeListBody"></div>
     </div>
   </dialog>
 
