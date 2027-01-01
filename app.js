@@ -13,19 +13,24 @@
   const greeting = (h) => (h < 5 ? 'God nat' : h < 10 ? 'God morgen' : h < 12 ? 'God formiddag' : h < 18 ? 'God eftermiddag' : 'God aften');
   function tick() {
     const now = new Date();
-    $('#time').textContent = now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+    const put = (el, text) => { if (el.textContent !== text) el.textContent = text; }; // kun ved ændring, ellers tegnes toppen om hvert sekund
+    put($('#time'), now.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }));
     const wd = $('#weekday');
     if (!wd) { // ældre index.html i cache
       $('#date').textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }));
       return;
     }
-    $('#greet').textContent = greeting(now.getHours());
-    wd.textContent = cap(now.toLocaleDateString(LOCALE, { weekday: 'long' }));
-    $('#date').textContent = now.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
-    placeClock();
+    put($('#greet'), greeting(now.getHours()));
+    put(wd, cap(now.toLocaleDateString(LOCALE, { weekday: 'long' })));
+    put($('#date'), now.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }));
+    if (topKey() !== clockKey) placeClock();
   }
+  // Det, der afgør urets plads: bredden af det, der står ved siden af
+  let clockKey = '';
+  const topKey = () => `${window.innerWidth}|${[...document.querySelectorAll('.topbar > *')].map((el) => { const r = el.getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.width)}${el.hidden ? 'h' : ''}`; }).join()}|${($('#quote') || {}).textContent}`;
   // Uret står midt på skærmen. Er der ikke plads mellem datoen og knapperne til højre, står det i rækken i stedet.
-  function placeClock() {
+  function placeClock() { setClock(); clockKey = topKey(); }
+  function setClock() {
     const clock = $('#clock');
     if (!clock || !clock.closest('.topbar')) return;
     clock.classList.remove('inline');
@@ -92,7 +97,17 @@
     } else render();
   }
 
-  window.Dash = { placeClock, LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON, renderWhenIdle };
+  // Skriv kun, når indholdet er et andet end sidst: uændrede kort skal ikke tegnes om (mærkes især i Safari).
+  // key bruges i stedet for html, hvis teksten rummer noget tilfældigt. Ændres indholdet udenom, kaldes setHtml.forget(el).
+  const written = new WeakMap();
+  function setHtml(el, html, key = html) {
+    if (written.get(el) === key) return false;
+    el.innerHTML = html; written.set(el, key);
+    return true;
+  }
+  setHtml.forget = (el) => written.delete(el);
+
+  window.Dash = { setHtml, placeClock, LOCALE, $, esc, sameDay, cap, addDays, today, cardStatus, detail, INFO_ICON, renderWhenIdle };
 
   /* ---------- Smart home (Homey Pro) ---------- */
   // Eksempeldata indtil Homey er sat op, så layoutet kan ses.
@@ -374,7 +389,7 @@
     html += tile('🚪', 'Døre og vinduer', open.length ? `${open.length} åben` : 'Alt lukket', open.length ? names(open) : '', open.length ? 'warn g-red' : 'ok');
     if (motion.length || devs.some((d) => val(d, 'alarm_motion') != null)) html += tile('🏃', 'Bevægelse', motion.length ? [...new Set(motion.map(zoneName))].join(', ') : 'Ingen lige nu', '', motion.length ? 'g-violet' : '');
     html += tile('🔋', 'Batterier', lowBat.length ? `${lowBat.length} lavt` : 'Alle OK', lowBat.length ? lowBat.map((d) => `${d.name} ${val(d, 'measure_battery') ?? ''}%`).slice(0, 3).join(', ') : '', lowBat.length ? 'warn g-red' : 'ok');
-    $('#homeOverview').innerHTML = html;
+    setHtml($('#homeOverview'), html);
   }
 
   // Farveglød i øverste venstre hjørne efter type (Runes ønske 21. dec). Slukkede ting har ingen glød.
@@ -484,7 +499,7 @@
   }
 
   // Store skærme: kortene rykker tættere (data-fit 1-5 i styles.css), indtil hele Smarthome kan ses uden at rulle.
-  let fitKey = '';
+  let fitKey = ''; let fitState = '';
   function fitHome() {
     const home = $('#home');
     // Har Rune flyttet kortene, ruller hver sektion for sig, og #home er kun et mellemlag uden egen størrelse (layout.js)
@@ -493,12 +508,15 @@
     if (!secs.length || !secs[0].clientHeight) return; // fanen er ikke fremme; den måles, når den åbnes
     if (iconMode || !window.matchMedia('(min-width: 1100px)').matches) { delete home.dataset.fit; fitKey = ''; return; }
     const key = `${secs.map((s) => `${s.clientWidth}x${s.clientHeight}`).join()}:${home.querySelectorAll('.device').length}`;
+    const state = () => `${home.dataset.fit}|${secs.map((s) => s.scrollHeight).join()}`;
+    if (key === fitKey && state() === fitState) return; // intet har flyttet sig siden sidst
     let level = key === fitKey ? Number(home.dataset.fit) || 0 : 0;
     fitKey = key;
     home.dataset.fit = level;
     const over = () => secs.some((s) => s.scrollHeight > s.clientHeight + 1);
     while (level < (tiled ? 4 : 5) && over()) home.dataset.fit = ++level;
-    if (over()) { home.dataset.fit = 2; fitKey = ''; } // for lille en skærm: hellere læsbart og med rulning
+    if (over()) home.dataset.fit = 2; // for lille en skærm: hellere læsbart og med rulning
+    fitState = state();
   }
   // Måles igen, når fanen åbnes, klipperen dukker op, eller kortene flyttes
   new ResizeObserver(() => fitHome()).observe($('#home'));
@@ -533,7 +551,7 @@
     // Enheder i sektioner, der ikke findes mere (fx en slettet sektion), havner via sectionOf i deres typesektion.
     if (homeyDevices && !devs.length) html += '<div class="cal-empty">Ingen enheder at vise. Tryk på ••• for at vise skjulte.</div>';
     const home = $('#home');
-    home.innerHTML = html;
+    setHtml(home, html);
     home.classList.toggle('icon-mode', iconMode);
     if (iconMode) renderIconBar();
     // Støvsugeren (robot.js) ligger forrest blandt sektionerne og beholder sit eget element mellem opdateringer.
@@ -759,7 +777,7 @@
     if (!d || busy.has(d.id) || d.available === false) return;
     e.preventDefault();
     dimDrag = { d, el, rect: tr.getBoundingClientRect(), v: null };
-    el.classList.add('dimming');
+    el.classList.add('dimming'); setHtml.forget($('#home')); // kortet ændres direkte her, så det skal tegnes om bagefter
     try { tr.setPointerCapture(e.pointerId); } catch (_) {}
     dimAt(e);
   });
@@ -840,8 +858,8 @@
     if (!window.Layout) return; // ældre index.html i cachen
     window.Layout.devices({
       start() {},
-      cancel() { renderHome(); },
-      drop() { const before = snapLayout(); layoutFromDom(); if (JSON.stringify(before) === JSON.stringify(layout)) renderHome(); else layoutChanged('Enheden er flyttet', before); },
+      cancel() { setHtml.forget($('#home')); renderHome(); },
+      drop() { setHtml.forget($('#home')); const before = snapLayout(); layoutFromDom(); if (JSON.stringify(before) === JSON.stringify(layout)) renderHome(); else layoutChanged('Enheden er flyttet', before); },
       hide: hideDevice, menu: deviceMenu, section: (id) => sectionDialog(id), icons: () => setIconMode(true),
       hidden: () => Object.values(devicesNow()).filter((d) => (layout.hidden || []).includes(d.id)).sort((a, b) => a.name.localeCompare(b.name, LOCALE)),
       show(id) { const before = snapLayout(); layout.hidden = layout.hidden.filter((x) => x !== id); layoutChanged(`${devName(id)} vises igen`, before); },
@@ -1369,7 +1387,7 @@
     clearTimeout(tabTimer);
     // tilbage til Hjem efter 5 min (ikke på mobil, hvor man selv vælger fane i bundbjælken)
     if (name !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) homeLater();
-    if (name === 'smarthome' || sub) { refreshHomey(); if (window.Energy) window.Energy.render(); }
+    if (name === 'smarthome' || sub) refreshHomey(); // strømgraferne tegnes af setSub på Insight og af refreshHomey, når der er nye tal
     document.dispatchEvent(new CustomEvent('dash:tab', { detail: name })); // mobilens bundbjælke (mobile.js)
     if (name === 'indstillinger') document.dispatchEvent(new CustomEvent('dash:settings'));
   }

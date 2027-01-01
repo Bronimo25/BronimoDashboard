@@ -38,6 +38,10 @@ Ingen build: filerne i roden er siden.
 - `supabase/functions` og `supabase/migrations` – serverdelen (se Udrulning).
 - `pi/` – små tjenester på Raspberry Pi'en (kameraer, Aula, Sonos, vækkeord, backup).
 
+## Hurtig i Safari
+Safari er længere om at tegne end Chrome, så: skriv med `Dash.setHtml(el, html)`, der springer uændret indhold over, og mål ikke kort forfra ved hvert faneskift.
+Hold skyggerne på de to lette trin i styles.css, og lad ikke noget bevæge sig bag kortene, mens siden er i brug (drysset holder selv pause).
+
 ## Udrulning
 - **Hjemmesiden** udrulles af sig selv, når der merges til `main`. Køkkenskærmen henter selv den nye udgave.
 - **Edge-funktioner og migrationer** udrulles ikke af et merge. Det gøres særskilt i Supabase (projektet `budgetoverblik`): `supabase functions deploy <navn>`, og SQL-filen køres i SQL Editor.

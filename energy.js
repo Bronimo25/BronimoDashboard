@@ -272,10 +272,11 @@
     return s + '</svg>';
   }
 
+  const setHtml = window.Dash.setHtml || ((el, html) => { el.innerHTML = html; }); // ældre app.js i cachen
   function render() {
     try { renderInner(); } catch (e) {
       console.error('Strømpris:', e);
-      document.querySelectorAll('#energy, #energyHome').forEach((el) => { el.innerHTML = `<div class="cal-empty">Strømgrafen kunne ikke vises. <button type="button" class="pill-btn" id="priceRetry">↻ Prøv igen</button></div>`; });
+      document.querySelectorAll('#energy, #energyHome').forEach((el) => { setHtml(el, `<div class="cal-empty">Strømgrafen kunne ikke vises. <button type="button" class="pill-btn" id="priceRetry">↻ Prøv igen</button></div>`); });
     }
   }
   // Strømgrafen vises både på Smarthome (#energy) og under kalenderen på Hjem (#energyHome).
@@ -283,7 +284,10 @@
   function renderInner() {
     // På Hjem står morgen-checklisten (#morning) dér, hvor "Forbrug i dag" stod; forbruget ses stadig på Smarthome.
     const morningOnHome = !!document.getElementById('morning');
-    document.querySelectorAll('#energy, #energyHome').forEach((el) => { el.innerHTML = energyHtml(!(morningOnHome && el.id === 'energyHome')); });
+    document.querySelectorAll('#energy, #energyHome').forEach((el) => {
+      const html = energyHtml(!(morningOnHome && el.id === 'energyHome'));
+      setHtml(el, html, html.replace(/\bpg[a-z0-9]{1,6}\b/g, '')); // gradienternes id er nyt hver gang
+    });
   }
   function energyHtml(withUsage = true) {
     const now = new Date();
