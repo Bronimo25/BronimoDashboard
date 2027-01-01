@@ -11,7 +11,7 @@
     ['hjem', '🏠', 'Hjem'], ['mad', '🍽️', 'Mad'], ['indkob', '🛒', 'Indkøb'], ['smarthome', '💡', 'Smarthome'],
     ['tilbud', '🏷️', 'Tilbud'], ['planlaeg', '🗓️', 'Planlæg'], ['aarshjul', '📆', 'Årshjul'],
     ['opgaver', '⭐', 'Opgaver'], ['skole', '🎒', 'Skole'], ['goals', '🎯', 'Goals'], ['insight', '📊', 'Insight'], ['pool', '🏊', 'Pool'],
-    ['xpeng', '🚗', 'Xpeng'], ['music', '🎵', 'Musik'], ['automation', '🔁', 'Automation'], ['protect', '📹', 'Protect'],
+    ['xpeng', '🚗', 'Xpeng'], ['music', '🎵', 'Musik'], ['automation', '🔁', 'Automation'], ['protect', '📹', 'Protect'], ['indstillinger', '⚙️', 'Indstillinger'],
   ];
   const IN_BAR = 4;
   const FOLDABLE = ['card-calendar', 'card-chores-mini', 'card-todo', 'card-school'];
@@ -39,11 +39,11 @@
     nav.innerHTML = '<button type="button" class="m-tab" data-mtab="more"><span class="m-ico m-dots">•••</span><span class="m-lbl">Mere</span></button>';
     document.body.appendChild(nav);
 
-    // "Mere": de øvrige faner + indstillinger
+    // "Mere": de øvrige faner
     const more = document.createElement('div');
     more.className = 'm-more'; more.id = 'mMore'; more.hidden = true;
     more.innerHTML = `<div class="m-more-sheet" role="dialog" aria-label="Flere faner"><div class="m-grab"></div>
-      <div class="m-more-grid"><button type="button" class="m-more-btn" data-mact="settings"><span>⚙️</span>Indstillinger</button></div></div>`;
+      <div class="m-more-grid"></div></div>`;
     document.body.appendChild(more);
     renderMenu(window.Layout ? window.Layout.menu() : TABS.map((t) => t[0]));
 
@@ -72,9 +72,8 @@
       go(b.dataset.mtab);
     });
     more.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-mtab], [data-mact]');
+      const b = e.target.closest('[data-mtab]');
       if (b && b.dataset.mtab) go(b.dataset.mtab);
-      else if (b && b.dataset.mact === 'settings') { more.hidden = true; markActive(); $('#settingsBtn').click(); }
       else if (!e.target.closest('.m-more-sheet')) { more.hidden = true; markActive(); }
     });
     document.addEventListener('click', (e) => {
@@ -194,7 +193,7 @@
       wx = `<button type="button" class="mt-wx" data-mt="wx"><span class="mt-wx-ico">${icon}</span><b class="mt-temp">${Math.round(d.current.temperature_2m)}°</b>
         <span class="mt-wx-txt"><span>${esc(text)}</span><small>${hi != null ? `H ${hi}° · L ${lo}°` : ''}${rain ? ` · <em>${esc(rain)}</em>` : ''}</small></span></button>`;
     } else {
-      wx = `<button type="button" class="mt-wx" data-mt="wx"><span class="mt-wx-txt"><small>${W && W.place ? 'Henter vejret…' : 'Vælg by under ⚙️ → Vejr'}</small></span></button>`;
+      wx = `<button type="button" class="mt-wx" data-mt="wx"><span class="mt-wx-txt"><small>${W && W.place ? 'Henter vejret…' : 'Vælg by under ⚙️ Indstillinger'}</small></span></button>`;
     }
     // Mad i dag og i morgen
     const dish = (o) => {

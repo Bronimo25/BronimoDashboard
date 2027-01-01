@@ -135,7 +135,7 @@
     if (!slot || (!data && !error)) return;
     el.hidden = false;
     if (!data || !data.configured) {
-      el.innerHTML = `<div class="rb-side">${head()}<div class="rb-panel"><span>${esc(error || 'Log ind på Navimow under ⚙️ for at se og styre klipperen.')}</span></div></div>`;
+      el.innerHTML = `<div class="rb-side">${head()}<div class="rb-panel"><span>${esc(error || 'Log ind på Navimow under ⚙️ Indstillinger for at se og styre klipperen.')}</span></div></div>`;
     } else {
       const d = data;
       const [icon, text, cls] = stateOf(d);

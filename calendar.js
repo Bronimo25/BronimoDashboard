@@ -51,7 +51,7 @@
     const days = VIEW_DAYS[view] || DAYS;
     const cols = calendars.filter((c) => !special(c.name) && !hidden.has(c.name));
     if (status || !cols.length) {
-      $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Tryk på ⚙️.')}</div>`;
+      $('#calendar').innerHTML = `<div class="cal-empty">${esc(status || 'Ingen kalendere valgt. Vælg dem under ⚙️ Indstillinger.')}</div>`;
       $('#calendar').classList.remove('cal-cols', 'cal-today');
       renderMeals(today);
       renderWaste(today);
@@ -473,6 +473,8 @@
 
   // Stemmeassistenten genindlæser efter at have skrevet i kalenderen
   window.Calendar = {
+    // Er der fødselsdag i dag? Kun heldagsaftaler tæller, så en fest kl. 14 hos en ven ikke tænder temaet. null = ikke hentet endnu.
+    birthday: () => (!events.length ? null : eventsOn(new Date(new Date().setHours(0, 0, 0, 0))).some((e) => e.allDay && /fødselsdag|birthday/i.test(e.title))),
     reload: () => load(), names: () => calendars.map((c) => c.name),
     // Kalendere, der kan skrives i (ikke link-kalendere, affald og madplan)
     writable: () => calendars.filter((c) => !c.feed && !special(c.name)).map((c) => c.name), rerender: () => { const t = new Date(); t.setHours(0, 0, 0, 0); renderMeals(t); },
@@ -550,7 +552,7 @@
       if (!data.configured) {
         events = []; calendars = []; goodAt = 0;
         localStorage.removeItem(CACHE_KEY);
-        status = 'Kalenderen er ikke sat op endnu. Tryk på ⚙️ for at forbinde iCloud.';
+        status = 'Kalenderen er ikke sat op endnu. Forbind iCloud under ⚙️ Indstillinger.';
         window.Dash.cardStatus('cal', 'ok');
         $('#calNote').textContent = '';
       } else {
@@ -609,7 +611,7 @@
     } catch (e) { msg(e.message, 'err'); }
   }
 
-  $('#settingsBtn').addEventListener('click', () => { if (window.Auth.user) openSettings(); });
+  document.addEventListener('dash:settings', () => { if (window.Auth.user) openSettings(); });
 
   $('#calSave').addEventListener('click', async () => {
     const appleId = $('#calUser').value.trim();

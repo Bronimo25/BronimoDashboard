@@ -224,7 +224,7 @@
     if (!data) { if (layoutLocal && homeyDevices) saveLayout(); return; } // første gang: flyt det lokale op
     layout = normLayout(data.layout);
     saveLayoutLocal();
-    if (!$('#settings').open) renderHome();
+    renderHome();
   }
 
   // Tilstand som små ikon-mærker (tekst i title til skærmlæsere/hover)
@@ -549,13 +549,13 @@
     status.classList.toggle('cloud', !!connected && route === 'cloud');
     status.textContent = connected ? (route === 'cloud' ? 'Homey Pro · via cloud ☁️' : 'Homey Pro · lokalt') : homeyCfg.token ? 'Homey Pro · ingen forbindelse' : 'Homey Pro · ikke sat op';
     status.title = connected ? (route === 'cloud' ? 'Forbundet via Homeys cloud (ikke på hjemmenettet). Lidt langsommere end lokalt.' : 'Forbundet direkte på hjemmenettet.') : homeyError;
-    $('#homeNote').textContent = homeyDevices ? '' : 'Eksempeldata · tryk på ⚙️ for at forbinde Homey Pro';
+    $('#homeNote').textContent = homeyDevices ? '' : 'Eksempeldata · forbind Homey Pro under ⚙️ Indstillinger';
   }
 
   const homeyConfigured = (c) => !!(c.token && (c.address || c.cloudId));
-  window.addEventListener('homey-route', () => { if (!$('#settings').open) renderHome(); });
+  window.addEventListener('homey-route', () => { renderHome(); });
   window.addEventListener('homey-refresh', () => refreshHomey());
-  window.addEventListener('robot-ready', () => { if (!$('#settings').open) renderHome(); });
+  window.addEventListener('robot-ready', () => { renderHome(); });
 
   async function refreshHomey() {
     if (!homeyConfigured(homeyCfg)) { homeyDevices = null; homeyError = ''; cardStatus('homey', 'ok'); renderHome(); return; }
@@ -576,7 +576,7 @@
       homeyError = e.message;
       cardStatus('homey', 'error', 'Homey svarer ikke', refreshHomey); $('#homeyStatus').title = e.message;
     }
-    if (!$('#settings').open) { renderHome(); if (window.Energy) window.Energy.render(); }
+    renderHome(); if (window.Energy) window.Energy.render();
     if (openDevId) renderDevice();
     window.dispatchEvent(new Event('homey-updated')); // Insight- og Pool-fanerne (insight.js)
   }
@@ -659,7 +659,7 @@
     if (error) { console.warn('Ikoner:', error.message); return; }
     customIcons = Object.fromEntries((data || []).map((r) => [r.device_id, r.emoji]));
     saveIconsLocal();
-    if (!$('#settings').open) renderHome();
+    renderHome();
     if (openDevId) renderDevice();
   }
   async function setIcons(ids, emoji) {
@@ -1190,8 +1190,8 @@
     return t.length ? t.reduce((s, d) => s + Number(val(d, 'measure_temperature')), 0) / t.length : null;
   } };
 
-  /* ---------- Indstillinger ---------- */
-  const dlg = $('#settings');
+  /* ---------- Indstillinger ----------
+     Siden står i index.html (#settings). Når den åbnes, sender showTab 'dash:settings', og hver fil udfylder sine egne felter. */
   const msg = (text, kind = '') => { const m = $('#homeyMsg'); m.textContent = text; m.className = `settings-status ${kind}`; };
 
   function renderTempPick() {
@@ -1222,7 +1222,7 @@
         <span>${ICONS[d.class] || '⚙️'} ${esc(d.name)}</span></label>`).join('')).join('');
   }
 
-  $('#settingsBtn').addEventListener('click', () => {
+  document.addEventListener('dash:settings', () => {
     $('#homeyAddress').value = homeyCfg.address || '';
     $('#homeyToken').value = homeyCfg.token || '';
     if ($('#homeyCloudId')) $('#homeyCloudId').value = homeyCfg.cloudId || '';
@@ -1230,9 +1230,7 @@
     const u = window.Auth && window.Auth.user;
     $('#accountInfo').textContent = u ? `Logget ind som ${u.displayName} (${u.user.email})` : '';
     renderPicker();
-    dlg.showModal();
   });
-  dlg.addEventListener('close', () => renderHome());
 
   const connectedMsg = () => `Forbundet ${Homey.currentRoute && Homey.currentRoute() === 'cloud' ? 'via cloud ☁️' : 'lokalt'} · ${Object.keys(homeyDevices || {}).length} enheder fundet`;
 
@@ -1373,6 +1371,7 @@
     if (name !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) homeLater();
     if (name === 'smarthome' || sub) { refreshHomey(); if (window.Energy) window.Energy.render(); }
     document.dispatchEvent(new CustomEvent('dash:tab', { detail: name })); // mobilens bundbjælke (mobile.js)
+    if (name === 'indstillinger') document.dispatchEvent(new CustomEvent('dash:settings'));
   }
   Object.assign(window.Dash, { showTab, tab: () => current, kept, keepOpen });
   $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) { $('main.grid').classList.remove('from-left', 'from-right'); showTab(t.dataset.tab); } });
@@ -1381,7 +1380,7 @@
   const tabOrder = () => (window.Layout ? window.Layout.menu() : [...document.querySelectorAll('.tab')].map((t) => t.dataset.tab));
   let swipe = null;
   $('main.grid').addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.chips, .chart, input, .seg, .ed-list, .dim-track')) { swipe = null; return; }
+    if (e.target.closest('.set-tabs, .chips, .chart, input, .seg, .ed-list, .dim-track')) { swipe = null; return; }
     // Ikke fane-swipe, når fingeren starter i noget, der kan scrolle sidelæns (fx madplanen på mobil)
     for (let n = e.target; n && n !== e.currentTarget; n = n.parentElement) {
       if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) { swipe = null; return; }
@@ -1411,6 +1410,9 @@
     if ($('main.grid').dataset.tab !== 'hjem' && !window.matchMedia('(max-width: 768px)').matches) homeLater();
   });
 
+  // Den, der skriver på skærmtastaturet eller et rigtigt tastatur under Indstillinger, må ikke blive sendt til Hjem undervejs
+  document.addEventListener('input', () => { lastTouch = Date.now(); if (current === 'indstillinger' && !window.matchMedia('(max-width: 768px)').matches) homeLater(); });
+
   /* ---------- Natteskærm ---------- */
   const NIGHT_KEY = 'bronimo.night';
   let night = { on: true, from: 23, to: 6 };
@@ -1428,14 +1430,13 @@
   $('#nightToMinus').addEventListener('click', () => { night.to = (night.to + 23) % 24; saveNight(); });
   $('#nightToPlus').addEventListener('click', () => { night.to = (night.to + 1) % 24; saveNight(); });
   $('#nightOn').addEventListener('change', () => { night.on = $('#nightOn').checked; saveNight(); });
-  $('#settingsBtn').addEventListener('click', renderNightSettings);
   renderNightSettings();
 
   function nightTick() {
     const now = new Date();
     const el = $('#night');
     const anyOpen = document.querySelector('dialog[open]');
-    const shouldSleep = night.on && isNightHour(now.getHours()) && Date.now() - lastTouch > 2 * 60 * 1000 && !anyOpen && !kept() && !document.body.classList.contains('locked');
+    const shouldSleep = night.on && isNightHour(now.getHours()) && Date.now() - lastTouch > 2 * 60 * 1000 && !anyOpen && current !== 'indstillinger' && !kept() && !document.body.classList.contains('locked');
     if (shouldSleep && el.hidden) showTab('hjem');
     el.hidden = !shouldSleep;
     if (shouldSleep) {
@@ -1476,7 +1477,7 @@
     const texts = await Promise.all(verUrls().map((u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))))));
     return texts.map(hashText).join('|');
   }
-  const idleForReload = () => !document.querySelector('dialog[open]') && !iconMode && !(window.Layout && window.Layout.busy()) && !dimDrag && !kept() && Date.now() - lastTouch > 2 * 60 * 1000;
+  const idleForReload = () => !document.querySelector('dialog[open]') && current !== 'indstillinger' && !iconMode && !(window.Layout && window.Layout.busy()) && !dimDrag && !kept() && Date.now() - lastTouch > 2 * 60 * 1000;
   async function checkVersion() {
     if (location.protocol === 'file:') return;
     try {

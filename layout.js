@@ -92,6 +92,7 @@
   });
   const pane = (id, wraps, sel) => ({ root: `#${id}:not([hidden])`, wraps, items: (r) => $$(sel, r) });
   const SCOPES = {
+    indstillinger: { root: '#ingenLayout', wraps: [], items: () => [] }, // kortene her flyttes ikke
     skole: { root: '.grid[data-tab="skole"] > #skoleTab', wraps: [], items: (r) => [...r.children] },
     opgaver: { root: 'main.grid[data-tab="opgaver"] > .card-chores', wraps: ['#chores'], head: true, items: (r) => $$('#chores > section', r) },
     protect: { root: 'main.grid[data-tab="protect"]', wraps: ['.card-cams', '#cams'], headTop: '.card-cams > .card-head', items: (r) => $$('#cams > .cam, .card-unifi', r) },
