@@ -26,6 +26,7 @@
     waist: { label: 'Taljemål', short: 'fra kropsmålinger', emoji: '📏', unit: 'cm', body: 'waist_cm', dec: 1 },
     rhr: { label: 'Hvilepuls', short: 'fra kropsmålinger', emoji: '❤️', unit: 'slag', body: 'resting_hr', dec: 0 },
     chores: { label: 'Træning i ⭐ Opgaver', short: 'fra ⭐ Opgaver', emoji: '⭐', unit: 'gange', agg: true, kid: true, dec: 0 },
+    check: { label: 'Uden tal (kryds af)', short: '', emoji: '✅', unit: '', check: true }, // egen tekst (title), nået = done_on
   };
   const PERIODS = [['week', 'Pr. uge'], ['month', 'Pr. måned'], ['year', 'Pr. år'], ['goal', 'Frem til dato']];
 
@@ -87,6 +88,7 @@
   const e1rm = (w, r) => (r <= 1 ? w : w * (1 + Math.min(r, 12) / 30));
   function current(g, p, opts = {}) {
     const k = KINDS[g.kind]; if (!k) return null;
+    if (k.check) return g.done_on ? 1 : 0;
     const group = p ? [p] : people;
     const [a, b0] = opts.range || range(g); const b = b0 || new Date(8.64e15);
     if (k.agg) {
@@ -117,6 +119,7 @@
   // Fremskridt 0..1, tempo-markør 0..1 (hvor langt man burde være), status og tekst
   function progress(g, p) {
     const k = KINDS[g.kind] || {}; const cur = current(g, p);
+    if (k.check) return { cur, start: 0, pct: cur, pace: null, status: cur ? 'done' : 'none', need: null, done: !!cur };
     const [a, b] = range(g); const now = new Date();
     const pace = b ? Math.min(1, Math.max(0, (now - a) / (b - a))) : null;
     let pct; let start = 0;
@@ -143,15 +146,20 @@
   const barColor = (st) => (st === 'behind' ? 'var(--amber-fill)' : st === 'done' ? 'linear-gradient(90deg,var(--accent-fill),var(--green-fill))' : 'var(--green-fill)');
   const goalTitle = (g) => {
     const k = KINDS[g.kind] || { label: g.kind };
+    if (k.check) return esc(g.title || 'Mål');
     if (g.kind === 'fastest') return `${esc(g.exercise || 'Løb')} ${fmt(g.distance_km || 5, 2)} km`;
     if (k.ex) return esc(g.exercise || k.label);
     if (k.agg) return `${k.label}${g.period === 'week' ? ' om ugen' : g.period === 'month' ? ' om måneden' : g.period === 'year' ? ` i ${new Date().getFullYear()}` : ''}`;
     return k.label;
   };
+  const shortDate = (s) => pdate(s).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: pdate(s).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
+  // Cirklen, der krydser et mål uden tal af (samme cirkel som i Todo og Indkøb)
+  const tickHtml = (g) => `<button type="button" class="g-tick" data-gcheck="${g.id}" aria-pressed="${!!g.done_on}" aria-label="${g.done_on ? 'Ikke nået alligevel' : 'Nået'}: ${goalTitle(g)}"><i class="td-cb"></i></button>`;
   const goalSub = (g) => {
     const k = KINDS[g.kind] || {}; const bits = [];
+    if (k.check) return g.done_on ? `nået ${shortDate(g.done_on)}` : g.deadline ? `inden ${shortDate(g.deadline)}` : '';
     if (k.ex) bits.push(k.short); else if (k.body || k.kid) bits.push(k.short);
-    if (g.deadline && (g.period === 'goal' || !k.agg)) bits.push(pdate(g.deadline).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: pdate(g.deadline).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined }));
+    if (g.deadline && (g.period === 'goal' || !k.agg)) bits.push(shortDate(g.deadline));
     return bits.join(' · ');
   };
   const goalsOf = (pid) => goals.filter((g) => (g.person_id || null) === pid).sort((a, b) => (b.is_main - a.is_main) || a.position - b.position);
@@ -226,6 +234,7 @@
     const fam = goalsOf(null);
     $('#gFamily').innerHTML = fam.length ? `<div class="g-fam-h">👨‍👩‍👧‍👦 Familiemål</div>${fam.map((g) => {
       const pr = progress(g, null);
+      if (KINDS[g.kind]?.check) return `<div class="g-fam g-chk${pr.done ? ' done' : ''}">${tickHtml(g)}<button type="button" class="g-gt" data-goal="${g.id}">${goalTitle(g)}<small>${esc(goalSub(g))}</small></button></div>`;
       return `<button type="button" class="g-fam" data-goal="${g.id}"><span>${goalTitle(g)}</span><b>${val(g, pr.cur)} / ${val(g, g.target)}</b>
         <span class="g-bar"><i style="width:${Math.min(100, pr.pct * 100)}%;background:${barColor(pr.status)}"></i>${pr.pace != null ? `<em style="left:${pr.pace * 100}%"></em>` : ''}</span></button>`;
     }).join('')}` : `<button type="button" class="g-fam-add" data-newgoal="family">＋ Familiemål</button>`;
@@ -307,6 +316,12 @@
       return;
     }
     const pr = progress(g, p); const k = KINDS[g.kind] || {};
+    if (k.check) {
+      $('#gMainTitle').textContent = '🎯 Hovedmål'; $('#gMainSub').textContent = pr.done ? '' : goalSub(g);
+      $('#gMain').innerHTML = `<div class="g-bigcheck g-chk${pr.done ? ' done' : ''}">${tickHtml(g)}<button type="button" class="g-gt" data-goal="${g.id}">${goalTitle(g)}</button></div>
+        <span class="g-status ${pr.done ? 'done' : 'none'}">${pr.done ? `🎉 ${esc(goalSub(g).replace('nået', 'Nået'))}` : 'Tryk på cirklen, når målet er nået'}</span>`;
+      return;
+    }
     $('#gMainTitle').textContent = `🎯 ${k.agg ? 'Hovedmål' : 'Hovedmål ·'} ${k.agg ? '' : goalTitle(g)}`.trim();
     $('#gMainSub').textContent = g.deadline ? `mål ${pdate(g.deadline).toLocaleDateString('da-DK', { day: 'numeric', month: 'short', year: 'numeric' })}` : k.agg ? goalTitle(g) : '';
     const [cls, txt] = statusText(pr, g);
@@ -322,6 +337,7 @@
     if (!list.length) { $('#gList').innerHTML = `<p class="g-empty">${p ? 'Tryk ＋ Nyt mål for at sætte det første mål – fx antal træninger om ugen, vægt, fedtprocent eller en øvelse.' : ''}</p>`; return; }
     $('#gList').innerHTML = list.map((g) => {
       const pr = progress(g, p); const k = KINDS[g.kind] || {};
+      if (k.check) return `<div class="g-goal g-chk${pr.done ? ' done' : ''}">${tickHtml(g)}<button type="button" class="g-gt" data-goal="${g.id}">${g.is_main ? '<i class="g-star">★</i>' : ''}${goalTitle(g)}<small>${esc(goalSub(g))}</small>${tagHtml(pr.status)}</button></div>`;
       return `<button type="button" class="g-goal" data-goal="${g.id}"><span class="g-gi">${k.emoji || '🎯'}</span>
         <span class="g-gt">${g.is_main ? '<i class="g-star">★</i>' : ''}${goalTitle(g)}<small>${esc(goalSub(g))}</small>${tagHtml(pr.status)}</span>
         <span class="g-gv"><b>${val(g, pr.cur)}</b> / ${val(g, g.target)} ${unit(g)}</span>
@@ -481,6 +497,7 @@
   });
   document.querySelector('main.grid').addEventListener('click', (e) => {
     const n = e.target.closest('[data-newgoal]'); if (n) { openGoal(null, n.dataset.newgoal === 'family' ? null : n.dataset.newgoal); return; }
+    const c = e.target.closest('.g-only [data-gcheck]'); if (c) { const g = goals.find((x) => x.id === c.dataset.gcheck); if (g) setDone(g, g.done_on ? null : dstr(new Date())); return; }
     const g = e.target.closest('.g-only [data-goal]'); if (g) openGoal(goals.find((x) => x.id === g.dataset.goal));
   });
   $('#gAdd').addEventListener('click', () => openGoal(null, sel));
@@ -488,6 +505,16 @@
   $('#gBodySeg').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (b) { muscleDays = Number(b.dataset.d); render(); } });
   $('#gTrendSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-t]'); if (b) { trend = b.dataset.t; render(); } });
   new ResizeObserver(() => { if (loaded && $('main.grid').dataset.tab === 'goals') renderTrend(person(sel)); }).observe($('#gTrend'));
+
+  // Kryds et mål uden tal af (eller fjern krydset); vises straks og rulles tilbage, hvis det ikke kunne gemmes
+  async function setDone(g, day, undo = false) {
+    const id = g.id; const before = g.done_on || null;
+    const put = (v) => { const x = goals.find((y) => y.id === id); if (x) x.done_on = v; render(); };
+    put(day);
+    const { error } = await sb().from('goals').update({ done_on: day }).eq('id', id);
+    if (error) { put(before); if (undo) throw error; window.BronimoSheet?.toast(`Kunne ikke gemme: ${error.message}`); return; }
+    if (!undo) window.BronimoSheet?.saved(() => setDone({ id, done_on: day }, before, true), day ? 'Målet er nået 🎉' : 'Krydset er fjernet');
+  }
 
   /* ---------- Mål-dialog ---------- */
   let edit = null; // kladde af målet der redigeres
@@ -507,24 +534,26 @@
   }
   function renderGoal() {
     const g = edit; const k = KINDS[g.kind]; const p = person(g.person_id);
-    const kinds = Object.entries(KINDS).filter(([key, v]) => (g.person_id ? true : v.agg && key !== 'chores'));
-    if (g.auto && !k.agg) { const c = current(g, p); g.start_value = c; }
+    const kinds = Object.entries(KINDS).filter(([key, v]) => (g.person_id ? true : v.check || (v.agg && key !== 'chores')));
+    if (g.auto && !k.agg && !k.check) { const c = current(g, p); g.start_value = c; }
     const cur = current(g, p);
     const exList = exerciseNames();
     $('#goalTitle').textContent = g.id ? '✏️ Ret mål' : '🎯 Nyt mål';
     $('#goalBody').innerHTML = `
       <label>Hvem<div class="ed-chips">${people.map((q) => `<button type="button" class="chip${q.id === g.person_id ? ' active' : ''}" data-gp="${q.id}">${esc(q.name)}</button>`).join('')}<button type="button" class="chip${!g.person_id ? ' active' : ''}" data-gp="">👨‍👩‍👧‍👦 Familien</button></div></label>
-      <label>Hvad vil du måle<div class="ed-chips g-kinds">${kinds.map(([key, v]) => `<button type="button" class="chip${g.kind === key ? ' active' : ''}" data-gk="${key}">${v.emoji} ${v.label}</button>`).join('')}</div></label>
+      <label>Hvad slags mål<div class="ed-chips g-kinds">${kinds.map(([key, v]) => `<button type="button" class="chip${g.kind === key ? ' active' : ''}" data-gk="${key}">${v.emoji} ${v.label}</button>`).join('')}</div></label>
       ${k.ex ? `<label>Øvelse<select class="g-sel" id="goalEx"><option value="">Vælg øvelse…</option>${exList.map((n) => `<option${n === g.exercise ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
       ${k.dist ? `<label>Distance (km)<input type="text" inputmode="decimal" id="goalDist" value="${g.distance_km != null ? inNum(g.distance_km) : '5'}"></label>` : ''}
       ${k.agg ? `<label>Periode<div class="ed-chips">${PERIODS.map(([v, l]) => `<button type="button" class="chip${g.period === v ? ' active' : ''}" data-gper="${v}">${l}</button>`).join('')}</div></label>` : ''}
-      <div class="g-form-row">
+      ${k.check ? `<label>Hvad vil du nå<input type="text" id="goalText" maxlength="80" autocomplete="off" placeholder="fx Passe mine sorte jeans" value="${esc(g.title || '')}"></label>
+      <div class="g-form-row"><label>Gerne inden (valgfri)<input type="date" id="goalTo" data-optional value="${esc(String(g.deadline || '').slice(0, 10))}"></label></div>
+      ${g.id ? `<label class="g-check"><input type="checkbox" id="goalDone"${g.done_on ? ' checked' : ''}> Målet er nået${g.done_on ? ` (${shortDate(g.done_on)})` : ''}</label>` : ''}` : `<div class="g-form-row">
         ${!k.agg ? `<label>Start${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalStart" value="${g.start_value != null ? (k.time ? fmtTime(g.start_value) : inNum(g.start_value)) : ''}" placeholder="${cur != null ? val(g, cur) : 'ingen data'}"></label>` : ''}
         <label>Mål${k.time ? ' (mm:ss)' : unit(g) ? ` (${unit(g)})` : ''}<input type="text" inputmode="decimal" id="goalTarget" value="${g.target != null ? (k.time ? fmtTime(g.target) : inNum(g.target)) : ''}"></label>
         ${!k.agg || g.period === 'goal' ? `<label>Startdato<input type="date" id="goalFrom" value="${esc(String(g.start_date || '').slice(0, 10))}"></label><label>Slutdato${k.agg ? '' : ' (valgfri)'}<input type="date" id="goalTo" data-optional value="${esc(String(g.deadline || '').slice(0, 10))}"></label>` : ''}
       </div>
-      <p class="hint">Nu: <b>${cur != null ? `${val(g, cur)} ${unit(g)}` : 'ingen data endnu'}</b>${k.kid && p && !kidOf(p) ? ' · personen er ikke koblet til ⭐ Opgaver' : ''}${!k.kid && p && !p.user_id && g.kind !== 'sessions' ? ' · personen er ikke koblet til træningsappen' : ''}</p>
-      ${g.person_id ? `<label class="g-check"><input type="checkbox" id="goalMain"${g.is_main ? ' checked' : ''}> ★ Hovedmål (vises på målerskiven)</label>` : ''}`;
+      <p class="hint">Nu: <b>${cur != null ? `${val(g, cur)} ${unit(g)}` : 'ingen data endnu'}</b>${k.kid && p && !kidOf(p) ? ' · personen er ikke koblet til ⭐ Opgaver' : ''}${!k.kid && p && !p.user_id && g.kind !== 'sessions' ? ' · personen er ikke koblet til træningsappen' : ''}</p>`}
+      ${g.person_id ? `<label class="g-check"><input type="checkbox" id="goalMain"${g.is_main ? ' checked' : ''}> ★ Hovedmål (vises ${k.check ? 'stort' : 'på målerskiven'})</label>` : ''}`;
     $('#goalDelete').hidden = !g.id;
   }
   function readGoalForm() {
@@ -535,6 +564,8 @@
     if (q('goalTarget')) g.target = k.time ? parseTime(q('goalTarget').value) : num(q('goalTarget').value);
     if (q('goalStart')) { const v = k.time ? parseTime(q('goalStart').value) : num(q('goalStart').value); if (q('goalStart').dataset.touched) { g.start_value = v; g.auto = false; } }
     if (q('goalFrom')) g.start_date = q('goalFrom').value || dstr(new Date());
+    if (q('goalText')) g.title = q('goalText').value.trim() || null;
+    if (q('goalDone')) g.done_on = q('goalDone').checked ? g.done_on || dstr(new Date()) : null;
     if (q('goalTo')) g.deadline = q('goalTo').value || null;
     if (q('goalMain')) g.is_main = q('goalMain').checked;
   }
@@ -542,13 +573,14 @@
   $('#goalBody').addEventListener('click', (e) => {
     const b = e.target.closest('[data-gp],[data-gk],[data-gper]'); if (!b) return;
     readGoalForm();
-    if (b.dataset.gp !== undefined) { edit.person_id = b.dataset.gp || null; if (!edit.person_id && !KINDS[edit.kind].agg) edit.kind = 'sessions'; }
+    if (b.dataset.gp !== undefined) { edit.person_id = b.dataset.gp || null; if (!edit.person_id && !KINDS[edit.kind].agg && !KINDS[edit.kind].check) edit.kind = 'sessions'; }
     if (b.dataset.gk) {
       const k = KINDS[b.dataset.gk]; const was = KINDS[edit.kind];
       edit.kind = b.dataset.gk; edit.auto = !edit.id || edit.auto;
       if (k.agg && !was.agg) edit.period = 'week';
       if (was !== k) { const c = current({ ...edit, start_value: null }, person(edit.person_id)); edit.target = k.agg ? (edit.kind === 'sessions' || edit.kind === 'chores' ? 3 : edit.kind === 'hours' ? 3 : edit.kind === 'distance' ? 20 : 5) : c != null ? c : null; }
-      if (!k.agg && !edit.deadline) { const d = new Date(); d.setMonth(d.getMonth() + 6); edit.deadline = dstr(d); }
+      if (k.check) { if (edit.deadline && edit.deadline === edit.autoEnd) edit.deadline = null; } // den foreslåede slutdato hører til målbare mål
+      else if (!k.agg && !edit.deadline) { const d = new Date(); d.setMonth(d.getMonth() + 6); edit.deadline = edit.autoEnd = dstr(d); }
     }
     if (b.dataset.gper) { edit.period = b.dataset.gper; if (edit.period === 'goal' && !edit.deadline) { const d = new Date(); d.setMonth(d.getMonth() + 6); edit.deadline = dstr(d); } }
     renderGoal();
@@ -565,11 +597,12 @@
   $('#goalSave').addEventListener('click', async () => {
     readGoalForm();
     const g = edit; const k = KINDS[g.kind];
+    if (k.check) { g.target = 1; g.start_value = null; if (!g.title) { $('#goalMsg').textContent = 'Skriv, hvad du vil nå.'; return; } }
     if (g.target == null) { $('#goalMsg').textContent = 'Skriv et mål.'; return; }
     if (k.ex && !g.exercise) { $('#goalMsg').textContent = 'Vælg en øvelse.'; return; }
     if (k.agg && g.period === 'goal' && !g.deadline) { $('#goalMsg').textContent = 'Vælg en slutdato.'; return; }
-    if (!k.agg && g.start_value == null) g.start_value = current(g, person(g.person_id));
-    const row = { person_id: g.person_id, kind: g.kind, exercise: k.ex ? g.exercise : null, distance_km: k.dist ? g.distance_km || 5 : null, start_value: k.agg ? null : g.start_value, target: g.target, period: k.agg ? g.period : 'goal', start_date: g.start_date || dstr(new Date()), deadline: k.agg && g.period !== 'goal' ? null : g.deadline, is_main: !!(g.person_id && g.is_main) };
+    if (!k.agg && !k.check && g.start_value == null) g.start_value = current(g, person(g.person_id));
+    const row = { person_id: g.person_id, kind: g.kind, exercise: k.ex ? g.exercise : null, distance_km: k.dist ? g.distance_km || 5 : null, start_value: k.agg ? null : g.start_value, target: g.target, period: k.agg ? g.period : 'goal', start_date: g.start_date || dstr(new Date()), deadline: k.agg && g.period !== 'goal' ? null : g.deadline, is_main: !!(g.person_id && g.is_main), title: k.check ? g.title : null, done_on: k.check ? g.done_on || null : null };
     if (!g.id) row.position = goalsOf(g.person_id).length;
     if (row.is_main) {
       const others = goals.filter((x) => x.person_id === row.person_id && x.is_main && x.id !== g.id);
@@ -643,7 +676,7 @@
     const groups = people.map((p) => [p.id, p.name]).concat([[null, '👨‍👩‍👧‍👦 Familien']]);
     html += groups.map(([pid, name]) => {
       const list = goalsOf(pid);
-      return `<div class="g-ed-goals"><b>${esc(name)}</b>${list.map((g) => { const pr = progress(g, pid ? person(pid) : null); return `<button type="button" class="chip" data-act="goal" data-id="${g.id}">${g.is_main ? '★ ' : ''}${KINDS[g.kind]?.emoji || '🎯'} ${goalTitle(g)} · ${val(g, g.target)} ${unit(g)} <b>${Math.round(pr.pct * 100)} %</b></button>`; }).join('')}<button type="button" class="chip" data-act="newgoal" data-id="${pid || ''}">＋ Mål</button></div>`;
+      return `<div class="g-ed-goals"><b>${esc(name)}</b>${list.map((g) => { const pr = progress(g, pid ? person(pid) : null); return `<button type="button" class="chip" data-act="goal" data-id="${g.id}">${g.is_main ? '★ ' : ''}${KINDS[g.kind]?.emoji || '🎯'} ${goalTitle(g)}${KINDS[g.kind]?.check ? (pr.done ? ' <b>nået</b>' : '') : ` · ${val(g, g.target)} ${unit(g)} <b>${Math.round(pr.pct * 100)} %</b>`}</button>`; }).join('')}<button type="button" class="chip" data-act="newgoal" data-id="${pid || ''}">＋ Mål</button></div>`;
     }).join('');
     $('#goalsEditList').innerHTML = html;
   }
