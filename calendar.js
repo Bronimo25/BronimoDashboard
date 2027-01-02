@@ -375,13 +375,14 @@
     const nav = `<span class="mc-nav"><button type="button" class="pill-btn" data-mnav="-1" aria-label="Forrige måned">‹</button><b>${esc(cap(m.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })))}</b><button type="button" class="pill-btn" data-mnav="1" aria-label="Næste måned">›</button><button type="button" class="pill-btn" data-mnav="0">I dag</button></span>`;
     const title = `📅 Kalender ${nav}`;
     const k = dkey(gridStartOf(m));
-    if (!monthCache.has(k)) { mv.list = events; mv.note = 'Henter aftaler…'; detail(title, ''); drawMonth(); }
+    // Popuppen åbnes altid med det samme, også når måneden er hentet før (ellers så tjekket nedenfor en lukket popup og stoppede)
+    const draw = (list, note) => { mv.list = list; mv.note = note; detail(title, ''); drawMonth(); };
+    if (monthCache.has(k)) { draw(monthCache.get(k), ''); return; }
+    draw(events, 'Henter aftaler…');
     const list = await monthEvents(gridStartOf(m));
     // Lukket, bladret videre eller en aftale åbnet imens: rør ikke popuppen
     if (!$('#detail').matches('.detail-month[open]') || dkey(gridStartOf(mv.month)) !== k) return;
-    mv.list = list || events;
-    mv.note = list ? '' : 'Måneden kunne ikke hentes helt. Tryk på ‹ eller › for at prøve igen.';
-    detail(title, ''); drawMonth();
+    draw(list || events, list ? '' : 'Måneden kunne ikke hentes helt. Tryk på ‹ eller › for at prøve igen.');
   }
   function agendaDetail() {
     const t = new Date(); t.setHours(0, 0, 0, 0);
