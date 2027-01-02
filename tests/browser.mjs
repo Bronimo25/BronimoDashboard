@@ -32,7 +32,7 @@ export function load(files, { storage = {}, globals = {}, win = {} } = {}) {
   const document = { querySelector: $, getElementById: (id) => $(`#${id}`), querySelectorAll: () => [], createElement: fakeEl, addEventListener() {}, dispatchEvent() {}, body: fakeEl(), documentElement: fakeEl(), readyState: 'complete', hidden: false };
   const window = { addEventListener() {}, dispatchEvent() {}, innerWidth: 2560, matchMedia: () => ({ matches: false, addEventListener() {} }), Auth: { onReady() {} } };
   window.Dash = {
-    LOCALE: 'da-DK', $, esc: String, cardStatus() {}, detail() {},
+    LOCALE: 'da-DK', $, esc: String, cardStatus() {}, detail() {}, renderWhenIdle() {},
     sameDay: (a, b) => a.toDateString() === b.toDateString(),
     cap: (s) => s.charAt(0).toUpperCase() + s.slice(1),
     addDays: (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; },

@@ -222,3 +222,29 @@ test('indkøb: erstatning giver ikke dubletter, og en fejl ruller tilbage', asyn
   const F = await shopList([{ id: 'a', name: 'Rugbrød', store: 'Netto' }], { message: 'nej' });
   assert.equal(await F.S.replaceItem('a', RUGBROED), null); assert.match(F.html(), /Netto/);
 });
+
+// Goals-fanen med rigtige rækker fra en attrap af Supabase
+async function goalsTab(goals) {
+  const rows = { goals_people: [{ id: 'p1', name: 'Rune', position: 0 }], goals };
+  const query = (data) => { const q = { then: (ok) => ok({ data, error: null }) }; for (const k of ['select', 'order', 'gte', 'range']) q[k] = () => q; return q; };
+  const channel = { on: () => channel, subscribe() {} };
+  const { $ } = load(['goals.js'], { globals: { ResizeObserver: class { observe() {} } }, win: {
+    sb: { from: (t) => query(rows[t] || []), rpc: () => query(null), channel: () => channel },
+    People: { color: () => '#fff', is: () => true }, Auth: { onReady: (fn) => fn({}) },
+  } });
+  $('main.grid').classList = { toggle() {} }; $('#gTrend').clientWidth = 400; $('#gTrend').clientHeight = 200;
+  for (let i = 0; i < 5; i++) await new Promise((r) => { setImmediate(r); });
+  return { list: $('#gList').innerHTML, main: $('#gMain').innerHTML, family: $('#gFamily').innerHTML };
+}
+const CHECK_GOAL = { id: 'g1', person_id: 'p1', kind: 'check', title: 'Passe mine <jeans>', target: 1, period: 'goal', start_date: '2027-01-01', deadline: null, done_on: null, is_main: true, position: 0 };
+test('goals: et mål uden tal vises med cirkel og uden tal', async () => {
+  const { list, main } = await goalsTab([CHECK_GOAL]);
+  assert.match(list, /data-gcheck="g1" aria-pressed="false"/); assert.match(list, /Passe mine/);
+  assert.doesNotMatch(list, /g-bar|g-gv|nået 🎉/); assert.match(main, /g-bigcheck/); assert.doesNotMatch(main, /g-gauge/);
+});
+test('goals: et nået mål uden tal viser kryds og dato', async (t) => {
+  at(t, '2027-01-05T12:00');
+  const { list, family } = await goalsTab([{ ...CHECK_GOAL, done_on: '2027-01-02' }, { ...CHECK_GOAL, id: 'g2', person_id: null }]);
+  assert.match(list, /g-chk done/); assert.match(list, /nået 2\. jan/); assert.match(list, /aria-pressed="true"/);
+  assert.match(family, /data-gcheck="g2" aria-pressed="false"/);
+});

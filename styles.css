@@ -1738,6 +1738,22 @@ img.emo { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0
 .g-bar > em { position: absolute; top: -.25rem; width: 2px; height: 1.2rem; background: #8a93a6; border-radius: 2px; }
 .g-tag { font-size: .72rem; font-weight: 700; border-radius: 99px; padding: 2px 8px; margin-left: 8px; vertical-align: 1px; }
 .g-tag.ok { background: var(--tint-green); color: var(--green); } .g-tag.warn { background: var(--tint-amber); color: var(--amber); } .g-tag.done { background: var(--tint-blue); color: var(--accent); }
+/* Mål uden tal: cirkel, der krydses af, og teksten, der åbner målet */
+.g-tick { display: grid; place-items: center; padding: 0; min-width: 2.2rem; min-height: 2.2rem; position: relative; }
+.g-tick::before { content: ''; position: absolute; inset: -10px -8px; } /* større trykflade end cirklen */
+.g-goal .td-cb { --tick: 1.7rem; }
+.g-chk.done .td-cb { background: var(--green-fill); border-color: var(--green); }
+.g-chk.done .td-cb::after { content: "✓"; }
+.g-goal.g-chk { grid-template-columns: 2.2rem minmax(0, 1fr); }
+.g-goal.g-chk:active { background: none; }
+.g-chk .g-gt { padding: 0; text-align: left; overflow-wrap: anywhere; min-height: 2.2rem; }
+.g-fam.g-chk { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.g-fam.g-chk .td-cb { --tick: 1.5rem; }
+.g-fam.g-chk .g-gt { font-weight: inherit; }
+.g-bigcheck { display: grid; justify-items: center; gap: 18px; margin: auto; padding: 12px; }
+.g-bigcheck .td-cb { --tick: 6.5rem; font-size: 3.4rem; border-width: 4px; }
+.g-bigcheck .g-tick { margin: 0; }
+.g-bigcheck .g-gt { text-align: center; font-size: 1.4rem; }
 
 .g-seg { padding: 3px; }
 .g-seg .seg-btn { min-height: calc(30px * var(--scale)); padding: 0 12px; font-size: .85rem; }
