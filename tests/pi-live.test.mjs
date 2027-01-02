@@ -14,7 +14,7 @@ test('pi: tjenesterne starter med python3 -I, som i systemd', () => {
   const code = `
 import runpy, shutil, sys, tempfile
 sys.dont_write_bytecode = True
-for script in ('sonos-search/sonos_search.py', 'unifi-sync/unifi_sync.py'):
+for script in ('sonos-search/sonos_search.py', 'unifi-sync/unifi_sync.py', 'bambu-sync/bambu_sync.py'):
     d = tempfile.mkdtemp()  # sådan ligger filerne på Pi'en efter install.sh
     path = shutil.copy(sys.argv[1] + 'pi/' + script, d)
     shutil.copy(sys.argv[1] + 'pi/common/supabase_live.py', d)

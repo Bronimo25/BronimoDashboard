@@ -312,6 +312,9 @@
   }
 
   function render() { renderCams(); renderInfo(); }
+  // Skift til at hente video fra Pi'en på denne enhed
+  function useHere() { liveHost = piHost(); localStorage.setItem(HOST_KEY, liveHost); renderCams(); }
+  window.Protect = { play, liveHost: () => liveHost, useHere }; // 3D-printerens kamera (printer.js)
 
   /* ---------- Data ---------- */
   async function load() {
@@ -342,10 +345,7 @@
     else if (k === 'voucher') requestVoucher(); else if (k === 'vouchers') vouchersDetail();
   });
   // Andre enheder på hjemmenettet: prøv at hente direkte fra Pi'en (Chrome spørger om lov til lokalnetværket)
-  $('#camsLiveHere').addEventListener('click', () => {
-    liveHost = piHost(); localStorage.setItem(HOST_KEY, liveHost);
-    renderCams();
-  });
+  $('#camsLiveHere').addEventListener('click', useHere);
 
   // Start/stop video, når fanen, natteskærmen eller synligheden skifter, så Pi'en ikke afspiller i baggrunden
   const sync = () => {

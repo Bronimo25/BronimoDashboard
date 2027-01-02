@@ -1,0 +1,13 @@
+[Unit]
+Description=Hent status fra 3D-printeren (Bambu Lab) til dashboardet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/bambu-sync/env
+ExecStart=/usr/bin/python3 -I %h/bambu-sync/bambu_sync.py
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

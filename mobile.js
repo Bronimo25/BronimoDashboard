@@ -11,7 +11,7 @@
     ['hjem', '🏠', 'Hjem'], ['mad', '🍽️', 'Mad'], ['indkob', '🛒', 'Indkøb'], ['smarthome', '💡', 'Smarthome'],
     ['tilbud', '🏷️', 'Tilbud'], ['planlaeg', '🗓️', 'Planlæg'], ['aarshjul', '📆', 'Årshjul'],
     ['opgaver', '⭐', 'Opgaver'], ['skole', '🎒', 'Skole'], ['goals', '🎯', 'Goals'], ['insight', '📊', 'Insight'], ['pool', '🏊', 'Pool'],
-    ['xpeng', '🚗', 'Xpeng'], ['music', '🎵', 'Musik'], ['automation', '🔁', 'Automation'], ['protect', '📹', 'Protect'], ['indstillinger', '⚙️', 'Indstillinger'],
+    ['xpeng', '🚗', 'Xpeng'], ['music', '🎵', 'Musik'], ['automation', '🔁', 'Automation'], ['printer', '🖨️', '3D-print'], ['protect', '📹', 'Protect'], ['indstillinger', '⚙️', 'Indstillinger'],
   ];
   const IN_BAR = 4;
   const FOLDABLE = ['card-calendar', 'card-chores-mini', 'card-todo', 'card-school'];

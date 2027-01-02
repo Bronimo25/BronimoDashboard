@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 import secrets
 import socket
 import ssl
@@ -37,6 +38,7 @@ SUPABASE_URL = "https://vydqkefzithnugprzreo.supabase.co"
 SUPABASE_KEY = "sb_publishable_ubP8EKZk5cqaVYPHC4970Q_oTpKVAor"
 CONF = Path.home() / ".config" / "unifi-sync"
 GO2RTC_YAML = CONF / "go2rtc.yaml"
+EXTRA_STREAMS = Path.home() / ".config" / "unifi-sync" / "extra-streams.json"
 INTERVAL = 60
 GO2RTC_PORT = 1984
 GO2RTC_USER = "bronimo"
@@ -443,8 +445,18 @@ def go2rtc_password() -> str:
     return value
 
 
+def extra_streams() -> dict:
+    """Kameraer fra andre Pi-tjenester (3D-printeren, pi/bambu-sync)."""
+    try:
+        found = json.loads(EXTRA_STREAMS.read_text())
+        return {k: v for k, v in found.items() if re.fullmatch(r"[a-z0-9_-]+", k) and isinstance(v, str)}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def write_go2rtc(streams: dict) -> bool:
     """Skriv go2rtc.yaml. Genstart go2rtc kun hvis noget er ændret."""
+    streams = {**streams, **extra_streams()}
     lines = [
         "# Laves automatisk af unifi-sync. Ret ikke i hånden.",
         "api:",

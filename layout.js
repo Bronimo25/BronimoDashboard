@@ -102,6 +102,7 @@
     xpeng: pane('xpengPane', ['.xp-grid'], '.xp-grid > *'),
     music: pane('musicPane', ['.mu-grid'], '.mu-grid > *'),
     automation: pane('automationPane', ['.ins-grid'], '.ins-grid > *'),
+    printer: pane('printerPane', ['.pr-grid'], '.pr-grid > *'),
   };
   const NAMES = { '#robotSlot': 'Støvsuger', '#mowerSlot': 'Robotklipper', '#energyHome': 'Strømpris', '#morning': 'Morgen-checkliste', '.card-weather': 'Vejr', '.g-kpis': 'Nøgletal', '.card-mtoday': 'I dag', '.xp-hero': 'Bilen' };
   const small = () => window.matchMedia('(max-width: 768px)').matches;

@@ -51,6 +51,7 @@
       <button class="tab" data-tab="xpeng">🚗 Xpeng</button>
       <button class="tab" data-tab="music">🎵 Musik</button>
       <button class="tab" data-tab="automation">🔁 Automation</button>
+      <button class="tab" data-tab="printer">🖨️ 3D-print</button>
       <button class="tab" data-tab="protect">📹 Protect</button>
       <button class="tab" data-tab="indstillinger">⚙️ Indstillinger</button>
     </nav>
@@ -227,6 +228,8 @@
       <div class="sh-pane mu-pane" id="musicPane" hidden></div>
       <!-- Siden Automation (automation.js): regler, der styrer enheder i Homey -->
       <div class="sh-pane" id="automationPane" hidden></div>
+      <!-- Siden 3D-print (printer.js): Bambu Lab X1C via Pi-tjenesten bambu-sync -->
+      <div class="sh-pane" id="printerPane" hidden></div>
     </section>
 
     <section class="card card-wheel" aria-labelledby="h-wheel">
@@ -858,6 +861,8 @@
   <script src="skole.js"></script>
   <script src="skole-fane.js"></script>
   <script src="protect.js"></script>
+  <script src="printer-tegning.js"></script>
+  <script src="printer.js"></script>
   <script src="goals.js"></script>
   <script src="mad-maal.js"></script>
   <script src="mad.js"></script>
