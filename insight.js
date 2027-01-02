@@ -30,7 +30,7 @@
 
   /* ---------- Underfaner ---------- */
   // Siderne har hver sit punkt i menuen, men ligger i samme kort. showTab i app.js kalder setSub.
-  const TITLES = { devices: '💡 Smarthome', insight: '📊 Insight', pool: '🏊 Pool', xpeng: '🚗 Xpeng', music: '🎵 Musik', automation: '🔁 Automation' };
+  const TITLES = { devices: '💡 Smarthome', insight: '📊 Insight', pool: '🏊 Pool', xpeng: '🚗 Xpeng', music: '🎵 Musik', automation: '🔁 Automation', printer: '🖨️ 3D-print' };
   let sub = 'devices';
   function setSub(s) {
     sub = s;
@@ -43,6 +43,8 @@
     if (window.Music) window.Music.visible(s === 'music');
     if ($('#automationPane')) $('#automationPane').hidden = s !== 'automation';
     if (window.Automation) window.Automation[s === 'automation' ? 'show' : 'hide']();
+    if ($('#printerPane')) $('#printerPane').hidden = s !== 'printer';
+    if (window.Printer) window.Printer[s === 'printer' ? 'show' : 'hide']();
     if (s === 'xpeng' && window.Xpeng) window.Xpeng.show();
     if (s === 'insight' && window.Energy) window.Energy.render();
     render();
@@ -512,7 +514,7 @@
   }
   let yearAsked = 0;
   async function render() {
-    if (sub === 'devices' || sub === 'xpeng' || sub === 'music' || sub === 'automation' || $('main.grid').dataset.tab !== 'smarthome') return;
+    if (sub === 'devices' || sub === 'xpeng' || sub === 'music' || sub === 'automation' || sub === 'printer' || $('main.grid').dataset.tab !== 'smarthome') return;
     paint();
     // Årsrapporten (kr. pr. enhed i år) hentes kun her
     if (window.Energy && window.Energy.loadReport && Date.now() - yearAsked > TTL && cfg() && cfg().token) {

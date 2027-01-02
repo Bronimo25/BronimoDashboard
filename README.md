@@ -7,7 +7,7 @@ Familiedashboard til en 27" touchskærm (liggende, fuldskærm). Statisk HTML/CSS
 - **Madplan** – ugens retter fra madappen (`meal_*`) og iCloud-kalenderen "Madplan"
 - **Indkøb** – live-synk med indkøbsappen (Supabase `shopping_*`, Realtime)
 - **Smart home** – lys og enheder fra Homey Pro lokalt eller via Homeys sky (eksempeldata indtil Homey er sat op)
-- **Faner** – Mad, Tilbud, Planlæg, Årshjul, Opgaver, Skole, Goals, Smarthome, Insight (strøm og grafer), Pool, Xpeng, Musik, Automation og Protect (kameraer)
+- **Faner** – Mad, Tilbud, Planlæg, Årshjul, Opgaver, Skole, Goals, Smarthome, Insight (strøm og grafer), Pool, Xpeng, Musik, Automation, 3D-print (Bambu Lab X1C) og Protect (kameraer)
 - **Stemmeassistent** – Claude og ElevenLabs gennem Supabase-funktionen `assistent`
 
 ## Kør lokalt
@@ -25,7 +25,7 @@ python3 -m http.server 8000
 Ingen build: filerne i roden er siden.
 - `index.html`, `styles.css` – hele siden og al styling. Mobil-CSS ligger i blokke med `@media (max-width: 768px)`.
 - `app.js` – ur, faner og Smarthome. `window.Dash` har de fælles hjælpere, som de andre filer bruger.
-- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `kalender-rediger.js` (ret, opret og slet aftaler), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `imorgen.js` (I morgen-kortet fra kl. 12: vejr, aftensmad og det, der skal huskes; aftalerne står i kalenderen), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `mower.js` (robotklipper), `protect.js` (kameraer), `assistant.js` (stemme).
+- Én fil pr. fane/widget: `calendar.js` (kalender, madplan, affald), `kalender-rediger.js` (ret, opret og slet aftaler), `shopping.js`, `tilbud.js`, `weather.js`, `todo.js`, `chores.js` (opgaver og morgen-checkliste), `imorgen.js` (I morgen-kortet fra kl. 12: vejr, aftensmad og det, der skal huskes; aftalerne står i kalenderen), `mad.js` og `mad-maal.js`, `planlaeg.js`, `aarshjul.js`, `goals.js`, `skole.js` og `skole-fane.js` (Aula), `energy.js`, `insight.js`, `robot.js`, `music.js`, `xpeng.js`, `fluidra.js` (pool), `mower.js` (robotklipper), `protect.js` (kameraer), `printer.js` og `printer-tegning.js` (3D-printeren), `assistant.js` (stemme).
 - `layout.js` – træk og slip på alle sider: kort, enheder og menupunkter. Layoutet gemmes i tabellen `homey_layout` (rækkerne `ui-stor`, `ui-staaende` og `ui-mobil:<navn>`). En ny side kan flyttes uden videre, når dens kort er `.card` direkte i `main.grid`; ellers tilføjes den i `SCOPES`. Et nyt menupunkt skal stå i `#tabs` (index.html) og i `TABS` (mobile.js).
 - `mobile.js` – mobilens layout (bundbjælke, I dag-kort). Gør ingenting på køkkenskærmen.
 - `indstillinger.js` – siden ⚙️ Indstillinger: faner, temavælger og pynten på alle sider. En ny indstilling er en `.set-card` med `data-side` i index.html. Felter fyldes ved hændelsen `dash:settings`, som sendes, hver gang siden åbnes.
@@ -36,7 +36,7 @@ Ingen build: filerne i roden er siden.
 - `mad-maal.js` er den samme fil som i madappen (`Bronimo25/mad`); ret begge steder.
 - `vendor/` – Supabase-biblioteket i en fast version. Opdatér ved at hente `dist/umd/supabase.js` fra npm-pakken `@supabase/supabase-js` og rette navnet i `index.html` og `sw.js`.
 - `supabase/functions` og `supabase/migrations` – serverdelen (se Udrulning).
-- `pi/` – små tjenester på Raspberry Pi'en (kameraer, Aula, Sonos, vækkeord, backup).
+- `pi/` – små tjenester på Raspberry Pi'en (kameraer, Aula, Sonos, 3D-printer, vækkeord, backup).
 
 ## Hurtig i Safari
 Safari er længere om at tegne end Chrome, så: skriv med `Dash.setHtml(el, html)`, der springer uændret indhold over, og mål ikke kort forfra ved hvert faneskift.

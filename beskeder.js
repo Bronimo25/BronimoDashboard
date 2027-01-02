@@ -1,5 +1,5 @@
 // 🔔 Beskeder ét sted i toppen (store skærme) og hvileskærmen om dagen.
-// Beskederne er: skraldespand der skal ud, vinduer/døre der står åbne, lave batterier og forslag til madplanen.
+// Beskederne er: skraldespand der skal ud, vinduer/døre der står åbne, lave batterier, 3D-print der er færdige eller stoppet og forslag til madplanen.
 // Mobilen har sit eget skraldebanner i toppen af Hjem (calendar.js) og bruger ikke beskedlinjen.
 (() => {
   'use strict';
@@ -42,10 +42,11 @@
     list.push(...fromDevs.filter((m) => !m.keep));
     const p = window.Mad ? window.Mad.pending || 0 : 0;
     if (p) list.push({ id: 'mad', icon: '✨', title: p === 1 ? '1 forslag til madplanen' : `${p} forslag til madplanen`, sub: 'Venter på jeres ja', keep: true, mad: true });
+    if (window.Printer) list.push(...window.Printer.messages());
     // Glem et OK, når beskeden er væk, så den kommer igen næste gang. Kun når Homey svarer.
     if (devs) {
       const ids = new Set(list.map((m) => m.id)); const before = Object.keys(ok);
-      const gone = before.filter((id) => !ids.has(id));
+      const gone = before.filter((id) => !ids.has(id) && !(id.startsWith('print') && !(window.Printer && window.Printer.loaded())));
       if (gone.length) { gone.forEach((id) => delete ok[id]); localStorage.setItem(OK_KEY, JSON.stringify(ok)); }
     }
     return list.filter((m) => m.keep || !ok[m.id]);
@@ -87,6 +88,7 @@
     const m = mad ? { mad: true } : messages().find((x) => x.id === main.dataset.mg);
     if (!m) return;
     if (m.mad) { if ($('#detail').open) $('#detail').close(); $('#mealPending').click(); } else if (m.putout) window.Calendar.showWaste();
+    else if (m.printer) { if ($('#detail').open) $('#detail').close(); window.Dash.showTab('printer'); }
     else if (m.dev) { if ($('#detail').open) $('#detail').close(); window.Dash.openDevice(m.dev); }
   });
   let pending = 0;

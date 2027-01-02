@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Hjælpekommando til 3D-printerens tjeneste. Brug: bambu-sync test | status | log | restart
+set -euo pipefail
+APP="$HOME/bambu-sync"
+set -a; [ -f "$HOME/.config/bambu-sync/env" ] && . "$HOME/.config/bambu-sync/env"; set +a
+case "${1:-}" in
+  test)    python3 -I "$APP/bambu_sync.py" test ;;
+  status)  systemctl --user status bambu-sync.service --no-pager -n 5 || true ;;
+  log)     journalctl --user -u bambu-sync.service -n 40 --no-pager ;;
+  restart) systemctl --user restart bambu-sync.service && echo "✅ Genstartet" ;;
+  *) echo "Brug: bambu-sync test | status | log | restart"; exit 1 ;;
+esac

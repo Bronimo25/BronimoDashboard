@@ -1371,11 +1371,11 @@
     clearTimeout(tabTimer);
     tabTimer = setTimeout(() => (kept() ? homeLater(60 * 1000) : showTab('hjem')), ms);
   }
-  const SUBS = ['insight', 'pool', 'xpeng', 'music', 'automation'];
+  const SUBS = ['insight', 'pool', 'xpeng', 'music', 'automation', 'printer'];
   let current = 'hjem';
   function showTab(name) {
     if (name !== 'mad') keepOn = false;
-    // Insight, Pool, Xpeng, Musik og Automation har egne punkter i menuen, men ligger i Smarthomes kort (insight.js)
+    // Insight, Pool, Xpeng, Musik, Automation og 3D-print har egne punkter i menuen, men ligger i Smarthomes kort (insight.js)
     current = name;
     const sub = SUBS.includes(name);
     $('main.grid').dataset.tab = sub ? 'smarthome' : name;
